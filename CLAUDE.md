@@ -1,0 +1,79 @@
+# Leadify — convenções para agentes e devs
+
+CRM de vendas multi-tenant com agentes de IA, nativo em WhatsApp. SaaS hospedado pelo dono.
+Fonte da verdade: [docs/00-especificacao.md](docs/00-especificacao.md) · plano: [docs/01-plano.md](docs/01-plano.md) · decisões: [docs/adr/](docs/adr/).
+Idioma do produto, dos commits e da documentação: **pt-BR**.
+
+## Como trabalhar aqui
+- Entregas em **fases** (spec §8). Cada fase: migrations + testes + roteiro manual em `docs/fases/`. Não comece uma fase sem aprovação do dono.
+- Mudança de escopo ou de decisão = **ADR nova** em `docs/adr/` (curta: contexto, decisão, consequências).
+- Ambíguo? **Pergunte** antes de assumir.
+- `apps/web` usa **Next.js 16** (proxy.ts no lugar de middleware, params assíncronos, `forbidden()`). Leia `apps/web/node_modules/next/dist/docs/` antes de usar uma API que não conhece.
+
+## Mapa
+```
+apps/web            Next.js: telas, /api/v1, server actions, proxy.ts
+  src/server/       DAL: session.ts (requireOrg/requireUser), context.ts, api.ts (wrapper REST), services/*
+packages/core       domínio puro: RBAC (can/PERMISSIONS), erros, envelope, crypto, dinheiro, schemas Zod
+packages/db         Kysely: withUser / withOrg / withService, tipos (schema.ts), testes de RLS (test/)
+supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates de e-mail, config.jsonc
+```
+
+## Regras inegociáveis
+
+### Multi-tenancy
+- Toda tabela de negócio tem `organization_id uuid not null` + **RLS habilitada** + políticas com `organization_id = any((select app.user_org_ids())::uuid[])` e `app.has_role(org, 'papel')`.
+- Toda tabela nova com `organization_id` precisa de **fixtures nos dois tenants** em `supabase/seed.sql` — o teste de isolamento falha sem isso (de propósito).
+- Grants explícitos (`auto_expose_new_tables = false`); colunas sensíveis (`*_hash`, `*_enc`) **nunca** recebem grant de SELECT para `authenticated`.
+- Banco só via `@leadify/db`:
+  - `withUser(ctx, fn)` — padrão. Papel `authenticated`, a RLS vale. Em telas/actions use `db(ctx, fn)` de `src/server/context.ts`.
+  - `withOrg({ orgId }, fn)` — service role para worker/webhooks. **Filtre `organization_id` em toda query** com o `orgId` recebido.
+  - `withService(reason, fn)` — só operações de plataforma que precedem o tenant (resolver token, /admin, MFA).
+- `organization_id` vem de **fonte confiável** (sessão, token, segredo do webhook) — **nunca do body**.
+- Claims `lfy_org` / `lfy_max_role` só restringem acesso (ADR 0002).
+
+### Autorização
+- Todo Server Component/Action começa com `requireOrg(permissão?)`, `requireUser()` ou `requirePlatformAdmin()` (`src/server/session.ts`). Toda rota REST usa `apiRoute({ permission })`.
+- Permissões nomeadas em `packages/core/src/rbac.ts` (`PERMISSIONS`). Papéis: `viewer < agent < manager < admin`.
+- Ninguém concede papel acima do próprio. Platform admin só por `pnpm admin:grant <email>`.
+- IA, automações e tokens obedecem ao mesmo RBAC (o ator é registrado em `actor_kind`).
+
+### API `/api/v1`
+- JSON **snake_case**, UUID, datas ISO-8601 UTC, dinheiro em `*_cents` + `currency`.
+- Envelope `{ ok: true, data, meta? }` / `{ ok: false, error: { code, message, details?, request_id } }`.
+- `X-Request-Id` em toda resposta; `Idempotency-Key` honrado em criações (`idempotent: true`).
+- Auth: cookie de sessão (+ `X-Organization-Id` opcional) ou `Authorization: Bearer tok_…`.
+
+### Auditoria e dados
+- Mutações em tabelas auditadas geram `audit_log` por **trigger** (`app.audit_row`). Ao criar tabela de negócio, adicione o trigger. Eventos sem mutação (login, MFA) → `auditEvent()`.
+- `audit_log` é **append-only** (trigger bloqueia UPDATE/DELETE), particionada por mês, retenção de 5 anos.
+- Dinheiro: **inteiro em centavos** + moeda. Nunca float.
+- Datas: `timestamptz` (UTC) no banco; fuso da organização só na exibição.
+- LGPD: anonimizar em vez de apagar; CPF cifrado + hash (blind index). Nunca logar PII — use `logger` + `scrub()`.
+
+### Idempotência e filas (a partir da Fase 3)
+- Webhooks: HMAC + `event_log` com `unique(organization_id, external_id)`; capturar `23505`.
+- Worker contínuo com `SKIP LOCKED` + `NOTIFY` (ADR 0003). **Trigger de banco nunca faz HTTP.**
+
+## Anti-padrões (não faça)
+- `console.log` (use `logger`); importar `pg`/`new Kysely` no app; importar `@leadify/db/testing` fora de testes.
+- Ler `organization_id`, `user_id` ou papel do body/query para decidir acesso.
+- Confiar no `proxy.ts` para autorização (é só checagem otimista).
+- `getSession()` do Supabase para identificar o usuário no servidor (use `getUser()`/`getClaims()`).
+- Tela sem entrada na navegação (`src/components/app-shell/nav.ts`).
+- Cache de servidor (`use cache`) em dados de tenant (ADR 0007).
+- Esconder botão como única proteção: a action/rota sempre revalida.
+
+## Comandos
+```
+pnpm install
+pnpm db:start          # Supabase local (Docker) — aplica migrations + seed
+pnpm env:local         # gera apps/web/.env.local a partir do Supabase local
+pnpm dev               # http://localhost:3000  (e-mails: http://127.0.0.1:54324)
+pnpm db:reset          # recria o banco local do zero (migrations + seed)
+pnpm lint | pnpm typecheck | pnpm test
+pnpm test:db           # invariantes de banco + isolamento entre tenants (gate)
+pnpm test:e2e          # Playwright + axe (sobe o app sozinho)
+pnpm admin:grant <email> [--revoke]
+```
+Usuários do seed (senha `Leadify-dev-123`): `admin|gerente|atendente|leitor@sorriso.test`, `...@horizonte.test`, `plataforma@leadify.test`.

@@ -1,0 +1,55 @@
+/** Papéis por organização, em ordem crescente de poder. Espelha o enum `public.org_role`. */
+export const ORG_ROLES = ["viewer", "agent", "manager", "admin"] as const;
+export type OrgRole = (typeof ORG_ROLES)[number];
+
+export const ROLE_LABELS: Record<OrgRole, string> = {
+  viewer: "Leitor",
+  agent: "Atendente",
+  manager: "Gerente",
+  admin: "Administrador",
+};
+
+export function isOrgRole(value: unknown): value is OrgRole {
+  return typeof value === "string" && (ORG_ROLES as readonly string[]).includes(value);
+}
+
+export function roleRank(role: OrgRole): number {
+  return ORG_ROLES.indexOf(role);
+}
+
+export function roleAtLeast(role: OrgRole | null | undefined, min: OrgRole): boolean {
+  return role != null && roleRank(role) >= roleRank(min);
+}
+
+export function minRole(a: OrgRole, b: OrgRole): OrgRole {
+  return roleRank(a) <= roleRank(b) ? a : b;
+}
+
+/**
+ * Permissões nomeadas → papel mínimo. Toda checagem de servidor usa `can()`;
+ * a RLS do banco é a segunda barreira, não a única.
+ */
+export const PERMISSIONS = {
+  "org.read": "viewer",
+  "org.update": "admin",
+  "members.read": "viewer",
+  "members.update": "admin",
+  "members.remove": "admin",
+  "invitations.read": "manager",
+  "invitations.create": "manager",
+  "invitations.revoke": "manager",
+  "api_tokens.manage": "admin",
+  "audit.read": "manager",
+  "security.manage": "admin",
+} as const satisfies Record<string, OrgRole>;
+
+export type Permission = keyof typeof PERMISSIONS;
+
+export function can(role: OrgRole | null | undefined, permission: Permission): boolean {
+  return roleAtLeast(role, PERMISSIONS[permission]);
+}
+
+/** Quem convida só pode dar papéis até o próprio. */
+export function assignableRoles(actor: OrgRole): OrgRole[] {
+  return ORG_ROLES.filter((r) => roleRank(r) <= roleRank(actor));
+}

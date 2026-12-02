@@ -1,0 +1,58 @@
+{
+  "app": {
+    "name": "Leadify",
+    "tagline": "Vendas com pessoas e agentes de IA, no WhatsApp."
+  },
+  "nav": {
+    "home": "Início",
+    "groups": {
+      "service": "Atendimento",
+      "crm": "CRM",
+      "ai": "Agente de IA",
+      "channels": "Canais",
+      "analytics": "Análise",
+      "organization": "Organização",
+      "platform": "Plataforma"
+    },
+    "inbox": "Inbox",
+    "kanban": "Funil",
+    "contacts": "Contatos",
+    "agents": "Agentes",
+    "connections": "Conexões",
+    "audit": "Auditoria",
+    "orgSettings": "Organização",
+    "team": "Equipe",
+    "apiTokens": "API tokens",
+    "admin": "Admin da plataforma",
+    "account": "Minha conta",
+    "security": "Segurança",
+    "signOut": "Sair",
+    "switchOrg": "Trocar organização",
+    "newOrg": "Nova organização"
+  },
+  "common": {
+    "save": "Salvar",
+    "saved": "Alterações salvas.",
+    "cancel": "Cancelar",
+    "loading": "Carregando…",
+    "copy": "Copiar",
+    "copied": "Copiado.",
+    "revoke": "Revogar",
+    "remove": "Remover",
+    "back": "Voltar",
+    "loadMore": "Carregar mais",
+    "empty": "Nada por aqui ainda."
+  },
+  "errors": {
+    "notFoundTitle": "Página não encontrada",
+    "notFoundBody": "O endereço pode estar errado ou a página foi removida.",
+    "forbiddenTitle": "Acesso negado",
+    "forbiddenBody": "Seu papel nesta organização não permite abrir esta página. Fale com um administrador.",
+    "errorTitle": "Algo deu errado",
+    "errorBody": "Tivemos um problema ao carregar esta página. Tente de novo; se continuar, informe o código abaixo ao suporte.",
+    "unavailableTitle": "Em manutenção",
+    "unavailableBody": "O Leadify está passando por uma atualização e volta em instantes.",
+    "retry": "Tentar de novo",
+    "goHome": "Ir para o início"
+  }
+}

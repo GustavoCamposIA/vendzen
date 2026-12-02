@@ -1,0 +1,28 @@
+{
+  "name": "@leadify/db",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --dir src --passWithNoTests",
+    "test:db": "vitest run --dir test",
+    "gen:types": "kysely-codegen --dialect postgres --url postgresql://postgres:postgres@127.0.0.1:54322/postgres --include-pattern \"(public|app).*\" --out-file src/generated.ts",
+    "admin:grant": "tsx --env-file-if-exists=../../apps/web/.env.local scripts/admin-grant.ts",
+    "lint": "eslint src"
+  },
+  "dependencies": {
+    "@leadify/core": "workspace:*",
+    "kysely": "^0.29.9",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "kysely-codegen": "^0.20.0",
+    "tsx": "^4.23.15"
+  }
+}

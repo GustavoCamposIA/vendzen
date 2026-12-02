@@ -1,0 +1,31 @@
+import { AppSidebar } from "@/components/app-shell/app-sidebar";
+import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { Separator } from "@/components/ui/separator";
+import { requireOrg } from "@/server/session";
+import { signOutAction } from "../(auth)/actions";
+import { switchOrganizationAction } from "../(account)/actions";
+
+/** Shell do app: exige login + organização + MFA conforme política. */
+export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  const session = await requireOrg();
+  return (
+    <SidebarProvider>
+      <AppSidebar
+        org={{ id: session.membership.orgId, name: session.membership.name, role: session.membership.role }}
+        orgs={session.memberships.map((m) => ({ id: m.orgId, name: m.name }))}
+        user={{ email: session.user.email, fullName: session.user.fullName }}
+        isPlatformAdmin={session.isPlatformAdmin}
+        switchOrg={switchOrganizationAction}
+        signOut={signOutAction}
+      />
+      <SidebarInset>
+        <header className="flex h-12 items-center gap-2 border-b px-4">
+          <SidebarTrigger aria-label="Abrir/fechar menu" />
+          <Separator orientation="vertical" className="h-4" />
+          <span className="text-muted-foreground text-sm">{session.membership.name}</span>
+        </header>
+        <div className="mx-auto grid w-full max-w-6xl gap-6 p-6">{children}</div>
+      </SidebarInset>
+    </SidebarProvider>
+  );
+}
