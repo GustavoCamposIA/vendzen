@@ -18,7 +18,12 @@ const ACTOR_LABEL = {
   system: "Sistema",
 } as const;
 
-const ACTION_LABEL: Record<string, string> = { insert: "criou", update: "alterou", delete: "removeu" };
+const ACTION_LABEL: Record<string, string> = {
+  insert: "criou",
+  update: "alterou",
+  delete: "removeu",
+  "contacts.cpf_revealed": "viu o CPF de",
+};
 
 const ENTITY_LABEL: Record<string, string> = {
   organizations: "organização",
@@ -26,6 +31,16 @@ const ENTITY_LABEL: Record<string, string> = {
   invitations: "convite",
   api_tokens: "API token",
   users: "usuário",
+  contacts: "contato",
+  companies: "empresa",
+  pipelines: "funil",
+  stages: "etapa",
+  loss_reasons: "motivo de perda",
+  custom_field_defs: "campo personalizado",
+  tags: "etiqueta",
+  stage_task_plans: "tarefa automática",
+  leads: "lead",
+  tasks: "tarefa",
 };
 
 export default async function AuditPage({ searchParams }: { searchParams: Promise<{ cursor?: string; entity?: string }> }) {

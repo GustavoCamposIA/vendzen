@@ -16,6 +16,9 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["pg", "pino", "nodemailer"],
   experimental: {
     authInterrupts: true,
+    // Anexos de lead (até 20 MB) e planilhas de importação (até 15 MB) chegam por Server Action.
+    serverActions: { bodySizeLimit: "21mb" },
+    proxyClientMaxBodySize: "21mb",
   },
   turbopack: {
     rules: {

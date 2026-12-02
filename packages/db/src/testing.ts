@@ -31,6 +31,9 @@ export const SEED = {
 
 export type TestTx = Transaction<Database>;
 
+pg.types.setTypeParser(pg.types.builtins.INT8, (v) => v);
+pg.types.setTypeParser(pg.types.builtins.DATE, (v) => v);
+
 let testDb: Kysely<Database> | null = null;
 
 export function getTestDb(): Kysely<Database> {

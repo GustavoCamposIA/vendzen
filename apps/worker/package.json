@@ -1,0 +1,20 @@
+{
+  "name": "worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../web/.env.local src/main.ts",
+    "start": "tsx --env-file-if-exists=../web/.env.local src/main.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint src test",
+    "test": "vitest run --dir src --passWithNoTests",
+    "test:db": "vitest run --dir test"
+  },
+  "dependencies": {
+    "@leadify/core": "workspace:*",
+    "@leadify/db": "workspace:*",
+    "pino": "^10.4.0",
+    "tsx": "^4.23.15"
+  }
+}

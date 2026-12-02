@@ -20,6 +20,10 @@ import {
   UserIcon,
   UsersIcon,
   ContactIcon,
+  BriefcaseIcon,
+  ListTodoIcon,
+  WorkflowIcon,
+  TagsIcon,
 } from "lucide-react";
 import { can, ROLE_LABELS, type OrgRole } from "@leadify/core";
 import {
@@ -50,6 +54,10 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   inbox: InboxIcon,
   kanban: KanbanSquareIcon,
   contacts: ContactIcon,
+  companies: BriefcaseIcon,
+  tasks: ListTodoIcon,
+  pipelines: WorkflowIcon,
+  fields: TagsIcon,
   bot: BotIcon,
   plug: PlugIcon,
   audit: ScrollTextIcon,

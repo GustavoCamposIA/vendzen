@@ -60,13 +60,32 @@ const PG_HINTS: Record<string, { code: ErrorCode; message: string }> = {
     message: "Este convite foi enviado para outro e-mail. Entre com o e-mail convidado.",
   },
   audit_immutable: { code: "forbidden", message: "O registro de auditoria não pode ser alterado." },
+  append_only: { code: "forbidden", message: "O histórico não pode ser alterado." },
+  owner_not_member: { code: "validation_failed", message: "O responsável precisa ser membro ativo da organização (leitores não recebem carteira)." },
+  merge_invalid: { code: "conflict", message: "Não é possível mesclar estes contatos." },
+};
+
+/** Violações de unicidade/FK com mensagem própria, pelo nome da constraint/índice. */
+const PG_CONSTRAINTS: Record<string, string> = {
+  contacts_phone_unique: "Já existe um contato com este telefone.",
+  contacts_cpf_unique: "Já existe um contato com este CPF.",
+  companies_cnpj_unique: "Já existe uma empresa com este CNPJ.",
+  pipelines_organization_id_slug_key: "Já existe um funil com este nome.",
+  tags_organization_id_name_key: "Já existe uma etiqueta com este nome.",
+  custom_field_defs_organization_id_entity_key_key: "Já existe um campo com esta chave.",
+  company_people_company_id_contact_id_key: "Esta pessoa já está vinculada à empresa.",
+  contact_phones_contact_id_phone_e164_key: "Este telefone já está no contato.",
+  leads_organization_id_pipeline_id_stage_id_fkey: "Esta etapa tem leads. Mova-os antes de apagar.",
+  leads_organization_id_contact_id_fkey: "Este contato tem leads. Apague ou mescle os leads antes.",
 };
 
 export function fromPgError(e: unknown): AppError | null {
   if (typeof e !== "object" || e === null) return null;
-  const err = e as { code?: string; hint?: string };
+  const err = e as { code?: string; hint?: string; constraint?: string };
   const hinted = err.hint ? PG_HINTS[err.hint] : undefined;
   if (hinted) return new AppError(hinted.code, hinted.message);
+  const byConstraint = err.constraint ? PG_CONSTRAINTS[err.constraint] : undefined;
+  if (byConstraint && (err.code === "23505" || err.code === "23503")) return new AppError("conflict", byConstraint);
   switch (err.code) {
     case "23505":
       return new AppError("conflict", "Registro duplicado.");

@@ -41,6 +41,24 @@ export const PERMISSIONS = {
   "api_tokens.manage": "admin",
   "audit.read": "manager",
   "security.manage": "admin",
+  // CRM (Fase 2). A carteira visível por papel é decidida na RLS (ADR 0009).
+  "contacts.read": "viewer",
+  "contacts.write": "agent",
+  "contacts.delete": "manager",
+  "contacts.merge": "manager",
+  "contacts.import": "manager",
+  "contacts.pii": "agent",
+  "companies.read": "viewer",
+  "companies.write": "agent",
+  "companies.delete": "manager",
+  "leads.read": "viewer",
+  "leads.write": "agent",
+  "leads.assign": "manager",
+  "leads.delete": "manager",
+  "tasks.read": "viewer",
+  "tasks.write": "agent",
+  "pipelines.manage": "manager",
+  "crm_settings.manage": "manager",
 } as const satisfies Record<string, OrgRole>;
 
 export type Permission = keyof typeof PERMISSIONS;

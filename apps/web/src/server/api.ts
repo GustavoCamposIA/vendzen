@@ -36,6 +36,26 @@ type Handler<P extends RouteParams> = (args: {
   body: unknown;
 }) => Promise<{ data: unknown; status?: number; meta?: Record<string, unknown> }>;
 
+/**
+ * Dinheiro sai como inteiro em `*_cents` (contrato da API). As colunas são bigint e o
+ * driver as entrega como string para não perder precisão; aqui viram number quando cabem
+ * com segurança (até ~90 trilhões de reais).
+ */
+function centsAsNumbers(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(centsAsNumbers);
+  if (value && typeof value === "object" && !(value instanceof Date)) {
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => {
+        if (k.endsWith("_cents") && typeof v === "string" && /^-?\d+$/.test(v) && Number.isSafeInteger(Number(v))) {
+          return [k, Number(v)];
+        }
+        return [k, centsAsNumbers(v)];
+      }),
+    );
+  }
+  return value;
+}
+
 function requestIdOf(req: NextRequest): string {
   const h = req.headers.get("x-request-id");
   return h && /^[A-Za-z0-9_-]{8,64}$/.test(h) ? h : `req_${crypto.randomUUID()}`;
@@ -194,7 +214,10 @@ export function apiRoute<P extends RouteParams = RouteParams>(options: Options, 
 
       const result = await handler({ ctx, req, params, body: parsed });
       const status = result.status ?? 200;
-      const body = ok(toSnake(result.data), result.meta ? (toSnake(result.meta) as Record<string, unknown>) : undefined);
+      const body = ok(
+        centsAsNumbers(toSnake(result.data)),
+        result.meta ? (toSnake(result.meta) as Record<string, unknown>) : undefined,
+      );
       if (idem && "keyId" in idem) await finishIdempotency(ctx, idem.keyId, status, body);
       return json(body, status, requestId);
     } catch (e) {

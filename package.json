@@ -11,7 +11,7 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "test:db": "pnpm --filter @leadify/db test:db",
+    "test:db": "pnpm --filter @leadify/db --filter worker --workspace-concurrency=1 test:db",
     "test:e2e": "pnpm --filter web test:e2e",
     "db:start": "supabase start",
     "db:stop": "supabase stop",

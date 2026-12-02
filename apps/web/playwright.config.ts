@@ -2,7 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 /**
  * E2E das jornadas críticas. Requer Supabase local com o seed (`pnpm db:reset`)
- * e apps/web/.env.local (`pnpm env:local`).
+ * e apps/web/.env.local (`pnpm env:local`). Sobe o app e o worker.
  */
 export default defineConfig({
   testDir: "./e2e",
@@ -19,10 +19,22 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: process.env.E2E_BASE_URL
     ? undefined
-    : {
-        command: process.env.CI ? "pnpm start" : "pnpm dev",
-        url: "http://localhost:3000/api/health",
-        reuseExistingServer: !process.env.CI,
-        timeout: 180_000,
-      },
+    : [
+        {
+          name: "web",
+          command: process.env.CI ? "pnpm start" : "pnpm dev",
+          url: "http://localhost:3000/api/health",
+          reuseExistingServer: !process.env.CI,
+          timeout: 180_000,
+        },
+        {
+          // Importação e enriquecimento rodam no worker (ADR 0008). Um segundo worker local
+          // não atrapalha: a fila usa SKIP LOCKED.
+          name: "worker",
+          command: "pnpm --filter worker start",
+          wait: { stdout: /worker iniciado/ },
+          stdout: "ignore",
+          timeout: 60_000,
+        },
+      ],
 });

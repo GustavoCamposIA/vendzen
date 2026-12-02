@@ -1,8 +1,8 @@
-// Lint dos pacotes (packages/*). O app Next tem a própria config em apps/web.
+// Lint dos pacotes (packages/*) e do worker. O app Next tem a própria config em apps/web.
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["**/node_modules/**", "**/dist/**", "apps/**", "**/generated.ts"] },
+  { ignores: ["**/node_modules/**", "**/dist/**", "apps/web/**", "**/generated.ts"] },
   ...tseslint.configs.recommended,
   {
     rules: {

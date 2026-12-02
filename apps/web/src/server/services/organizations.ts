@@ -10,6 +10,7 @@ import {
 import { sql, withUser } from "@leadify/db";
 import { isProd } from "@/lib/env";
 import { ACTIVE_ORG_COOKIE } from "@/lib/supabase/cookies";
+import { CURRENT_PHASE } from "@/components/app-shell/nav";
 import { assertCan, db, type RequestCtx } from "../context";
 
 export async function setActiveOrgCookie(orgId: string): Promise<void> {
@@ -87,7 +88,7 @@ export async function updateOrganization(ctx: RequestCtx, input: unknown) {
 
 export const ONBOARDING_STEPS = [
   { key: "whatsapp", title: "Conectar WhatsApp", description: "Pareie um número por QR code ou conecte a API oficial da Meta.", phase: 3 },
-  { key: "pipeline", title: "Montar o funil", description: "Defina as etapas e o vocabulário do seu negócio.", phase: 2 },
+  { key: "pipeline", title: "Montar o funil", description: "Defina as etapas e o vocabulário do seu negócio.", phase: 2, href: "/configuracoes/funis" },
   { key: "team", title: "Convidar a equipe", description: "Chame atendentes e gerentes com o papel certo.", phase: 1, href: "/configuracoes/equipe" },
   { key: "ai", title: "Configurar a IA", description: "Crie o agente, a base de conhecimento e o orçamento.", phase: 4 },
   { key: "test", title: "Fazer um teste", description: "Mande uma mensagem e veja o lead entrar no funil.", phase: 4 },
@@ -96,7 +97,7 @@ export const ONBOARDING_STEPS = [
 export type OnboardingStepKey = (typeof ONBOARDING_STEPS)[number]["key"];
 
 export async function getOnboardingStatus(ctx: RequestCtx) {
-  const { members, invitations } = await db(ctx, async (trx) => {
+  const { members, invitations, pipeline } = await db(ctx, async (trx) => {
     const m = await trx
       .selectFrom("organization_members")
       .select(sql<number>`count(*)::int`.as("n"))
@@ -108,14 +109,26 @@ export async function getOnboardingStatus(ctx: RequestCtx) {
       .select(sql<number>`count(*)::int`.as("n"))
       .where("organization_id", "=", ctx.orgId)
       .executeTakeFirstOrThrow();
-    return { members: m.n, invitations: i.n };
+    // Funil "montado": algum funil/etapa editado depois de criado, ou já existe lead.
+    const p = await trx
+      .selectFrom("pipelines")
+      .select(sql<boolean>`bool_or(updated_at > created_at + interval '1 second')`.as("edited"))
+      .where("organization_id", "=", ctx.orgId)
+      .executeTakeFirstOrThrow();
+    const s = await trx
+      .selectFrom("stages")
+      .select(sql<boolean>`bool_or(updated_at > created_at + interval '1 second')`.as("edited"))
+      .where("organization_id", "=", ctx.orgId)
+      .executeTakeFirstOrThrow();
+    const l = await trx.selectFrom("leads").select("id").where("organization_id", "=", ctx.orgId).limit(1).executeTakeFirst();
+    return { members: m.n, invitations: i.n, pipeline: Boolean(p.edited || s.edited || l) };
   });
   const done: Record<OnboardingStepKey, boolean> = {
     whatsapp: false,
-    pipeline: false,
+    pipeline,
     team: members > 1 || invitations > 0,
     ai: false,
     test: false,
   };
-  return ONBOARDING_STEPS.map((s) => ({ ...s, done: done[s.key], available: s.phase <= 1 }));
+  return ONBOARDING_STEPS.map((s) => ({ ...s, done: done[s.key], available: s.phase <= CURRENT_PHASE }));
 }

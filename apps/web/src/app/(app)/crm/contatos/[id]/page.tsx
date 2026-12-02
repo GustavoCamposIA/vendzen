@@ -1,0 +1,358 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ArrowLeftIcon, PlusIcon, XIcon } from "lucide-react";
+import { can, formatPhone, isAppError, uuidSchema } from "@leadify/core";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageHeader } from "@/components/app-shell/page-header";
+import { ActionForm, ConfirmSubmit, Field, FormDialog, SelectField, SubmitButton } from "@/components/form";
+import { ContactPicker, ContactSearch } from "@/components/crm/pickers";
+import { NewTaskForm, TaskList } from "@/components/crm/tasks";
+import { CustomFieldInputs, CustomFieldValues, EmptyState, LeadStatusBadge, StageBadge, TagList, money } from "@/components/crm/ui";
+import { formatDateOnly, formatDateTime } from "@/lib/datetime";
+import { requireOrg } from "@/server/session";
+import { getContact } from "@/server/services/contacts";
+import { listMemberOptions, orgPrefs } from "@/server/services/crm-common";
+import { listPipelines } from "@/server/services/pipelines";
+import { listTasks } from "@/server/services/tasks";
+import {
+  addContactPhoneAction,
+  anonymizeContactAction,
+  createLeadAction,
+  mergeContactsAction,
+  removeContactPhoneAction,
+  setContactBlockedAction,
+  updateContactAction,
+} from "../../actions";
+import { CpfReveal } from "./contact-client";
+
+export const metadata = { title: "Contato" };
+
+export default async function ContactPage({ params }: { params: Promise<{ id: string }> }) {
+  const { ctx, user } = await requireOrg("contacts.read");
+  const { id } = await params;
+  if (!uuidSchema.safeParse(id).success) notFound();
+  const data = await getContact(ctx, id).catch((e) => {
+    if (isAppError(e) && e.code === "not_found") notFound();
+    throw e;
+  });
+  const [members, prefs, tasks, pipelines] = await Promise.all([
+    listMemberOptions(ctx),
+    orgPrefs(ctx),
+    listTasks(ctx, { scope: "all", status: "all", contact_id: id, limit: 50 }),
+    listPipelines(ctx),
+  ]);
+  const { contact, phones, companies, leads, defs, hasCpf } = data;
+  const canWrite = can(ctx.role, "contacts.write") && !contact.anonymized_at;
+  const canAssign = can(ctx.role, "leads.assign");
+  const isManager = can(ctx.role, "contacts.delete");
+  const custom = (contact.custom_fields ?? {}) as Record<string, unknown>;
+
+  if (contact.merged_into) {
+    return (
+      <EmptyState title="Este contato foi unido a outro">
+        <Link className="underline" href={`/crm/contatos/${contact.merged_into}`}>
+          Abrir o contato principal
+        </Link>
+      </EmptyState>
+    );
+  }
+
+  return (
+    <div className="grid gap-6">
+      <div>
+        <Button asChild variant="ghost" size="sm" className="-ml-2">
+          <Link href="/crm/contatos">
+            <ArrowLeftIcon /> Contatos
+          </Link>
+        </Button>
+      </div>
+      <PageHeader
+        title={contact.name}
+        description={`Origem: ${contact.source} · desde ${formatDateTime(contact.created_at, prefs.timezone)}`}
+        actions={
+          canWrite && pipelines.length ? (
+            <FormDialog
+              action={createLeadAction}
+              title="Novo lead para este contato"
+              trigger={
+                <>
+                  <PlusIcon /> Novo lead
+                </>
+              }
+              triggerSize="sm"
+              submitLabel="Criar"
+            >
+              <Field label="Título" name="title" required />
+              <SelectField
+                label="Funil"
+                name="pipeline_id"
+                defaultValue={(pipelines.find((p) => p.is_default) ?? pipelines[0])!.id}
+                options={pipelines.map((p) => ({ value: p.id, label: p.name }))}
+              />
+              <Field label="Valor (R$)" name="value" inputMode="decimal" placeholder="0,00" />
+              <ContactPicker initial={{ id: contact.id, name: contact.name, phone_e164: contact.phone_e164 }} />
+            </FormDialog>
+          ) : null
+        }
+      />
+
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        {contact.blocked_at ? <Badge variant="destructive">Bloqueado{contact.blocked_reason ? `: ${contact.blocked_reason}` : ""}</Badge> : null}
+        {contact.anonymized_at ? <Badge variant="secondary">Anonimizado (LGPD)</Badge> : null}
+        {contact.force_human ? <Badge variant="outline">Sempre atendimento humano</Badge> : null}
+        <TagList tags={contact.tags} />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+        <div className="grid content-start gap-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Leads</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {leads.length ? (
+                <ul className="divide-y">
+                  {leads.map((l) => (
+                    <li key={l.id} className="flex flex-wrap items-center gap-3 py-2 text-sm">
+                      <Link href={`/crm/leads/${l.id}`} className="font-medium underline-offset-4 hover:underline">
+                        {l.title}
+                      </Link>
+                      <StageBadge name={l.stage_name} color={l.color} />
+                      <LeadStatusBadge status={l.status} />
+                      <span className="text-muted-foreground">{l.pipeline_name}</span>
+                      <span className="ml-auto tabular-nums">{money(l.value_cents, l.currency)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-muted-foreground text-sm">Nenhum lead.</p>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Tarefas</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-4">
+              <TaskList tasks={tasks} timezone={prefs.timezone} canWrite={can(ctx.role, "tasks.write")} showLinks />
+              {can(ctx.role, "tasks.write") && !contact.anonymized_at ? (
+                <details>
+                  <summary className="cursor-pointer text-sm font-medium">Nova tarefa</summary>
+                  <div className="mt-3">
+                    <NewTaskForm contactId={contact.id} members={members} canAssign={canAssign} currentUserId={user.id} />
+                  </div>
+                </details>
+              ) : null}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Dados</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {canWrite ? (
+                <ActionForm action={updateContactAction} className="grid gap-4">
+                  <input type="hidden" name="id" value={contact.id} />
+                  <Field label="Nome" name="name" defaultValue={contact.name} required />
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label="Telefone principal" name="phone" inputMode="tel" defaultValue={contact.phone_e164 ? formatPhone(contact.phone_e164) : ""} />
+                    <Field label="E-mail" name="email" type="email" defaultValue={contact.email ?? ""} />
+                    <Field label="Nascimento" name="birth_date" type="date" defaultValue={contact.birth_date ?? ""} />
+                    <Field
+                      label={hasCpf ? "Trocar CPF" : "CPF"}
+                      name="cpf"
+                      inputMode="numeric"
+                      placeholder={hasCpf ? "Deixe em branco para manter" : ""}
+                      hint="Guardado cifrado."
+                    />
+                    {canAssign ? (
+                      <SelectField
+                        label="Responsável"
+                        name="owner_user_id"
+                        defaultValue={contact.owner_user_id ?? ""}
+                        placeholder="Sem responsável"
+                        options={members.map((m) => ({ value: m.id, label: m.name }))}
+                      />
+                    ) : null}
+                    <Field label="Etiquetas" name="tags" defaultValue={contact.tags.join(", ")} hint="Separe por vírgula." />
+                  </div>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" name="force_human" defaultChecked={contact.force_human} className="size-4" />
+                    Sempre atendimento humano (a IA não responde este contato)
+                  </label>
+                  {hasCpf ? (
+                    <label className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" name="remove_cpf" className="size-4" /> Remover o CPF
+                    </label>
+                  ) : null}
+                  <CustomFieldInputs defs={defs} values={custom} />
+                  <div>
+                    <SubmitButton size="sm">Salvar</SubmitButton>
+                  </div>
+                </ActionForm>
+              ) : (
+                <dl className="grid gap-2 text-sm sm:grid-cols-2">
+                  <div>
+                    <dt className="text-muted-foreground text-xs">Telefone</dt>
+                    <dd>{contact.phone_e164 ? formatPhone(contact.phone_e164) : "—"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground text-xs">E-mail</dt>
+                    <dd>{contact.email ?? "—"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground text-xs">Nascimento</dt>
+                    <dd>{formatDateOnly(contact.birth_date) || "—"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground text-xs">Responsável</dt>
+                    <dd>{contact.owner_name ?? "—"}</dd>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <CustomFieldValues defs={defs} values={custom} />
+                  </div>
+                </dl>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="grid content-start gap-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>CPF</CardTitle>
+              <CardDescription>Dado sensível: cada visualização fica registrada na auditoria.</CardDescription>
+            </CardHeader>
+            <CardContent className="text-sm">
+              {hasCpf ? <CpfReveal contactId={contact.id} canReveal={can(ctx.role, "contacts.pii")} /> : <span className="text-muted-foreground">Não informado.</span>}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Outros telefones</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-3">
+              {phones.length ? (
+                <ul className="grid gap-1 text-sm">
+                  {phones.map((p) => (
+                    <li key={p.id} className="flex items-center justify-between">
+                      <span>
+                        {formatPhone(p.phone_e164)}
+                        {p.label ? <span className="text-muted-foreground"> · {p.label}</span> : null}
+                      </span>
+                      {canWrite ? (
+                        <form action={removeContactPhoneAction}>
+                          <input type="hidden" name="id" value={contact.id} />
+                          <input type="hidden" name="phone_id" value={p.id} />
+                          <Button type="submit" variant="ghost" size="icon" className="size-7" aria-label={`Remover ${formatPhone(p.phone_e164)}`}>
+                            <XIcon className="size-3.5" />
+                          </Button>
+                        </form>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-muted-foreground text-sm">Nenhum.</p>
+              )}
+              {canWrite ? (
+                <ActionForm action={addContactPhoneAction} resetOnSuccess className="grid gap-2">
+                  <input type="hidden" name="id" value={contact.id} />
+                  <div className="grid grid-cols-[1fr_110px] gap-2">
+                    <Field label="Telefone" name="phone" inputMode="tel" />
+                    <Field label="Rótulo" name="label" placeholder="Trabalho" />
+                  </div>
+                  <div>
+                    <SubmitButton size="sm" variant="outline">
+                      Adicionar
+                    </SubmitButton>
+                  </div>
+                </ActionForm>
+              ) : null}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Empresas</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {companies.length ? (
+                <ul className="grid gap-1 text-sm">
+                  {companies.map((c) => (
+                    <li key={c.link_id}>
+                      <Link href={`/crm/empresas/${c.id}`} className="underline-offset-4 hover:underline">
+                        {c.name}
+                      </Link>
+                      {c.role_title ? <span className="text-muted-foreground"> · {c.role_title}</span> : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-muted-foreground text-sm">Nenhuma. Vincule pela página da empresa.</p>
+              )}
+            </CardContent>
+          </Card>
+
+          {(canWrite || isManager) && !contact.anonymized_at ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>Ações</CardTitle>
+              </CardHeader>
+              <CardContent className="grid gap-4">
+                {canWrite ? (
+                  <ActionForm action={setContactBlockedAction} className="grid gap-2" toastErrors>
+                    <input type="hidden" name="id" value={contact.id} />
+                    <input type="hidden" name="blocked" value={contact.blocked_at ? "false" : "true"} />
+                    {!contact.blocked_at ? <Field label="Motivo do bloqueio (opcional)" name="reason" /> : null}
+                    <div>
+                      <SubmitButton size="sm" variant="outline">
+                        {contact.blocked_at ? "Desbloquear" : "Bloquear contato"}
+                      </SubmitButton>
+                    </div>
+                  </ActionForm>
+                ) : null}
+                {isManager && !contact.anonymized_at ? (
+                  <>
+                    <ActionForm action={mergeContactsAction} className="grid gap-2" toastErrors resetOnSuccess>
+                      <input type="hidden" name="id" value={contact.id} />
+                      <ContactSearch name="merge_id" label="Juntar com duplicado" />
+                      <p className="text-muted-foreground text-xs">
+                        Leads, tarefas e telefones do duplicado passam para este contato; o duplicado deixa de aparecer.
+                      </p>
+                      <div>
+                        <ConfirmSubmit size="sm" variant="outline" message="Juntar os dois contatos? Não dá para desfazer.">
+                          Juntar
+                        </ConfirmSubmit>
+                      </div>
+                    </ActionForm>
+                    <ActionForm action={anonymizeContactAction} className="grid gap-2" toastErrors>
+                      <input type="hidden" name="id" value={contact.id} />
+                      <p className="text-muted-foreground text-xs">
+                        LGPD: apaga nome, telefones, e-mail, CPF e campos; os leads ficam para os relatórios.
+                      </p>
+                      <div>
+                        <ConfirmSubmit
+                          size="sm"
+                          variant="destructive"
+                          message="Anonimizar este contato? Os dados pessoais serão apagados de forma definitiva."
+                        >
+                          Anonimizar
+                        </ConfirmSubmit>
+                      </div>
+                    </ActionForm>
+                  </>
+                ) : null}
+              </CardContent>
+            </Card>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}

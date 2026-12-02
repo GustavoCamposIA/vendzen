@@ -4,7 +4,7 @@ import type { Permission } from "@leadify/core";
  * Navegação lateral. TODA tela do app precisa de uma entrada aqui (spec §4: nenhuma
  * tela só acessível por URL). Itens com `phase` maior que a atual ficam ocultos.
  */
-export const CURRENT_PHASE = 1;
+export const CURRENT_PHASE = 2;
 
 export type NavItem = {
   /** Chave em messages/*.json → nav.<key>. */
@@ -23,8 +23,10 @@ export const NAV: NavGroup[] = [
   {
     key: "crm",
     items: [
-      { key: "kanban", href: "/crm/funil", icon: "kanban", phase: 2 },
-      { key: "contacts", href: "/crm/contatos", icon: "contacts", phase: 2 },
+      { key: "kanban", href: "/crm/funil", icon: "kanban", permission: "leads.read", phase: 2 },
+      { key: "tasks", href: "/crm/tarefas", icon: "tasks", permission: "tasks.read", phase: 2 },
+      { key: "contacts", href: "/crm/contatos", icon: "contacts", permission: "contacts.read", phase: 2 },
+      { key: "companies", href: "/crm/empresas", icon: "companies", permission: "companies.read", phase: 2 },
     ],
   },
   { key: "ai", items: [{ key: "agents", href: "/ia/agentes", icon: "bot", phase: 4 }] },
@@ -35,6 +37,8 @@ export const NAV: NavGroup[] = [
     items: [
       { key: "orgSettings", href: "/configuracoes/organizacao", icon: "building", phase: 1 },
       { key: "team", href: "/configuracoes/equipe", icon: "users", phase: 1 },
+      { key: "pipelines", href: "/configuracoes/funis", icon: "pipelines", permission: "pipelines.manage", phase: 2 },
+      { key: "fields", href: "/configuracoes/campos", icon: "fields", permission: "crm_settings.manage", phase: 2 },
       { key: "apiTokens", href: "/configuracoes/api-tokens", icon: "key", permission: "api_tokens.manage", phase: 1 },
     ],
   },

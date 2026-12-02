@@ -14,6 +14,7 @@ Idioma do produto, dos commits e da documentação: **pt-BR**.
 ```
 apps/web            Next.js: telas, /api/v1, server actions, proxy.ts
   src/server/       DAL: session.ts (requireOrg/requireUser), context.ts, api.ts (wrapper REST), services/*
+apps/worker         processo contínuo da fila `jobs` (importação, enriquecimento de CNPJ) — ADR 0003/0008
 packages/core       domínio puro: RBAC (can/PERMISSIONS), erros, envelope, crypto, dinheiro, schemas Zod
 packages/db         Kysely: withUser / withOrg / withService, tipos (schema.ts), testes de RLS (test/)
 supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates de e-mail, config.jsonc
@@ -51,9 +52,16 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - Datas: `timestamptz` (UTC) no banco; fuso da organização só na exibição.
 - LGPD: anonimizar em vez de apagar; CPF cifrado + hash (blind index). Nunca logar PII — use `logger` + `scrub()`.
 
-### Idempotência e filas (a partir da Fase 3)
-- Webhooks: HMAC + `event_log` com `unique(organization_id, external_id)`; capturar `23505`.
-- Worker contínuo com `SKIP LOCKED` + `NOTIFY` (ADR 0003). **Trigger de banco nunca faz HTTP.**
+### CRM (Fase 2)
+- IDs em Zod: `uuidSchema` (`z.guid()`), **não** `z.uuid()` — os ids do seed não são UUID v4 e o `z.uuid()` os recusa.
+- Carteira (ADR 0009): atendente vê o que é dele e o que está sem responsável, salvo `organizations.agents_see_all`. Leitor não recebe carteira nem tarefa (trigger `assert_owner_is_member`).
+- PII (ADR 0010): CPF em `cpf_enc` (AES-GCM com `DATA_ENCRYPTION_KEY`) + `cpf_hash` (blind index). **Nunca `selectAll()` em `contacts`** (use `CONTACT_COLUMNS`); revelar só por `revealCpf` (audita). Trocar a `DATA_ENCRYPTION_KEY` sem recifrar = perder os CPFs.
+- Kanban: o `rank` é calculado no servidor a partir dos vizinhos (`prev_id`/`next_id`); o cliente nunca manda rank. Perda exige `lost_reason_id`.
+- Dinheiro na API sai como inteiro em `*_cents` (o `apiRoute` converte o bigint que o driver entrega como string).
+
+### Idempotência e filas
+- Fila `jobs` + worker (`apps/worker`) desde a Fase 2: job criado por **trigger** no mesmo commit, `dedupe_key`, `SKIP LOCKED` + `NOTIFY`, backoff, `status='dead'` (ADR 0003/0008). **Trigger de banco nunca faz HTTP.**
+- Webhooks (Fase 3): HMAC + `event_log` com `unique(organization_id, external_id)`; capturar `23505`.
 
 ## Anti-padrões (não faça)
 - `console.log` (use `logger`); importar `pg`/`new Kysely` no app; importar `@leadify/db/testing` fora de testes.
@@ -68,12 +76,13 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 ```
 pnpm install
 pnpm db:start          # Supabase local (Docker) — aplica migrations + seed
-pnpm env:local         # gera apps/web/.env.local a partir do Supabase local
-pnpm dev               # http://localhost:3000  (e-mails: http://127.0.0.1:54324)
+pnpm env:local         # gera apps/web/.env.local (se já existe, só acrescenta variáveis novas)
+pnpm dev               # web (http://localhost:3000) + worker  (e-mails: http://127.0.0.1:54324)
+pnpm --filter worker dev   # só o worker
 pnpm db:reset          # recria o banco local do zero (migrations + seed)
 pnpm lint | pnpm typecheck | pnpm test
 pnpm test:db           # invariantes de banco + isolamento entre tenants (gate)
-pnpm test:e2e          # Playwright + axe (sobe o app sozinho)
+pnpm test:e2e          # Playwright + axe (sobe o app e o worker sozinho)
 pnpm admin:grant <email> [--revoke]
 ```
 Usuários do seed (senha `Leadify-dev-123`): `admin|gerente|atendente|leitor@sorriso.test`, `...@horizonte.test`, `plataforma@leadify.test`.

@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { ORG_ROLES } from "./rbac";
 
-export const uuidSchema = z.uuid({ message: "Identificador inválido." });
+// Qualquer uuid do Postgres (8-4-4-4-12 hex). z.uuid() exige versão/variante RFC e recusaria ids válidos no banco.
+export const uuidSchema = z.guid({ message: "Identificador inválido." });
 export const orgRoleSchema = z.enum(ORG_ROLES);
 
 export const slugSchema = z

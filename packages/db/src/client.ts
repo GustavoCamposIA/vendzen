@@ -5,6 +5,8 @@ import type { ActorKind, Database } from "./schema";
 
 // timestamptz/date chegam como Date; bigint (int8) como string para não perder precisão.
 pg.types.setTypeParser(pg.types.builtins.INT8, (v) => v);
+// date (sem hora) fica como "YYYY-MM-DD": evita deslocamento de fuso ao virar Date.
+pg.types.setTypeParser(pg.types.builtins.DATE, (v) => v);
 
 let instance: Kysely<Database> | null = null;
 
@@ -16,15 +18,17 @@ function getDb(): Kysely<Database> {
   if (!instance) {
     const connectionString = process.env.DATABASE_URL;
     if (!connectionString) throw new Error("DATABASE_URL não definida");
-    instance = new Kysely<Database>({
-      dialect: new PostgresDialect({
-        pool: new pg.Pool({
-          connectionString,
-          max: Number(process.env.DATABASE_POOL_MAX ?? 10),
-          application_name: process.env.APP_NAME ?? "leadify",
-        }),
-      }),
+    const pool = new pg.Pool({
+      connectionString,
+      max: Number(process.env.DATABASE_POOL_MAX ?? 10),
+      application_name: process.env.APP_NAME ?? "leadify",
     });
+    // Conexão ociosa que cai (restart do Postgres, failover) emite "error" no pool; sem
+    // ouvinte, o Node derruba o processo inteiro. O pool descarta o cliente e abre outro.
+    pool.on("error", (err) => {
+      process.emitWarning(`conexão ociosa do Postgres caiu: ${err.message}`, { code: "LEADIFY_PG_IDLE_ERROR" });
+    });
+    instance = new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });
   }
   return instance;
 }
@@ -113,6 +117,32 @@ export async function withService<T>(
       await sql`set local role service_role`.execute(trx);
       return fn(trx);
     });
+}
+
+/**
+ * Conexão dedicada para LISTEN (worker). Fora do pool: uma conexão em LISTEN não pode
+ * ser devolvida a outras queries. Devolve a função que encerra a escuta.
+ * `onError` é chamado se a conexão cair — o chamador decide reconectar.
+ */
+export async function listen(
+  channel: string,
+  onMessage: (payload: string) => void,
+  onError: (err: Error) => void,
+): Promise<() => Promise<void>> {
+  if (!/^[a-z_]+$/.test(channel)) throw new Error("Canal inválido");
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) throw new Error("DATABASE_URL não definida");
+  const client = new pg.Client({ connectionString, application_name: `${process.env.APP_NAME ?? "leadify"}:listen` });
+  client.on("notification", (m) => {
+    if (m.channel === channel) onMessage(m.payload ?? "");
+  });
+  client.on("error", onError);
+  await client.connect();
+  await client.query(`listen ${channel}`);
+  return async () => {
+    client.removeAllListeners();
+    await client.end().catch(() => undefined);
+  };
 }
 
 /** Encerra o pool (scripts e testes). */

@@ -1,0 +1,87 @@
+import { closeDb, listen } from "@leadify/db";
+import { logger } from "./logger";
+import { WORKER_ID, claimJobs, reapStaleJobs, runJob } from "./worker";
+
+/**
+ * Processo do worker. Acorda por NOTIFY (canal leadify_jobs) e, por segurança,
+ * a cada POLL_MS. Encerra com SIGINT/SIGTERM esperando os jobs em andamento.
+ */
+
+const CONCURRENCY = Number(process.env.WORKER_CONCURRENCY ?? 4);
+const POLL_MS = Number(process.env.WORKER_POLL_MS ?? 5000);
+
+let stopping = false;
+let wake: (() => void) | null = null;
+const running = new Set<Promise<void>>();
+
+function sleepUntilWoken(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(done, ms);
+    function done() {
+      clearTimeout(timer);
+      wake = null;
+      resolve();
+    }
+    wake = done;
+  });
+}
+
+async function startListener(): Promise<() => Promise<void>> {
+  try {
+    return await listen(
+      "leadify_jobs",
+      () => wake?.(),
+      (err) => {
+        logger.warn({ err: err.message }, "conexão de LISTEN caiu; reconectando");
+        setTimeout(() => void startListener().then((stop) => (stopListening = stop)), 2000);
+      },
+    );
+  } catch (err) {
+    logger.warn({ err: (err as Error).message }, "LISTEN indisponível; seguindo só com varredura");
+    return async () => undefined;
+  }
+}
+
+let stopListening: () => Promise<void> = async () => undefined;
+
+async function loop() {
+  let lastReap = 0;
+  while (!stopping) {
+    if (Date.now() - lastReap > 60_000) {
+      lastReap = Date.now();
+      const reaped = await reapStaleJobs().catch(() => 0);
+      if (reaped) logger.warn({ reaped }, "jobs presos devolvidos à fila");
+    }
+    const free = CONCURRENCY - running.size;
+    const jobs = free > 0 ? await claimJobs(free).catch((err) => {
+      logger.error({ err: (err as Error).message }, "falha ao buscar jobs");
+      return [];
+    }) : [];
+    for (const job of jobs) {
+      const p = runJob(job).finally(() => {
+        running.delete(p);
+        wake?.();
+      });
+      running.add(p);
+    }
+    if (jobs.length === 0 || running.size >= CONCURRENCY) await sleepUntilWoken(POLL_MS);
+  }
+}
+
+async function shutdown(signal: string) {
+  if (stopping) return;
+  stopping = true;
+  logger.info({ signal, running: running.size }, "encerrando worker");
+  wake?.();
+  await Promise.allSettled([...running]);
+  await stopListening();
+  await closeDb();
+  process.exit(0);
+}
+
+process.on("SIGINT", () => void shutdown("SIGINT"));
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+
+stopListening = await startListener();
+logger.info({ worker: WORKER_ID, concurrency: CONCURRENCY }, "worker iniciado");
+await loop();
