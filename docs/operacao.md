@@ -46,7 +46,7 @@ Com o Claude (recomendado), veja o [README](../README.md#instalar-com-a-ajuda-do
 
 ```bash
 ssh root@IP-DA-VPS
-curl -fsSL https://raw.githubusercontent.com/gustavokeboy/vendzen/main/infra/bootstrap.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/GustavoCamposIA/vendzen/main/infra/bootstrap.sh | sudo bash
 cd /opt/vendzen/app && ~/.local/bin/claude      # e peça: quero instalar o Vendzen
 ```
 
@@ -54,7 +54,7 @@ Sem o Claude:
 
 ```bash
 ssh root@IP-DA-VPS
-git clone https://github.com/gustavokeboy/vendzen.git /opt/vendzen/app
+git clone https://github.com/GustavoCamposIA/vendzen.git /opt/vendzen/app
 bash /opt/vendzen/app/infra/install.sh --check   # confere a VPS sem mudar nada
 bash /opt/vendzen/app/infra/install.sh           # pergunta domínio, e-mail do certificado e SMTP
 ```
@@ -200,7 +200,7 @@ Você precisa de: um backup baixado (seção 4) e a cópia do `.env` do gerencia
    segredos novos):
 
    ```bash
-   git clone https://github.com/gustavokeboy/vendzen.git /opt/vendzen/app
+   git clone https://github.com/GustavoCamposIA/vendzen.git /opt/vendzen/app
    mkdir -p /opt/vendzen && chmod 700 /opt/vendzen
    # do seu computador: o .env guardado →  scp vendzen.env root@IP-NOVO:/opt/vendzen/.env
    # e a pasta do backup               →  scp -r vendzen-AAAAMMDD-HHMMSS root@IP-NOVO:/opt/vendzen/

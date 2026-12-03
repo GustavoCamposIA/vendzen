@@ -39,7 +39,7 @@ decisões: [ADR 0026](../adr/0026-codigo-aberto-instalacao-propria.md).
        para ele).
 5. [ ] Esperar o CI do último commit ficar verde (Actions). O job **Imagens no GHCR** publica
        `vendzen-web` e `vendzen-worker`.
-6. [ ] Em github.com/gustavokeboy?tab=packages, abrir cada pacote → Package settings → confirmar
+6. [ ] Em github.com/GustavoCamposIA?tab=packages, abrir cada pacote → Package settings → confirmar
        **Public**. Se estiver privado, o instalador compila na VPS (funciona, mas demora).
 
 ## B. Instalação guiada numa VPS limpa (dono, seguindo só o README)
@@ -70,7 +70,7 @@ Isto substitui a parte B do roteiro da 5c.
 ## Resultado do smoke de imagens (local)
 
 - Sem imagem publicada (repositório ainda privado), o `ensure_images` avisou e compilou:
-  `ghcr.io/gustavokeboy/vendzen-web:sha-<commit>` (420 MB) e `-worker` (2,05 GB).
+  `ghcr.io/gustavocamposia/vendzen-web:sha-<commit>` (420 MB) e `-worker` (2,05 GB).
 - `up -d --no-build`: `web` e `worker` saudáveis.
 - `admin-grant.sh` pelo `lib.sh` funcionou: "primeira@exemplo.test agora é platform admin".
 - Projeto `vendzen-smoke` desmontado (contêineres, volumes e imagens). O dev ficou intacto.

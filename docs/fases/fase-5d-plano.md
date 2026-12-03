@@ -60,7 +60,7 @@ O Claude Code roda só durante a instalação e a manutenção. O Vendzen não d
 ## Parte B — Instalação guiada pelo Claude
 1. **`infra/bootstrap.sh`**: o comando único do README.
    ```
-   curl -fsSL https://raw.githubusercontent.com/gustavokeboy/vendzen/main/infra/bootstrap.sh | sudo bash
+   curl -fsSL https://raw.githubusercontent.com/GustavoCamposIA/vendzen/main/infra/bootstrap.sh | sudo bash
    ```
    O script:
    - confere o Ubuntu e o root;

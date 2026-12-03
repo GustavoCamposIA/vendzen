@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Vendzen — primeiro comando numa VPS Ubuntu limpa (ADR 0026). Baixa o Vendzen e instala o Claude
 # Code, que guia o resto da instalação conversando com você:
-#   curl -fsSL https://raw.githubusercontent.com/gustavokeboy/vendzen/main/infra/bootstrap.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/GustavoCamposIA/vendzen/main/infra/bootstrap.sh | sudo bash
 # Não instala o Vendzen em si. No fim, mostra os dois comandos para abrir o Claude.
 # Variáveis opcionais: VENDZEN_REPO (fork), VENDZEN_BRANCH, VENDZEN_BASE (padrão /opt/vendzen).
 set -euo pipefail
 
-REPO="${VENDZEN_REPO:-https://github.com/gustavokeboy/vendzen.git}"
+REPO="${VENDZEN_REPO:-https://github.com/GustavoCamposIA/vendzen.git}"
 BRANCH="${VENDZEN_BRANCH:-main}"
 BASE="${VENDZEN_BASE:-/opt/vendzen}"
 APP="$BASE/app"

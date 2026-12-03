@@ -43,7 +43,7 @@ ssh root@IP-DA-SUA-VPS
 **2.** Cole este comando. Ele baixa o Vendzen e instala o Claude Code:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/gustavokeboy/vendzen/main/infra/bootstrap.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/GustavoCamposIA/vendzen/main/infra/bootstrap.sh | sudo bash
 ```
 
 **3.** Abra o Claude e peça ajuda:
@@ -67,7 +67,7 @@ Depois, para atualizar, fazer backup ou resolver um problema, abra o Claude na m
 <summary>Prefere instalar sem o Claude?</summary>
 
 ```bash
-git clone https://github.com/gustavokeboy/vendzen.git /opt/vendzen/app
+git clone https://github.com/GustavoCamposIA/vendzen.git /opt/vendzen/app
 bash /opt/vendzen/app/infra/install.sh
 ```
 
