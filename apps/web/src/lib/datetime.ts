@@ -66,3 +66,12 @@ export function formatRelativeDays(value: Date | string, now = new Date()): stri
   if (days === 1) return "há 1 dia";
   return `há ${days} dias`;
 }
+
+/** Hora curta de chat: "14:05" se for hoje (no fuso), senão "02/12". */
+export function formatChatTime(value: Date | string | null | undefined, timeZone: string, now = new Date()): string {
+  if (!value) return "";
+  const d = new Date(value);
+  const day = (x: Date) => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(x);
+  if (day(d) === day(now)) return new Intl.DateTimeFormat("pt-BR", { timeZone, hour: "2-digit", minute: "2-digit" }).format(d);
+  return new Intl.DateTimeFormat("pt-BR", { timeZone, day: "2-digit", month: "2-digit" }).format(d);
+}

@@ -32,6 +32,8 @@ export default defineConfig({
           // não atrapalha: a fila usa SKIP LOCKED.
           name: "worker",
           command: "pnpm --filter worker start",
+          // WhatsApp do E2E: o worker fala com o WAHA falso do teste (e2e/waha.ts).
+          env: { WAHA_URL: "http://127.0.0.1:3299", WAHA_API_KEY: "e2e-waha-key" },
           wait: { stdout: /worker iniciado/ },
           stdout: "ignore",
           timeout: 60_000,

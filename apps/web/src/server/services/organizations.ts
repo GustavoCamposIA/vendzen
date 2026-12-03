@@ -87,7 +87,7 @@ export async function updateOrganization(ctx: RequestCtx, input: unknown) {
 // ---------------------------------------------------------------------------
 
 export const ONBOARDING_STEPS = [
-  { key: "whatsapp", title: "Conectar WhatsApp", description: "Pareie um número por QR code ou conecte a API oficial da Meta.", phase: 3 },
+  { key: "whatsapp", title: "Conectar WhatsApp", description: "Pareie um número por QR code ou conecte a API oficial da Meta.", phase: 3, href: "/canais/conexoes" },
   { key: "pipeline", title: "Montar o funil", description: "Defina as etapas e o vocabulário do seu negócio.", phase: 2, href: "/configuracoes/funis" },
   { key: "team", title: "Convidar a equipe", description: "Chame atendentes e gerentes com o papel certo.", phase: 1, href: "/configuracoes/equipe" },
   { key: "ai", title: "Configurar a IA", description: "Crie o agente, a base de conhecimento e o orçamento.", phase: 4 },
@@ -97,7 +97,7 @@ export const ONBOARDING_STEPS = [
 export type OnboardingStepKey = (typeof ONBOARDING_STEPS)[number]["key"];
 
 export async function getOnboardingStatus(ctx: RequestCtx) {
-  const { members, invitations, pipeline } = await db(ctx, async (trx) => {
+  const { members, invitations, pipeline, whatsapp } = await db(ctx, async (trx) => {
     const m = await trx
       .selectFrom("organization_members")
       .select(sql<number>`count(*)::int`.as("n"))
@@ -121,10 +121,19 @@ export async function getOnboardingStatus(ctx: RequestCtx) {
       .where("organization_id", "=", ctx.orgId)
       .executeTakeFirstOrThrow();
     const l = await trx.selectFrom("leads").select("id").where("organization_id", "=", ctx.orgId).limit(1).executeTakeFirst();
-    return { members: m.n, invitations: i.n, pipeline: Boolean(p.edited || s.edited || l) };
+    // WhatsApp: algum número já pareado (o telefone só aparece depois do QR lido).
+    const w = await trx
+      .selectFrom("channel_sessions")
+      .select("id")
+      .where("organization_id", "=", ctx.orgId)
+      .where("archived_at", "is", null)
+      .where("phone_e164", "is not", null)
+      .limit(1)
+      .executeTakeFirst();
+    return { members: m.n, invitations: i.n, pipeline: Boolean(p.edited || s.edited || l), whatsapp: Boolean(w) };
   });
   const done: Record<OnboardingStepKey, boolean> = {
-    whatsapp: false,
+    whatsapp,
     pipeline,
     team: members > 1 || invitations > 0,
     ai: false,

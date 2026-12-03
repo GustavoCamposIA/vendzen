@@ -17,6 +17,8 @@
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
     "db:types": "pnpm --filter @leadify/db gen:types",
+    "waha:start": "docker compose -f infra/docker-compose.dev.yml --env-file apps/web/.env.local up -d",
+    "waha:stop": "docker compose -f infra/docker-compose.dev.yml --env-file apps/web/.env.local down",
     "admin:grant": "pnpm --filter @leadify/db admin:grant",
     "format": "prettier --write .",
     "env:local": "node scripts/env-local.mjs"

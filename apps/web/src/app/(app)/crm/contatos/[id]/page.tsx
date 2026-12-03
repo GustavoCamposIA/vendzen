@@ -10,12 +10,14 @@ import { ActionForm, ConfirmSubmit, Field, FormDialog, SelectField, SubmitButton
 import { ContactPicker, ContactSearch } from "@/components/crm/pickers";
 import { NewTaskForm, TaskList } from "@/components/crm/tasks";
 import { CustomFieldInputs, CustomFieldValues, EmptyState, LeadStatusBadge, StageBadge, TagList, money } from "@/components/crm/ui";
-import { formatDateOnly, formatDateTime } from "@/lib/datetime";
+import { formatChatTime, formatDateOnly, formatDateTime } from "@/lib/datetime";
 import { requireOrg } from "@/server/session";
 import { getContact } from "@/server/services/contacts";
 import { listMemberOptions, orgPrefs } from "@/server/services/crm-common";
 import { listPipelines } from "@/server/services/pipelines";
 import { listTasks } from "@/server/services/tasks";
+import { listContactConversations } from "@/server/services/conversations";
+import { startConversationAction } from "../../../atendimento/actions";
 import {
   addContactPhoneAction,
   anonymizeContactAction,
@@ -37,11 +39,12 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
     if (isAppError(e) && e.code === "not_found") notFound();
     throw e;
   });
-  const [members, prefs, tasks, pipelines] = await Promise.all([
+  const [members, prefs, tasks, pipelines, conversations] = await Promise.all([
     listMemberOptions(ctx),
     orgPrefs(ctx),
     listTasks(ctx, { scope: "all", status: "all", contact_id: id, limit: 50 }),
     listPipelines(ctx),
+    can(ctx.role, "inbox.read") ? listContactConversations(ctx, id) : Promise.resolve([]),
   ]);
   const { contact, phones, companies, leads, defs, hasCpf } = data;
   const canWrite = can(ctx.role, "contacts.write") && !contact.anonymized_at;
@@ -107,6 +110,39 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
 
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
         <div className="grid content-start gap-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Conversas</CardTitle>
+              <CardDescription>WhatsApp com este contato.</CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-3">
+              {conversations.length ? (
+                <ul className="divide-y">
+                  {conversations.map((c) => (
+                    <li key={c.id} className="flex flex-wrap items-center gap-3 py-2 text-sm">
+                      <Link href={`/atendimento/${c.id}`} className="font-medium underline-offset-4 hover:underline">
+                        {c.channel_name}
+                      </Link>
+                      <span className="text-muted-foreground min-w-0 flex-1 truncate">{c.last_message_preview ?? "Sem mensagens"}</span>
+                      {c.unread_count > 0 ? <Badge>{c.unread_count} não lidas</Badge> : null}
+                      <span className="text-muted-foreground text-xs">{formatChatTime(c.last_message_at, prefs.timezone)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-muted-foreground text-sm">Nenhuma conversa ainda.</p>
+              )}
+              {can(ctx.role, "inbox.reply") && !contact.anonymized_at && contact.phone_e164 && conversations.length === 0 ? (
+                <ActionForm action={startConversationAction} toastErrors>
+                  <input type="hidden" name="contact_id" value={contact.id} />
+                  <SubmitButton size="sm" variant="outline" pendingLabel="Abrindo…">
+                    Iniciar conversa
+                  </SubmitButton>
+                </ActionForm>
+              ) : null}
+            </CardContent>
+          </Card>
+
           <Card>
             <CardHeader>
               <CardTitle>Leads</CardTitle>

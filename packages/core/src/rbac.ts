@@ -59,6 +59,12 @@ export const PERMISSIONS = {
   "tasks.write": "agent",
   "pipelines.manage": "manager",
   "crm_settings.manage": "manager",
+  // Atendimento (Fase 3a). Quais conversas cada um vê é decidido na RLS (ADR 0009).
+  "inbox.read": "viewer",
+  "inbox.reply": "agent",
+  "inbox.assign": "manager",
+  "channels.read": "viewer",
+  "channels.manage": "admin",
 } as const satisfies Record<string, OrgRole>;
 
 export type Permission = keyof typeof PERMISSIONS;

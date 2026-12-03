@@ -14,9 +14,11 @@ Idioma do produto, dos commits e da documentação: **pt-BR**.
 ```
 apps/web            Next.js: telas, /api/v1, server actions, proxy.ts
   src/server/       DAL: session.ts (requireOrg/requireUser), context.ts, api.ts (wrapper REST), services/*
-apps/worker         processo contínuo da fila `jobs` (importação, enriquecimento de CNPJ) — ADR 0003/0008
+apps/worker         processo contínuo da fila `jobs` (importação, CNPJ, WhatsApp: channel.event, message.send, message.fetch_media) — ADR 0003/0008
 packages/core       domínio puro: RBAC (can/PERMISSIONS), erros, envelope, crypto, dinheiro, schemas Zod
 packages/db         Kysely: withUser / withOrg / withService, tipos (schema.ts), testes de RLS (test/)
+packages/channels   adaptadores de canal: WAHA (cliente HTTP, normalização dos eventos, HMAC do webhook) — ADR 0012
+infra/              docker-compose.dev.yml (WAHA local)
 supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates de e-mail, config.jsonc
 ```
 
@@ -59,6 +61,14 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - Kanban: o `rank` é calculado no servidor a partir dos vizinhos (`prev_id`/`next_id`); o cliente nunca manda rank. Perda exige `lost_reason_id`.
 - Dinheiro na API sai como inteiro em `*_cents` (o `apiRoute` converte o bigint que o driver entrega como string).
 
+### WhatsApp e tempo real (Fase 3a)
+- WAHA é da plataforma (`WAHA_URL`/`WAHA_API_KEY`, só servidor e worker). Cada conexão tem o próprio segredo de webhook, cifrado em `webhook_secret_enc` (`deriveSecretKeys`). ADR 0012.
+- Webhook `/api/webhooks/waha/[channelSessionId]`: valida o HMAC do corpo cru, confere a sessão, grava no `event_log` e responde. **Nada de processamento na rota**: o trigger cria o job `channel.event`.
+- O worker nunca segue a URL de mídia do evento: usa só o caminho `/api/files/…` sobre o `WAHA_URL` (anti-SSRF).
+- Enviar = inserir mensagem `out/queued` (RLS: `sent_by = auth.uid()`); o worker envia um por vez por número (`pg_advisory_xact_lock`), sempre a mais antiga da fila.
+- Status, telefone e segredo da conexão não são graváveis por `authenticated`: mudam por `asOrg` depois de a RLS confirmar o acesso.
+- Tempo real (ADR 0011): triggers fazem `pg_notify('leadify_events')` **só com ids**; telas usam `<RealtimeRefresh kinds={[...]}>` / `useRealtime` de `src/components/realtime.tsx` e recarregam pelo servidor. Nunca mande conteúdo no sinal.
+
 ### Idempotência e filas
 - Fila `jobs` + worker (`apps/worker`) desde a Fase 2: job criado por **trigger** no mesmo commit, `dedupe_key`, `SKIP LOCKED` + `NOTIFY`, backoff, `status='dead'` (ADR 0003/0008). **Trigger de banco nunca faz HTTP.**
 - Webhooks (Fase 3): HMAC + `event_log` com `unique(organization_id, external_id)`; capturar `23505`.
@@ -77,6 +87,7 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 pnpm install
 pnpm db:start          # Supabase local (Docker) — aplica migrations + seed
 pnpm env:local         # gera apps/web/.env.local (se já existe, só acrescenta variáveis novas)
+pnpm waha:start        # WAHA local (http://127.0.0.1:3100) para o WhatsApp; pnpm waha:stop para parar
 pnpm dev               # web (http://localhost:3000) + worker  (e-mails: http://127.0.0.1:54324)
 pnpm --filter worker dev   # só o worker
 pnpm db:reset          # recria o banco local do zero (migrations + seed)

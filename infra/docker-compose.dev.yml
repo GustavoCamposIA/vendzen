@@ -1,0 +1,31 @@
+# WAHA (WhatsApp HTTP API, motor GOWS) para desenvolvimento — ADR 0012.
+# Sobe com `pnpm waha:start` (lê WAHA_API_KEY de apps/web/.env.local; gere com `pnpm env:local`).
+# API em http://127.0.0.1:3100. Sessões pareadas ficam no volume `waha-sessions`.
+name: leadify-dev
+
+services:
+  waha:
+    image: devlikeapro/waha:gows-2026.11.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3100:3000"
+    environment:
+      WHATSAPP_DEFAULT_ENGINE: GOWS
+      WAHA_API_KEY: ${WAHA_API_KEY:?Rode pnpm env:local para gerar WAHA_API_KEY}
+      WAHA_DASHBOARD_ENABLED: "false"
+      WHATSAPP_SWAGGER_ENABLED: "false"
+      WAHA_PRINT_QR: "false"
+      WAHA_LOG_LEVEL: info
+      # A mídia fica 1 h no WAHA (padrão: 180 s); o worker baixa assim que o evento chega.
+      WHATSAPP_FILES_LIFETIME: "3600"
+      WAHA_MEDIA_STORAGE: LOCAL
+    extra_hosts:
+      # O webhook chama o app que roda fora do Docker (Linux precisa do mapeamento explícito).
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - waha-sessions:/app/.sessions
+      - waha-media:/app/.media
+
+volumes:
+  waha-sessions:
+  waha-media:

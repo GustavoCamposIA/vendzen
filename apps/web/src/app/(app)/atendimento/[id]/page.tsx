@@ -1,0 +1,157 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { PlusIcon } from "lucide-react";
+import { can, formatPhone, isAppError, uuidSchema } from "@leadify/core";
+import { Field, FormDialog, SelectField } from "@/components/form";
+import { ContactPicker } from "@/components/crm/pickers";
+import { LeadStatusBadge, money } from "@/components/crm/ui";
+import { InboxLayout, parseInboxSearch, type InboxSearch } from "@/components/inbox/inbox-layout";
+import { Thread } from "@/components/inbox/thread";
+import { formatDateTime } from "@/lib/datetime";
+import { requireOrg } from "@/server/session";
+import { orgPrefs } from "@/server/services/crm-common";
+import { getConversation, listMessages } from "@/server/services/conversations";
+import { listPipelines } from "@/server/services/pipelines";
+import { createLeadAction } from "../../crm/actions";
+
+export const metadata = { title: "Conversa" };
+
+export default async function ConversationPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<InboxSearch>;
+}) {
+  const { ctx, user } = await requireOrg("inbox.read");
+  const { id } = await params;
+  if (!uuidSchema.safeParse(id).success) notFound();
+  const sp = await searchParams;
+  const filters = parseInboxSearch(sp);
+  const conversation = await getConversation(ctx, id).catch((e) => {
+    if (isAppError(e) && e.code === "not_found") notFound();
+    throw e;
+  });
+  const [page, prefs, pipelines] = await Promise.all([
+    listMessages(ctx, id, { limit: 50 }),
+    orgPrefs(ctx),
+    can(ctx.role, "leads.write") ? listPipelines(ctx) : Promise.resolve([]),
+  ]);
+  const backParams = new URLSearchParams(Object.entries(sp).filter(([k, v]) => k !== "cursor" && typeof v === "string" && v) as [string, string][]);
+  const backHref = backParams.size ? `/atendimento?${backParams}` : "/atendimento";
+
+  return (
+    <InboxLayout ctx={ctx} filters={filters} activeId={id}>
+      <Thread
+        conversation={conversation}
+        messages={page.items}
+        beforeCursor={page.before_cursor}
+        timezone={prefs.timezone}
+        userId={user.id}
+        canReply={can(ctx.role, "inbox.reply")}
+        backHref={backHref}
+      />
+      <aside aria-label="Contato" className="hidden w-72 shrink-0 overflow-y-auto border-l p-4 text-sm xl:block">
+        <h2 className="text-base font-semibold">
+          <Link href={`/crm/contatos/${conversation.contact_id}`} className="underline-offset-4 hover:underline">
+            {conversation.contact_name}
+          </Link>
+        </h2>
+        <dl className="text-muted-foreground mt-2 grid gap-1">
+          {conversation.contact_phone ? (
+            <div>
+              <dt className="sr-only">Telefone</dt>
+              <dd>{formatPhone(conversation.contact_phone)}</dd>
+            </div>
+          ) : null}
+          {conversation.contact_email ? (
+            <div>
+              <dt className="sr-only">E-mail</dt>
+              <dd className="truncate">{conversation.contact_email}</dd>
+            </div>
+          ) : null}
+          <div>
+            <dt className="sr-only">Desde</dt>
+            <dd>Conversa desde {formatDateTime(conversation.created_at, prefs.timezone)}</dd>
+          </div>
+        </dl>
+        {conversation.contact_blocked_at ? <p className="text-destructive mt-2">Contato bloqueado.</p> : null}
+
+        <section className="mt-6 grid gap-2" aria-labelledby="panel-leads">
+          <div className="flex items-center justify-between">
+            <h3 id="panel-leads" className="font-medium">
+              Leads
+            </h3>
+            {pipelines.length && !conversation.contact_anonymized_at ? (
+              <FormDialog
+                action={createLeadAction}
+                title="Novo lead para este contato"
+                trigger={
+                  <>
+                    <PlusIcon /> Lead
+                  </>
+                }
+                triggerVariant="ghost"
+                triggerSize="sm"
+                submitLabel="Criar"
+              >
+                <Field label="Título" name="title" defaultValue={conversation.contact_name} required />
+                <SelectField
+                  label="Funil"
+                  name="pipeline_id"
+                  defaultValue={(pipelines.find((p) => p.is_default) ?? pipelines[0])!.id}
+                  options={pipelines.map((p) => ({ value: p.id, label: p.name }))}
+                />
+                <Field label="Valor (R$)" name="value" inputMode="decimal" placeholder="0,00" />
+                <ContactPicker
+                  initial={{ id: conversation.contact_id, name: conversation.contact_name, phone_e164: conversation.contact_phone }}
+                />
+              </FormDialog>
+            ) : null}
+          </div>
+          {conversation.leads.length ? (
+            <ul className="grid gap-2">
+              {conversation.leads.map((l) => (
+                <li key={l.id} className="rounded-md border p-2">
+                  <Link href={`/crm/leads/${l.id}`} className="font-medium underline-offset-4 hover:underline">
+                    {l.title}
+                  </Link>
+                  <div className="text-muted-foreground mt-1 flex flex-wrap items-center gap-2 text-xs">
+                    <LeadStatusBadge status={l.status} />
+                    <span>
+                      {l.pipeline_name} · {l.stage_name}
+                    </span>
+                    <span className="ml-auto tabular-nums">{money(l.value_cents, l.currency)}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground">Nenhum lead.</p>
+          )}
+        </section>
+
+        <section className="mt-6 grid gap-2" aria-labelledby="panel-tasks">
+          <h3 id="panel-tasks" className="font-medium">
+            Tarefas abertas
+          </h3>
+          {conversation.tasks.length ? (
+            <ul className="grid gap-1">
+              {conversation.tasks.map((t) => (
+                <li key={t.id} className="flex justify-between gap-2">
+                  <span className="truncate">{t.title}</span>
+                  <span className="text-muted-foreground shrink-0 text-xs">{t.due_at ? formatDateTime(t.due_at, prefs.timezone) : ""}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground">Nenhuma tarefa aberta.</p>
+          )}
+          <Link href={`/crm/contatos/${conversation.contact_id}`} className="text-xs underline underline-offset-4">
+            Ver contato completo
+          </Link>
+        </section>
+      </aside>
+    </InboxLayout>
+  );
+}

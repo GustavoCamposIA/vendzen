@@ -21,6 +21,9 @@ const schema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
   SMTP_FROM: z.string().default("Leadify <nao-responda@leadify.local>"),
+  WAHA_URL: z.url().default("http://127.0.0.1:3100"),
+  WAHA_API_KEY: z.string().default(""),
+  WAHA_WEBHOOK_BASE_URL: z.url().default("http://host.docker.internal:3000"),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
 });
 

@@ -4,7 +4,7 @@ import type { Permission } from "@leadify/core";
  * Navegação lateral. TODA tela do app precisa de uma entrada aqui (spec §4: nenhuma
  * tela só acessível por URL). Itens com `phase` maior que a atual ficam ocultos.
  */
-export const CURRENT_PHASE = 2;
+export const CURRENT_PHASE = 3;
 
 export type NavItem = {
   /** Chave em messages/*.json → nav.<key>. */
@@ -19,7 +19,7 @@ export type NavGroup = { key: string; items: NavItem[] };
 
 export const NAV: NavGroup[] = [
   { key: "home", items: [{ key: "home", href: "/inicio", icon: "home", phase: 1 }] },
-  { key: "service", items: [{ key: "inbox", href: "/atendimento", icon: "inbox", phase: 3 }] },
+  { key: "service", items: [{ key: "inbox", href: "/atendimento", icon: "inbox", permission: "inbox.read", phase: 3 }] },
   {
     key: "crm",
     items: [
@@ -30,7 +30,7 @@ export const NAV: NavGroup[] = [
     ],
   },
   { key: "ai", items: [{ key: "agents", href: "/ia/agentes", icon: "bot", phase: 4 }] },
-  { key: "channels", items: [{ key: "connections", href: "/canais/conexoes", icon: "plug", phase: 3 }] },
+  { key: "channels", items: [{ key: "connections", href: "/canais/conexoes", icon: "plug", permission: "channels.read", phase: 3 }] },
   { key: "analytics", items: [{ key: "audit", href: "/analise/auditoria", icon: "audit", permission: "audit.read", phase: 1 }] },
   {
     key: "organization",

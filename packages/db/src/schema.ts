@@ -441,6 +441,128 @@ export interface JobsTable {
   updated_at: Generated<Timestamp>;
 }
 
+// ---------------------------------------------------------------------------
+// Fase 3a · WhatsApp e inbox
+// ---------------------------------------------------------------------------
+
+export type ChannelProvider = "waha";
+export type ChannelStatus = "stopped" | "starting" | "scan_qr_code" | "working" | "failed" | "unreachable";
+export type ConversationStatus = "open" | "pending" | "resolved" | "closed" | "archived";
+export type AssigneeKind = "user" | "ai_agent";
+export type MessageDirection = "in" | "out";
+export type MessageType =
+  | "text"
+  | "image"
+  | "audio"
+  | "video"
+  | "document"
+  | "sticker"
+  | "location"
+  | "contact"
+  | "unsupported";
+export type MessageStatus = "received" | "queued" | "held" | "sent" | "delivered" | "read" | "failed";
+export type MediaStatus = "none" | "pending" | "ready" | "failed";
+export type MessageSender = "contact" | "user" | "ai_agent" | "automation" | "campaign" | "system";
+
+export interface ChannelSessionsTable {
+  id: Generated<string>;
+  organization_id: string;
+  provider: Generated<ChannelProvider>;
+  name: string;
+  external_name: ColumnType<string, never, never>;
+  phone_e164: string | null;
+  profile_name: string | null;
+  status: Generated<ChannelStatus>;
+  status_detail: string | null;
+  status_changed_at: Generated<Timestamp>;
+  last_event_at: Timestamp | null;
+  webhook_secret_enc: string;
+  credentials_enc: string | null;
+  entry_pipeline_id: string | null;
+  entry_stage_id: string | null;
+  create_lead_on_new_conversation: Generated<boolean>;
+  archived_at: Timestamp | null;
+  created_by: string | null;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface ContactIdentitiesTable {
+  id: Generated<string>;
+  organization_id: string;
+  contact_id: string;
+  provider: ChannelProvider;
+  external_id: string;
+  display_name: string | null;
+  created_at: Generated<CreatedAt>;
+}
+
+export interface ConversationsTable {
+  id: Generated<string>;
+  organization_id: string;
+  channel_session_id: string;
+  contact_id: string;
+  external_chat_id: string | null;
+  status: Generated<ConversationStatus>;
+  assignee_kind: AssigneeKind | null;
+  assignee_user_id: string | null;
+  assignee_agent_id: string | null;
+  unread_count: Generated<number>;
+  last_message_at: Timestamp | null;
+  last_message_preview: string | null;
+  last_message_direction: MessageDirection | null;
+  last_inbound_at: Timestamp | null;
+  snooze_until: Timestamp | null;
+  bot_silenced_until: Timestamp | null;
+  tags: Generated<string[]>;
+  resolved_at: Timestamp | null;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface MessagesTable {
+  id: Generated<string>;
+  organization_id: string;
+  conversation_id: string;
+  channel_session_id: string;
+  direction: MessageDirection;
+  type: Generated<MessageType>;
+  body: string | null;
+  media_status: Generated<MediaStatus>;
+  media_path: string | null;
+  media_mime: string | null;
+  media_size: ColumnType<string | null, number | null, number | null>;
+  media_filename: string | null;
+  status: MessageStatus;
+  held_reason: string | null;
+  error: string | null;
+  sent_via: MessageSender;
+  sent_by: string | null;
+  reply_to_id: string | null;
+  reply_to_external_id: string | null;
+  reactions: Generated<Json>;
+  edited_at: Timestamp | null;
+  revoked_at: Timestamp | null;
+  derived_text: string | null;
+  external_id: string | null;
+  sent_at: Generated<Timestamp>;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface EventLogTable {
+  id: Generated<string>;
+  organization_id: string;
+  source: "waha";
+  channel_session_id: string | null;
+  external_id: string;
+  type: string;
+  payload: Json;
+  received_at: Generated<CreatedAt>;
+  processed_at: Timestamp | null;
+  error: string | null;
+}
+
 /** Leitura de auth.users (somente via service role). */
 export interface AuthUsersTable {
   id: string;
@@ -478,6 +600,11 @@ export interface Database {
   tasks: TasksTable;
   imports: ImportsTable;
   jobs: JobsTable;
+  channel_sessions: ChannelSessionsTable;
+  contact_identities: ContactIdentitiesTable;
+  conversations: ConversationsTable;
+  messages: MessagesTable;
+  event_log: EventLogTable;
   "auth.users": AuthUsersTable;
 }
 
@@ -488,6 +615,10 @@ export type Stage = Selectable<StagesTable>;
 export type Lead = Selectable<LeadsTable>;
 export type Task = Selectable<TasksTable>;
 export type Job = Selectable<JobsTable>;
+export type ChannelSession = Selectable<ChannelSessionsTable>;
+export type Conversation = Selectable<ConversationsTable>;
+export type Message = Selectable<MessagesTable>;
+export type EventLogEntry = Selectable<EventLogTable>;
 export type CustomFieldDef = Selectable<CustomFieldDefsTable>;
 
 export type Organization = Selectable<OrganizationsTable>;

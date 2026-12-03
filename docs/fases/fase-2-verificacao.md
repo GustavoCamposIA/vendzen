@@ -72,6 +72,6 @@ curl -s -X POST localhost:3000/api/v1/leads/<lead>/move -H "Authorization: Beare
 Rotas: `contacts` (GET/POST; `/:id` GET/PATCH; `/:id/cpf`, `/:id/merge`, `/:id/anonymize`, `/:id/block`), `companies` (GET/POST; `/:id` GET/PATCH/DELETE), `pipelines` (GET; `/:id/board`), `leads` (POST; `/:id` GET/PATCH/DELETE; `/:id/move`; `/:id/notes`), `tasks` (GET/POST; `/:id` PATCH/DELETE), `attachments/:id` (link de download). Dinheiro sempre em `*_cents` inteiro.
 
 ## Conhecido / fora desta fase
-- Quadro atualiza a cada 30 s e ao voltar para a aba; tempo real (Supabase Realtime com token curto, ADR 0005) entra na Fase 3.
+- Quadro atualiza a cada 30 s e ao voltar para a aba; tempo real entra na Fase 3 (ver `docs/fases/fase-3-plano.md`, decisão 1).
 - Leads ganhos/perdidos aparecem no quadro por 90 dias; o histórico completo fica para os relatórios (Fase 6).
 - Textos das telas ainda não estão em `messages/` (ADR 0007).

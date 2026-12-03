@@ -155,3 +155,67 @@ insert into public.imports (organization_id, file_name, file_size, headers, stat
 insert into public.jobs (organization_id, type, payload, status, attempts, finished_at) values
   ('00000000-0000-4000-b000-00000000000a', 'contacts.import', '{}', 'done', 1, now()),
   ('00000000-0000-4000-b000-00000000000b', 'contacts.import', '{}', 'done', 1, now());
+
+-- =============================================================================
+-- Fase 3a · WhatsApp e inbox. Números de exemplo (parados: não há WAHA pareado),
+-- conversas e mensagens nos dois tenants. IDs f… = conexões, f1… = conversas.
+-- O segredo do webhook é um valor de mentira: estes números não recebem webhook.
+-- =============================================================================
+
+insert into public.channel_sessions (id, organization_id, name, phone_e164, profile_name, status, webhook_secret_enc,
+                                     entry_pipeline_id, entry_stage_id, create_lead_on_new_conversation, created_by)
+select v.id::uuid, v.org::uuid, v.name, v.phone, v.profile, 'stopped', 'v1.seed.seed.seed', p.id, s.id, true, v.creator::uuid
+  from (values
+    ('00000000-0000-4000-f000-0000000000a1', '00000000-0000-4000-b000-00000000000a', 'Recepção', '+5511940000001', 'Clínica Sorriso', '00000000-0000-4000-a000-0000000000a1'),
+    ('00000000-0000-4000-f000-0000000000b1', '00000000-0000-4000-b000-00000000000b', 'Plantão de vendas', '+5521940000001', 'Imobiliária Horizonte', '00000000-0000-4000-a000-0000000000b1')
+  ) as v(id, org, name, phone, profile, creator)
+  join public.pipelines p on p.organization_id = v.org::uuid and p.is_default
+  join public.stages s on s.pipeline_id = p.id and s.position = 0;
+
+insert into public.contact_identities (organization_id, contact_id, provider, external_id, display_name) values
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-c000-0000000000a1', 'waha', '5511987650001@c.us', 'Marina'),
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-c000-0000000000a2', 'waha', '5511987650002@c.us', 'José'),
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-c000-0000000000a3', 'waha', '5511987650003@c.us', 'Luiza'),
+  ('00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-c000-0000000000b1', 'waha', '5521998760001@c.us', 'Rafael');
+
+-- Marina: com o atendente. José: com o gerente (o atendente não vê). Luiza: na fila.
+insert into public.conversations (id, organization_id, channel_session_id, contact_id, external_chat_id, status,
+                                  assignee_kind, assignee_user_id) values
+  ('00000000-0000-4000-f100-0000000000a1', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f000-0000000000a1',
+   '00000000-0000-4000-c000-0000000000a1', '5511987650001@c.us', 'open', 'user', '00000000-0000-4000-a000-0000000000a3'),
+  ('00000000-0000-4000-f100-0000000000a2', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f000-0000000000a1',
+   '00000000-0000-4000-c000-0000000000a2', '5511987650002@c.us', 'open', 'user', '00000000-0000-4000-a000-0000000000a2'),
+  ('00000000-0000-4000-f100-0000000000a3', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f000-0000000000a1',
+   '00000000-0000-4000-c000-0000000000a3', '5511987650003@c.us', 'open', null, null),
+  ('00000000-0000-4000-f100-0000000000b1', '00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-f000-0000000000b1',
+   '00000000-0000-4000-c000-0000000000b1', '5521998760001@c.us', 'open', 'user', '00000000-0000-4000-a000-0000000000b3');
+
+insert into public.messages (organization_id, conversation_id, channel_session_id, direction, type, body, status,
+                             sent_via, sent_by, external_id, sent_at) values
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f100-0000000000a1', '00000000-0000-4000-f000-0000000000a1',
+   'in', 'text', 'Oi! Queria saber o valor do implante.', 'received', 'contact', null, 'seed_a1_1', now() - interval '50 minutes'),
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f100-0000000000a1', '00000000-0000-4000-f000-0000000000a1',
+   'out', 'text', 'Olá, Marina! Depende da avaliação. Podemos agendar para quinta?', 'read', 'user',
+   '00000000-0000-4000-a000-0000000000a3', 'seed_a1_2', now() - interval '45 minutes'),
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f100-0000000000a1', '00000000-0000-4000-f000-0000000000a1',
+   'in', 'text', 'Pode ser às 15h?', 'received', 'contact', null, 'seed_a1_3', now() - interval '40 minutes'),
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f100-0000000000a2', '00000000-0000-4000-f000-0000000000a1',
+   'in', 'text', 'Preciso remarcar meu retorno.', 'received', 'contact', null, 'seed_a2_1', now() - interval '3 hours'),
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f100-0000000000a3', '00000000-0000-4000-f000-0000000000a1',
+   'in', 'text', 'Vocês atendem convênio Amil?', 'received', 'contact', null, 'seed_a3_1', now() - interval '10 minutes'),
+  ('00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-f100-0000000000b1', '00000000-0000-4000-f000-0000000000b1',
+   'in', 'text', 'O apartamento da Barra ainda está disponível?', 'received', 'contact', null, 'seed_b1_1', now() - interval '2 hours'),
+  ('00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-f100-0000000000b1', '00000000-0000-4000-f000-0000000000b1',
+   'out', 'text', 'Está sim, Rafael. Quer visitar no sábado?', 'delivered', 'user',
+   '00000000-0000-4000-a000-0000000000b3', 'seed_b1_2', now() - interval '110 minutes');
+
+-- Conversas já lidas pela equipe (só a da fila fica com não lidas).
+update public.conversations set unread_count = 0
+ where id in ('00000000-0000-4000-f100-0000000000a1', '00000000-0000-4000-f100-0000000000a2',
+              '00000000-0000-4000-f100-0000000000b1');
+
+insert into public.event_log (organization_id, source, channel_session_id, external_id, type, payload, processed_at) values
+  ('00000000-0000-4000-b000-00000000000a', 'waha', '00000000-0000-4000-f000-0000000000a1', 'seed:session.status:1',
+   'session.status', '{"payload":{"status":"STOPPED"}}', now()),
+  ('00000000-0000-4000-b000-00000000000b', 'waha', '00000000-0000-4000-f000-0000000000b1', 'seed:session.status:1',
+   'session.status', '{"payload":{"status":"STOPPED"}}', now());

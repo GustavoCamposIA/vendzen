@@ -10,3 +10,4 @@ export * from "./recurrence";
 export * from "./custom-fields";
 export * from "./crm";
 export * from "./importing";
+export * from "./inbox";

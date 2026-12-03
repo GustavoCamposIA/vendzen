@@ -32,6 +32,19 @@ export function decryptPii(keys: PiiKeys, value: string): string {
   return Buffer.concat([decipher.update(Buffer.from(data, "base64url")), decipher.final()]).toString("utf8");
 }
 
+/**
+ * Chave para segredos de integração (segredo de webhook, credenciais de canal), derivada
+ * da mesma DATA_ENCRYPTION_KEY mas em outro domínio: um vazamento de uma não abre a outra.
+ * Use com encryptPii/decryptPii.
+ */
+export function deriveSecretKeys(masterKeyB64: string | undefined): PiiKeys {
+  if (!masterKeyB64) throw new Error("DATA_ENCRYPTION_KEY não definida");
+  const master = Buffer.from(masterKeyB64, "base64");
+  if (master.length !== 32) throw new Error("DATA_ENCRYPTION_KEY deve ter 32 bytes (base64)");
+  const derive = (info: string) => Buffer.from(hkdfSync("sha256", master, Buffer.alloc(0), info, 32));
+  return { enc: derive("leadify:secret:enc:v1"), idx: derive("leadify:secret:idx:v1") };
+}
+
 /** kind separa domínios ("cpf", …): o mesmo valor em campos diferentes não colide. */
 export function blindIndex(keys: PiiKeys, kind: string, normalized: string): string {
   return createHmac("sha256", keys.idx).update(`${kind}:${normalized}`).digest("hex");

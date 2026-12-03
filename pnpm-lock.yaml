@@ -221,6 +221,9 @@ importers:
       '@dnd-kit/utilities':
         specifier: ^3.2.2
         version: 3.2.2(react@19.3.0)
+      '@leadify/channels':
+        specifier: workspace:*
+        version: link:../../packages/channels
       '@leadify/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -324,18 +327,26 @@ importers:
 
   apps/worker:
     dependencies:
+      '@leadify/channels':
+        specifier: workspace:*
+        version: link:../../packages/channels
       '@leadify/core':
         specifier: workspace:*
         version: link:../../packages/core
       '@leadify/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@supabase/supabase-js':
+        specifier: ^2.120.0
+        version: 2.120.0
       pino:
         specifier: ^10.4.0
         version: 10.4.0
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
+
+  packages/channels: {}
 
   packages/core:
     dependencies:

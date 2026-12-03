@@ -22,6 +22,11 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    // E2E prepara dados de teste direto no banco local (ex.: segredo do webhook conhecido).
+    files: ["e2e/**"],
+    rules: { "no-restricted-imports": "off" },
+  },
+  {
     files: ["src/components/ui/**"],
     rules: { "no-console": "off" },
   },

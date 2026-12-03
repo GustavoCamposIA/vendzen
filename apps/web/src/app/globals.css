@@ -128,3 +128,10 @@
     @apply font-sans;
   }
 }
+/* Toasts coloridos (sonner richColors) com contraste AA no tema claro. */
+html [data-sonner-toaster][data-sonner-theme="light"] {
+  --success-text: hsl(140, 100%, 22%);
+  --error-text: hsl(360, 100%, 36%);
+  --warning-text: hsl(31, 92%, 28%);
+  --info-text: hsl(210, 92%, 36%);
+}

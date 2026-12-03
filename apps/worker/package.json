@@ -12,8 +12,10 @@
     "test:db": "vitest run --dir test"
   },
   "dependencies": {
+    "@leadify/channels": "workspace:*",
     "@leadify/core": "workspace:*",
     "@leadify/db": "workspace:*",
+    "@supabase/supabase-js": "^2.120.0",
     "pino": "^10.4.0",
     "tsx": "^4.23.15"
   }

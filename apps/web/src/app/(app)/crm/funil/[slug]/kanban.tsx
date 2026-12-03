@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
+import { RealtimeRefresh } from "@/components/realtime";
 import {
   DndContext,
   DragOverlay,
@@ -98,12 +99,12 @@ export function Kanban({ stages, leads, lossReasons, vocabulary, canWrite, curre
     setColumns(group(stages, leads));
   }
 
-  // Mantém o quadro atualizado com o trabalho da equipe (o tempo real chega na Fase 3).
+  // Tempo real por sinais (ADR 0011); o polling de 5 min e o foco são só rede de segurança.
   useEffect(() => {
     const refresh = () => {
       if (document.visibilityState === "visible" && !dragging) router.refresh();
     };
-    const timer = setInterval(refresh, 30_000);
+    const timer = setInterval(refresh, 5 * 60_000);
     window.addEventListener("focus", refresh);
     return () => {
       clearInterval(timer);
@@ -222,6 +223,7 @@ export function Kanban({ stages, leads, lossReasons, vocabulary, canWrite, curre
 
   return (
     <>
+      <RealtimeRefresh kinds={["lead"]} paused={Boolean(dragging)} />
       <div className="text-muted-foreground flex flex-wrap gap-x-6 gap-y-1 text-sm">
         <span>
           Em aberto: <strong className="text-foreground">{money(openTotal, currency)}</strong>

@@ -15,6 +15,7 @@
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
+    "@leadify/channels": "workspace:*",
     "@leadify/core": "workspace:*",
     "@leadify/db": "workspace:*",
     "@supabase/ssr": "^0.12.7",
