@@ -203,6 +203,7 @@ export interface ContactsTable {
   blocked_at: Timestamp | null;
   blocked_reason: string | null;
   anonymized_at: Timestamp | null;
+  erased_at: Timestamp | null;
   merged_into: string | null;
   force_human: Generated<boolean>;
   ai_authorized_at: Timestamp | null;
@@ -462,7 +463,7 @@ export type MessageType =
   | "contact"
   | "unsupported";
 export type MessageStatus = "received" | "queued" | "held" | "sent" | "delivered" | "read" | "failed";
-export type MediaStatus = "none" | "pending" | "ready" | "failed" | "expired";
+export type MediaStatus = "none" | "pending" | "ready" | "failed" | "expired" | "erased";
 export type MessageSender = "contact" | "user" | "ai_agent" | "automation" | "campaign" | "system";
 
 export interface ChannelSessionsTable {
@@ -1034,6 +1035,33 @@ export interface AutomationRunStepsTable {
   finished_at: Generated<Timestamp>;
 }
 
+export type LgpdRequestKind = "exportar" | "apagar" | "corrigir";
+export type LgpdRequestChannel = "whatsapp" | "email" | "telefone" | "presencial" | "outro";
+export type LgpdRequestStatus = "aberta" | "aprovada" | "executando" | "concluida" | "recusada" | "erro";
+
+export interface LgpdRequestsTable {
+  id: Generated<string>;
+  organization_id: string;
+  contact_id: string;
+  kind: LgpdRequestKind;
+  channel: Generated<LgpdRequestChannel>;
+  description: string | null;
+  status: Generated<LgpdRequestStatus>;
+  requested_by: string | null;
+  decided_by: string | null;
+  decided_at: Timestamp | null;
+  refusal_reason: string | null;
+  completion_note: string | null;
+  due_at: Generated<Timestamp>;
+  completed_at: Timestamp | null;
+  result: Generated<Json>;
+  export_path: string | null;
+  export_expires_at: Timestamp | null;
+  error: string | null;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
 /** Leitura de auth.users (somente via service role). */
 export interface AuthUsersTable {
   id: string;
@@ -1106,6 +1134,7 @@ export interface Database {
   domain_events: DomainEventsTable;
   automation_runs: AutomationRunsTable;
   automation_run_steps: AutomationRunStepsTable;
+  lgpd_requests: LgpdRequestsTable;
   "auth.users": AuthUsersTable;
 }
 

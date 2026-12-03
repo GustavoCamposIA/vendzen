@@ -29,9 +29,12 @@ export async function proxy(request: NextRequest) {
 
   let response = NextResponse.next({ request: { headers: requestHeaders } });
 
+  // Lido em tempo de execução (desestruturado: o Next não embute na build), para a mesma
+  // imagem Docker servir qualquer domínio (ADR 0025).
+  const { NEXT_PUBLIC_SUPABASE_URL: supabaseUrl, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: supabaseKey } = process.env;
   const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    supabaseUrl!,
+    supabaseKey!,
     {
       cookieOptions: SESSION_COOKIE_OPTIONS,
       cookies: {

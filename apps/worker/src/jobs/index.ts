@@ -6,6 +6,7 @@ import { processCapture } from "./capture";
 import { enrichCompany } from "./company-enrich";
 import { importContacts } from "./contacts-import";
 import { deriveMedia, indexKnowledgeSource } from "./knowledge";
+import { cleanupLgpdExports, eraseContactJob, exportContactJob } from "./lgpd";
 import { distributeConversations } from "./distribute";
 import { cleanupMedia } from "./media-cleanup";
 import { fetchMedia, processChannelEvent, sendMessage } from "./whatsapp";
@@ -33,4 +34,7 @@ export const HANDLERS: Record<string, JobHandler> = {
   "automation.run": resumeAutomation,
   "automation.sweep": sweepAutomations,
   "automation.cleanup": cleanupAutomations,
+  "lgpd.erase": eraseContactJob,
+  "lgpd.export": exportContactJob,
+  "lgpd.cleanup": cleanupLgpdExports,
 };

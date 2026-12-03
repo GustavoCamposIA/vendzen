@@ -99,10 +99,22 @@ describe("conexões", () => {
       expect(byManager.ok).toBe(false);
 
       await actAs(trx, { userId: SEED.a.admin });
+      // Mesmas colunas que o createChannel manda (o smoke test da 5c achou o grant faltando em default_sector_id).
       const ok = await attempt(trx, () =>
-        trx.insertInto("channel_sessions").values({ ...values, created_by: SEED.a.admin }).returning("external_name").executeTakeFirstOrThrow(),
+        trx
+          .insertInto("channel_sessions")
+          .values({
+            ...values,
+            entry_pipeline_id: null,
+            entry_stage_id: null,
+            create_lead_on_new_conversation: false,
+            default_sector_id: null,
+            created_by: SEED.a.admin,
+          })
+          .returning(["id", "external_name"])
+          .executeTakeFirstOrThrow(),
       );
-      expect(ok.ok && ok.value.external_name).toMatch(/^lfy_[0-9a-f]{32}$/);
+      expect(ok.ok ? ok.value.external_name : ok.code).toMatch(/^lfy_[0-9a-f]{32}$/);
 
       await actAsService(trx);
       const otherPipelineStage = await sql<{ pipeline_id: string; stage_id: string }>`

@@ -79,6 +79,7 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   aiUsage: GaugeIcon,
   aiProvider: SparklesIcon,
   automations: WebhookIcon,
+  lgpd: ShieldCheckIcon,
 };
 
 function initials(name: string) {

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { AppError, signInSchema, signUpSchema } from "@leadify/core";
 import { withService } from "@leadify/db";
 import { env } from "@/lib/env";
+import { logger } from "@/lib/logger";
 import { safeNext, type ActionState } from "@/lib/action-state";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { formToObject, runAction } from "@/server/actions";
@@ -47,6 +48,8 @@ export async function signUpAction(_prev: ActionState, form: FormData): Promise<
     if (error) {
       if (error.code === "user_already_exists") throw new AppError("conflict", "Já existe uma conta com este e-mail.");
       if (error.code === "weak_password") throw new AppError("validation_failed", "Senha fraca. Use ao menos 10 caracteres, com maiúscula, minúscula e número.");
+      // Sem PII: só o código e o status (ajuda a achar SMTP/Auth mal configurados em produção).
+      logger.warn({ code: error.code, status: error.status, err: error.message }, "cadastro recusado pelo Auth");
       throw new AppError("bad_request", "Não foi possível criar a conta. Tente de novo.");
     }
     needsConfirmation = !auth.session;

@@ -9,7 +9,6 @@ import { customFieldsFromForm, formToObject, runAction, str } from "@/server/act
 import { requireOrg } from "@/server/session";
 import {
   addContactPhone,
-  anonymizeContact,
   createContact,
   mergeContacts,
   removeContactPhone,
@@ -172,15 +171,6 @@ export async function mergeContactsAction(_prev: ActionState, form: FormData): P
     revalidatePath("/crm/contatos");
     revalidatePath(`/crm/contatos/${id(form)}`);
     return { ok: true, message: "Contatos unidos." };
-  });
-}
-
-export async function anonymizeContactAction(_prev: ActionState, form: FormData): Promise<ActionState> {
-  return runAction(async () => {
-    const { ctx } = await requireOrg("contacts.delete");
-    await anonymizeContact(ctx, id(form));
-    revalidatePath(`/crm/contatos/${id(form)}`);
-    return { ok: true, message: "Dados pessoais removidos (anonimizado)." };
   });
 }
 

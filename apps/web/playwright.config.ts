@@ -33,7 +33,9 @@ export default defineConfig({
           name: "worker",
           command: "pnpm --filter worker start",
           // WhatsApp do E2E: o worker fala com o WAHA falso do teste (e2e/waha.ts).
-          env: { WAHA_URL: "http://127.0.0.1:3299", WAHA_API_KEY: "e2e-waha-key" },
+          // E2E_WORKER_JOB_TYPES (ex.: "lgpd.export,lgpd.erase") limita o que este worker pega:
+          // no banco de dev ele não toca nos jobs reais (mensagens do número pareado, IA).
+          env: { WAHA_URL: "http://127.0.0.1:3299", WAHA_API_KEY: "e2e-waha-key", WORKER_JOB_TYPES: process.env.E2E_WORKER_JOB_TYPES ?? "" },
           wait: { stdout: /worker iniciado/ },
           stdout: "ignore",
           timeout: 60_000,

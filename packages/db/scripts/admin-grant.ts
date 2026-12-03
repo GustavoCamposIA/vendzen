@@ -3,7 +3,7 @@
  * Uso: pnpm admin:grant fulano@empresa.com [--revoke]
  * Platform admins nunca são concedidos pela UI pública (docs/adr/0006).
  */
-import { closeDb, withService } from "../src/index";
+import { closeDb, sql, withService } from "../src/index";
 
 async function main() {
   const email = process.argv[2]?.trim().toLowerCase();
@@ -14,10 +14,11 @@ async function main() {
   }
 
   const result = await withService("cli:admin-grant", async (trx) => {
+    // profiles espelha auth.users (trigger); o service_role não tem grant em auth.users.
     const user = await trx
-      .selectFrom("auth.users")
+      .selectFrom("profiles")
       .select(["id"])
-      .where("email", "=", email)
+      .where(sql<string>`lower(email)`, "=", email)
       .executeTakeFirst();
     if (!user) return "not_found" as const;
     if (revoke) {

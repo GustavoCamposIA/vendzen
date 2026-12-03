@@ -1,0 +1,247 @@
+# Leadify em produção numa VPS (ADR 0025). Sobe com infra/install.sh; atualiza com infra/update.sh.
+#   docker compose -f infra/docker-compose.prod.yml --env-file /opt/leadify/.env up -d
+# Só o Caddy publica portas (80/443). Banco, Auth, Storage e WAHA ficam na rede interna.
+# Mesmas versões do Supabase local (supabase start) para dev e produção se comportarem igual.
+name: leadify
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+x-app-env: &app-env
+  NODE_ENV: production
+  APP_URL: https://${LEADIFY_DOMAIN:?defina LEADIFY_DOMAIN}
+  APP_SECRET: ${APP_SECRET:?}
+  DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?}
+  # O app fala com o Auth/Storage pelo endereço público: dentro da rede o domínio aponta para o Caddy.
+  NEXT_PUBLIC_SUPABASE_URL: https://${LEADIFY_DOMAIN}
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${ANON_KEY:?}
+  SUPABASE_SECRET_KEY: ${SERVICE_ROLE_KEY:?}
+  DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?}@db:5432/postgres
+  SMTP_HOST: ${SMTP_HOST:?}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASS: ${SMTP_PASS:-}
+  SMTP_FROM: ${SMTP_FROM:?}
+  WAHA_URL: http://waha:3000
+  WAHA_API_KEY: ${WAHA_API_KEY:?}
+  WAHA_WEBHOOK_BASE_URL: http://web:3000
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  # Só no teste local com `tls internal`: certificado raiz da CA do Caddy montado por um override
+  # (docs/fases/fase-5c-verificacao.md). Em produção fica vazio (Let's Encrypt é confiável).
+  NODE_EXTRA_CA_CERTS: ${LEADIFY_EXTRA_CA:-}
+
+services:
+  db:
+    image: public.ecr.aws/supabase/postgres:17.12.0.006
+    restart: unless-stopped
+    logging: *logging
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf", "-c", "log_min_messages=fatal"]
+    environment:
+      POSTGRES_HOST: /var/run/postgresql
+      PGPORT: 5432
+      POSTGRES_PORT: 5432
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: postgres
+      POSTGRES_DB: postgres
+      JWT_SECRET: ${JWT_SECRET:?}
+      JWT_EXP: 3600
+    volumes:
+      - ./db/roles.sql:/docker-entrypoint-initdb.d/init-scripts/99-leadify-roles.sql:ro
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "localhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  auth:
+    image: public.ecr.aws/supabase/gotrue:v2.199.0
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      API_EXTERNAL_URL: https://${LEADIFY_DOMAIN}/auth/v1
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${POSTGRES_PASSWORD}@db:5432/postgres
+      GOTRUE_SITE_URL: https://${LEADIFY_DOMAIN}
+      GOTRUE_URI_ALLOW_LIST: https://${LEADIFY_DOMAIN}/**
+      GOTRUE_DISABLE_SIGNUP: "false"
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_EXP: 3600
+      GOTRUE_JWT_SECRET: ${JWT_SECRET}
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_EXTERNAL_PHONE_ENABLED: "false"
+      GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: "false"
+      GOTRUE_SECURITY_MANUAL_LINKING_ENABLED: "false"
+      # Em produção o e-mail precisa ser confirmado (no dev não precisa).
+      GOTRUE_MAILER_AUTOCONFIRM: ${LEADIFY_AUTOCONFIRM:-false}
+      GOTRUE_MAILER_SECURE_EMAIL_CHANGE_ENABLED: "true"
+      GOTRUE_MAILER_OTP_EXP: 3600
+      GOTRUE_MAILER_OTP_LENGTH: 6
+      GOTRUE_MAILER_URLPATHS_CONFIRMATION: https://${LEADIFY_DOMAIN}/auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_INVITE: https://${LEADIFY_DOMAIN}/auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_RECOVERY: https://${LEADIFY_DOMAIN}/auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: https://${LEADIFY_DOMAIN}/auth/v1/verify
+      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: Confirme seu e-mail no Leadify
+      GOTRUE_MAILER_SUBJECTS_RECOVERY: Redefinir sua senha do Leadify
+      GOTRUE_MAILER_SUBJECTS_EMAIL_CHANGE: Confirme seu novo e-mail no Leadify
+      # Modelos servidos pelo Caddy só na rede interna (supabase/templates).
+      GOTRUE_MAILER_TEMPLATES_CONFIRMATION: http://caddy:8088/email/confirmation.html
+      GOTRUE_MAILER_TEMPLATES_RECOVERY: http://caddy:8088/email/recovery.html
+      GOTRUE_MAILER_TEMPLATES_EMAIL_CHANGE: http://caddy:8088/email/email_change.html
+      GOTRUE_SMTP_HOST: ${SMTP_HOST}
+      GOTRUE_SMTP_PORT: ${SMTP_PORT:-587}
+      GOTRUE_SMTP_USER: ${SMTP_USER:-}
+      GOTRUE_SMTP_PASS: ${SMTP_PASS:-}
+      GOTRUE_SMTP_ADMIN_EMAIL: ${SMTP_ADMIN_EMAIL:?}
+      GOTRUE_SMTP_SENDER_NAME: Leadify
+      GOTRUE_SMTP_MAX_FREQUENCY: 1s
+      GOTRUE_PASSWORD_MIN_LENGTH: 10
+      GOTRUE_PASSWORD_REQUIRED_CHARACTERS: "abcdefghijklmnopqrstuvwxyz:ABCDEFGHIJKLMNOPQRSTUVWXYZ:0123456789"
+      GOTRUE_MFA_TOTP_ENROLL_ENABLED: "true"
+      GOTRUE_MFA_TOTP_VERIFY_ENABLED: "true"
+      GOTRUE_MFA_MAX_ENROLLED_FACTORS: 10
+      GOTRUE_SECURITY_REFRESH_TOKEN_ROTATION_ENABLED: "true"
+      GOTRUE_SECURITY_REFRESH_TOKEN_REUSE_INTERVAL: 10
+      GOTRUE_RATE_LIMIT_EMAIL_SENT: 30
+      GOTRUE_RATE_LIMIT_TOKEN_REFRESH: 150
+      GOTRUE_RATE_LIMIT_VERIFY: 30
+      GOTRUE_RATE_LIMIT_OTP: 30
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9999/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  storage:
+    image: public.ecr.aws/supabase/storage-api:v1.103.0
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      ANON_KEY: ${ANON_KEY}
+      SERVICE_KEY: ${SERVICE_ROLE_KEY}
+      AUTH_JWT_SECRET: ${JWT_SECRET}
+      PGRST_JWT_SECRET: ${JWT_SECRET}
+      DATABASE_URL: postgres://supabase_storage_admin:${POSTGRES_PASSWORD}@db:5432/postgres
+      STORAGE_BACKEND: file
+      STORAGE_FILE_BACKEND_PATH: /var/lib/storage
+      FILE_STORAGE_BACKEND_PATH: /var/lib/storage
+      # Cada bucket tem o próprio limite; este é o teto geral (exportação LGPD: 512 MB).
+      FILE_SIZE_LIMIT: 536870912
+      UPLOAD_FILE_SIZE_LIMIT: 536870912
+      UPLOAD_FILE_SIZE_LIMIT_STANDARD: 536870912
+      TENANT_ID: stub
+      REGION: local
+      STORAGE_S3_REGION: local
+      GLOBAL_S3_BUCKET: stub
+      STORAGE_S3_BUCKET: stub
+      IMAGE_TRANSFORMATION_ENABLED: "false"
+      ENABLE_IMAGE_TRANSFORMATION: "false"
+      S3_PROTOCOL_ENABLED: "false"
+      VECTOR_ENABLED: "false"
+    volumes:
+      - storage-data:/var/lib/storage
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5000/status"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 120s
+
+  # Aplica supabase/migrations que ainda não rodaram (o seed de dev NUNCA roda aqui) e sai.
+  migrate:
+    image: public.ecr.aws/supabase/postgres:17.12.0.006
+    restart: "no"
+    logging: *logging
+    depends_on:
+      db: { condition: service_healthy }
+      auth: { condition: service_healthy }
+      storage: { condition: service_healthy }
+    entrypoint: ["bash", "/infra/db/migrate.sh"]
+    environment:
+      PGHOST: db
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: postgres
+    volumes:
+      - ./db:/infra/db:ro
+      - ../supabase/migrations:/migrations:ro
+
+  web:
+    image: leadify-web:${LEADIFY_IMAGE_TAG:-latest}
+    build: { context: .., dockerfile: infra/Dockerfile, target: web }
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    environment: *app-env
+
+  worker:
+    image: leadify-worker:${LEADIFY_IMAGE_TAG:-latest}
+    build: { context: .., dockerfile: infra/Dockerfile, target: worker }
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    environment:
+      <<: *app-env
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
+
+  waha:
+    image: devlikeapro/waha:gows-2026.11.1
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      WHATSAPP_DEFAULT_ENGINE: GOWS
+      WAHA_API_KEY: ${WAHA_API_KEY}
+      WAHA_DASHBOARD_ENABLED: "false"
+      WHATSAPP_SWAGGER_ENABLED: "false"
+      WAHA_PRINT_QR: "false"
+      WAHA_LOG_LEVEL: info
+      WHATSAPP_FILES_LIFETIME: "3600"
+      WAHA_MEDIA_STORAGE: LOCAL
+    volumes:
+      - waha-sessions:/app/.sessions
+      - waha-media:/app/.media
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    logging: *logging
+    depends_on: [web, auth, storage]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      LEADIFY_DOMAIN: ${LEADIFY_DOMAIN}
+      # E-mail do Let's Encrypt, ou "internal" para o teste local (certificado da CA do Caddy).
+      LEADIFY_TLS: ${LEADIFY_TLS:?defina LEADIFY_TLS (e-mail do Let's Encrypt ou internal)}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../supabase/templates:/srv/email:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      default:
+        # Dentro da rede o domínio público cai no Caddy (o app chama o Auth/Storage por ele).
+        aliases: ["${LEADIFY_DOMAIN}"]
+
+volumes:
+  db-data:
+  storage-data:
+  waha-sessions:
+  waha-media:
+  caddy-data:
+  caddy-config:

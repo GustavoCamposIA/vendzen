@@ -67,6 +67,17 @@ export function mediaBucket() {
   return privateBucket(MEDIA_BUCKET, MEDIA_MAX_BYTES);
 }
 
+/** Anexos dos leads (bucket da tela, Fase 2): o worker só apaga, no apagamento LGPD. */
+export function attachmentsBucket() {
+  return privateBucket("attachments", 20 * 1024 * 1024);
+}
+
+/** Exportações LGPD (Fase 5c): ZIP do titular, baixado por link assinado e apagado em 7 dias. */
+export const LGPD_EXPORTS_BUCKET = "lgpd-exports";
+export function lgpdExportsBucket() {
+  return privateBucket(LGPD_EXPORTS_BUCKET, 512 * 1024 * 1024);
+}
+
 /** Arquivos da base de conhecimento (Fase 4b): enviados pela tela, lidos só aqui. */
 export function knowledgeBucket() {
   return privateBucket(KNOWLEDGE_BUCKET, KNOWLEDGE_FILE_MAX_BYTES);

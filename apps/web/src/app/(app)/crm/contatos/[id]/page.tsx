@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeftIcon, PlusIcon, XIcon } from "lucide-react";
-import { can, formatPhone, isAppError, uuidSchema } from "@leadify/core";
+import { LGPD_KINDS, LGPD_STATUSES, can, formatPhone, isAppError, uuidSchema } from "@leadify/core";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,7 +20,6 @@ import { listContactConversations } from "@/server/services/conversations";
 import { startConversationAction } from "../../../atendimento/actions";
 import {
   addContactPhoneAction,
-  anonymizeContactAction,
   createLeadAction,
   mergeContactsAction,
   removeContactPhoneAction,
@@ -29,6 +28,10 @@ import {
 } from "../../actions";
 import { setForceHumanAction } from "../../../ia/actions";
 import { CpfReveal } from "./contact-client";
+import { createLgpdRequestAction } from "../../../configuracoes/lgpd/actions";
+import { LgpdRequestFields, STATUS_TONE } from "../../../configuracoes/lgpd/shared";
+import { StatusDot } from "@/components/automations/shared";
+import { listLgpdRequests } from "@/server/services/lgpd";
 
 export const metadata = { title: "Contato" };
 
@@ -40,12 +43,14 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
     if (isAppError(e) && e.code === "not_found") notFound();
     throw e;
   });
-  const [members, prefs, tasks, pipelines, conversations] = await Promise.all([
+  const canLgpd = can(ctx.role, "lgpd.manage");
+  const [members, prefs, tasks, pipelines, conversations, lgpdRequests] = await Promise.all([
     listMemberOptions(ctx),
     orgPrefs(ctx),
     listTasks(ctx, { scope: "all", status: "all", contact_id: id, limit: 50 }),
     listPipelines(ctx),
     can(ctx.role, "inbox.read") ? listContactConversations(ctx, id) : Promise.resolve([]),
+    canLgpd ? listLgpdRequests(ctx, { status: "todas", contact_id: id, limit: 20 }) : Promise.resolve([]),
   ]);
   const { contact, phones, companies, leads, defs, hasCpf } = data;
   const canWrite = can(ctx.role, "contacts.write") && !contact.anonymized_at;
@@ -105,7 +110,11 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
         {contact.blocked_at ? <Badge variant="destructive">Bloqueado{contact.blocked_reason ? `: ${contact.blocked_reason}` : ""}</Badge> : null}
-        {contact.anonymized_at ? <Badge variant="secondary">Anonimizado (LGPD)</Badge> : null}
+        {contact.erased_at ? (
+          <Badge variant="secondary">Dados apagados (LGPD)</Badge>
+        ) : contact.anonymized_at ? (
+          <Badge variant="secondary">Anonimizado (LGPD)</Badge>
+        ) : null}
         {contact.force_human ? <Badge variant="outline">Sempre atendimento humano</Badge> : null}
         <TagList tags={contact.tags} />
       </div>
@@ -233,27 +242,28 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
                   </div>
                 </ActionForm>
               ) : (
-                <dl className="grid gap-2 text-sm sm:grid-cols-2">
-                  <div>
-                    <dt className="text-muted-foreground text-xs">Telefone</dt>
-                    <dd>{contact.phone_e164 ? formatPhone(contact.phone_e164) : "—"}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground text-xs">E-mail</dt>
-                    <dd>{contact.email ?? "—"}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground text-xs">Nascimento</dt>
-                    <dd>{formatDateOnly(contact.birth_date) || "—"}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground text-xs">Responsável</dt>
-                    <dd>{contact.owner_name ?? "—"}</dd>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <CustomFieldValues defs={defs} values={custom} />
-                  </div>
-                </dl>
+                <div className="grid gap-2">
+                  <dl className="grid gap-2 text-sm sm:grid-cols-2">
+                    <div>
+                      <dt className="text-muted-foreground text-xs">Telefone</dt>
+                      <dd>{contact.phone_e164 ? formatPhone(contact.phone_e164) : "—"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground text-xs">E-mail</dt>
+                      <dd>{contact.email ?? "—"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground text-xs">Nascimento</dt>
+                      <dd>{formatDateOnly(contact.birth_date) || "—"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground text-xs">Responsável</dt>
+                      <dd>{contact.owner_name ?? "—"}</dd>
+                    </div>
+                  </dl>
+                  {/* Fora do <dl> de cima: um <dl> dentro de outro é inválido (axe). */}
+                  <CustomFieldValues defs={defs} values={custom} />
+                </div>
               )}
             </CardContent>
           </Card>
@@ -385,23 +395,46 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
                         </ConfirmSubmit>
                       </div>
                     </ActionForm>
-                    <ActionForm action={anonymizeContactAction} className="grid gap-2" toastErrors>
-                      <input type="hidden" name="id" value={contact.id} />
-                      <p className="text-muted-foreground text-xs">
-                        LGPD: apaga nome, telefones, e-mail, CPF e campos; os leads ficam para os relatórios.
-                      </p>
-                      <div>
-                        <ConfirmSubmit
-                          size="sm"
-                          variant="destructive"
-                          message="Anonimizar este contato? Os dados pessoais serão apagados de forma definitiva."
-                        >
-                          Anonimizar
-                        </ConfirmSubmit>
-                      </div>
-                    </ActionForm>
+                    {canLgpd ? (
+                      <ActionForm action={createLgpdRequestAction} className="grid gap-2 border-t pt-4" toastErrors>
+                        <input type="hidden" name="contact_id" value={contact.id} />
+                        <p className="text-sm font-medium">Solicitação LGPD do titular</p>
+                        <p className="text-muted-foreground text-xs">
+                          Cópia, correção ou apagamento dos dados. Fica registrada com prazo de 15 dias e só roda depois de aprovada.
+                        </p>
+                        <LgpdRequestFields defaultKind="apagar" />
+                        <div>
+                          <SubmitButton size="sm" variant="outline">
+                            Registrar solicitação
+                          </SubmitButton>
+                        </div>
+                      </ActionForm>
+                    ) : null}
                   </>
                 ) : null}
+              </CardContent>
+            </Card>
+          ) : null}
+
+          {lgpdRequests.length > 0 ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>Solicitações LGPD</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ul className="grid gap-2 text-sm">
+                  {lgpdRequests.map((r) => (
+                    <li key={r.id}>
+                      <Link className="flex items-center justify-between gap-2 hover:underline" href={`/configuracoes/lgpd/${r.id}`}>
+                        <span>{LGPD_KINDS[r.kind]}</span>
+                        <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
+                          <StatusDot tone={STATUS_TONE[r.status]} />
+                          {LGPD_STATUSES[r.status]} · {formatDateTime(r.created_at, prefs.timezone)}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
               </CardContent>
             </Card>
           ) : null}

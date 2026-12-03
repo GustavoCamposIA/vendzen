@@ -14,12 +14,13 @@ Idioma do produto, dos commits e da documentação: **pt-BR**.
 ```
 apps/web            Next.js: telas, /api/v1, server actions, proxy.ts
   src/server/       DAL: session.ts (requireOrg/requireUser), context.ts, api.ts (wrapper REST + rate limit), services/*
-apps/worker         processo contínuo da fila `jobs` (importação, CNPJ, WhatsApp: channel.event, message.send, message.fetch_media; rodízio conversation.distribute; media.cleanup; IA: agent.turn, ai.credential_check, ai.trace_cleanup; conhecimento: knowledge.index, media.derive; captação: capture.process; automações: automation.dispatch, automation.run, automation.sweep, automation.cleanup) — ADR 0003/0008/0014/0017/0018/0022/0023
+apps/worker         processo contínuo da fila `jobs` (importação, CNPJ, WhatsApp: channel.event, message.send, message.fetch_media; rodízio conversation.distribute; media.cleanup; IA: agent.turn, ai.credential_check, ai.trace_cleanup; conhecimento: knowledge.index, media.derive; captação: capture.process; automações: automation.dispatch, automation.run, automation.sweep, automation.cleanup; LGPD: lgpd.erase, lgpd.export, lgpd.cleanup) — ADR 0003/0008/0014/0017/0018/0022/0023/0024
 packages/core       domínio puro: RBAC (can/PERMISSIONS), erros, envelope, crypto, dinheiro, schemas Zod
 packages/db         Kysely: withUser / withOrg / withService, tipos (schema.ts), testes de RLS (test/)
 packages/channels   adaptadores de canal: WAHA (cliente HTTP, normalização dos eventos, HMAC do webhook) — ADR 0012
 packages/ai         camada própria de LLM: provedor Anthropic/AIsa (SDK oficial) e falso, loop de ferramentas; OpenAI só para embeddings e transcrição — ADR 0016/0017
-infra/              docker-compose.dev.yml (WAHA local)
+infra/              docker-compose.dev.yml (WAHA local); produção (ADR 0025): docker-compose.prod.yml, Dockerfile, Caddyfile,
+                    db/ (migrate.sh, privileges.sql, reset-default-acl.sql), install/update/backup/restore/admin-grant.sh — manual em docs/operacao.md
 supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates de e-mail, config.jsonc
 ```
 
@@ -99,7 +100,7 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - Fontes do agente ficam em `ai_agent_versions.knowledge_source_ids` (imutável depois de publicada). A ferramenta `buscar_conhecimento` só entra com fonte pronta (`enabledTools`).
 - Mídia do cliente → `messages.derived_text` (job `media.derive` por trigger). O turno espera até 45 s da mensagem enquanto o download/leitura está na fila. Custo em `llm_calls` (áudio por minuto em `audio_seconds`) e no orçamento.
 - URL de fonte: só por `fetchPublicPage` do worker (DNS checado contra IP privado, 3 redirecionamentos, 2 MB, 15 s). Nunca `fetch()` direto de URL do usuário.
-- Anonimizar contato apaga `derived_text`, `knowledge_searches` e traces dele.
+- Apagar os dados do titular é só por solicitação LGPD aprovada (Fase 5c): `app.erase_contact` limpa `derived_text`, `knowledge_searches` e traces junto.
 
 ### Captação e automações (Fase 5)
 - Captação (ADR 0022): `POST /api/capture/{token}` público. Só o hash do token (`token_hash`) e os 4 últimos; a URL aparece uma vez. A rota só valida (64 KB, rate limit, HMAC opcional) e grava `event_log` `source='capture'` + `webhook_lead_captures`; o trigger cria `capture.process`. Nunca processe na rota.
@@ -109,6 +110,13 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - Regra nova nasce `pausada` (RLS); ativar grava revisão; 20 falhas seguidas → `pausada_por_erro`. Editar ativa mantém ativa (auditada).
 - WhatsApp de automação = mensagem `out/queued` com `sent_via='automation'` (anti-ban/STOP valem); opt-out → passo `pulada`. Webhook externo só por `safeRequest` (SSRF), assinado `t=…,v1=…`.
 - `created_by` de tarefa criada por IA/automação/token = `app.actor_user_id_now()` (null fora de usuário): FK de `auth.users`.
+
+### LGPD e produção (Fase 5c)
+- Solicitação do titular (ADR 0024): `lgpd_requests` (exportar/apagar/corrigir), só gerente (`lgpd.manage`). Decidir **só** pela RPC `decide_lgpd_request` (enfileira `lgpd.erase`/`lgpd.export` no mesmo commit); `corrigir` conclui por `complete_lgpd_request`. Nada se apaga sem aprovação; `POST /contacts/:id/anonymize` só registra (202).
+- Apagar = `app.erase_contact(org, contato)` no worker (Storage antes, recibo em `result`). Tabela nova com dado do contato **entra na cascata** e no teste que varre todas as colunas de texto/jsonb (`packages/db/test/lgpd.test.ts`). `audit_log` fica (em modo apagamento grava só "[apagado – LGPD]"); `opt_outs` fica.
+- Exportação: ZIP no bucket `lgpd-exports`, 7 dias, URL assinada de 5 min por clique, download auditado. `export_path` sem grant de SELECT: a tela usa `export_expires_at`.
+- Produção (ADR 0025): o compose não tem Kong nem CLI; `infra/db/migrate.sh` aplica `supabase/migrations` (seed nunca). **Migration compatível com o código anterior** (o `update.sh` volta imagens, não migrations). Grant novo vale igual em prod: o smoke test compara grants/RLS com o dev.
+- Grant por coluna: coluna nova que a tela **insere** precisa de `grant insert (col)` (o 3b esqueceu `default_sector_id`). Teste de banco insere com as mesmas colunas do serviço.
 
 ### Idempotência e filas
 - Fila `jobs` + worker (`apps/worker`) desde a Fase 2: job criado por **trigger** no mesmo commit, `dedupe_key`, `SKIP LOCKED` + `NOTIFY`, backoff, `status='dead'` (ADR 0003/0008). **Trigger de banco nunca faz HTTP.**

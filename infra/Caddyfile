@@ -1,0 +1,35 @@
+# Leadify (ADR 0025). HTTPS automático; o mesmo domínio serve o app, o Auth e o Storage.
+{
+	admin off
+}
+
+{$LEADIFY_DOMAIN} {
+	tls {$LEADIFY_TLS}
+	encode zstd gzip
+
+	# Supabase Auth (GoTrue) e Storage: o caminho público perde o prefixo.
+	handle_path /auth/v1/* {
+		reverse_proxy auth:9999
+	}
+	handle_path /storage/v1/* {
+		reverse_proxy storage:5000
+	}
+
+	# O resto é o app (inclui /api/v1, webhooks públicos e o SSE de tempo real).
+	handle {
+		reverse_proxy web:3000
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
+
+# Modelos de e-mail para o Auth, só na rede interna (a porta 8088 não é publicada).
+:8088 {
+	handle_path /email/* {
+		root * /srv/email
+		file_server
+	}
+}

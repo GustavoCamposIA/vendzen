@@ -453,3 +453,11 @@ insert into public.automation_runs (id, organization_id, rule_id, event_id, trig
 insert into public.automation_run_steps (organization_id, run_id, position, action, status, result) values
   ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-fc00-0000000000a1', 0, 'tag_add', 'ok', '{"tag":"boas-vindas"}'),
   ('00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-fc00-0000000000b1', 0, 'task_create', 'ok', '{"title":"Retomar contato"}');
+
+-- Fase 5c · LGPD. IDs fe… = solicitações do titular (uma em aberto por tenant, só exportação:
+-- apagar um contato do seed mudaria os outros testes).
+insert into public.lgpd_requests (id, organization_id, contact_id, kind, channel, description, requested_by) values
+  ('00000000-0000-4000-fe00-0000000000a1', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-c000-0000000000a4',
+   'exportar', 'email', 'Pediu por e-mail uma cópia dos dados.', '00000000-0000-4000-a000-0000000000a2'),
+  ('00000000-0000-4000-fe00-0000000000b1', '00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-c000-0000000000b3',
+   'exportar', 'whatsapp', 'Pediu pelo WhatsApp uma cópia dos dados.', '00000000-0000-4000-a000-0000000000b2');

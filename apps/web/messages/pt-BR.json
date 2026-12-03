@@ -30,6 +30,7 @@
     "aiRuns": "Execuções",
     "aiUsage": "Uso e orçamento",
     "aiProvider": "IA (chave e modelo)",
+    "lgpd": "LGPD (titulares)",
     "connections": "Conexões",
     "automations": "Webhooks e automações",
     "audit": "Auditoria",

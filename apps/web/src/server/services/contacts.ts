@@ -46,6 +46,7 @@ export const CONTACT_COLUMNS = [
   "c.blocked_at",
   "c.blocked_reason",
   "c.anonymized_at",
+  "c.erased_at",
   "c.merged_into",
   "c.force_human",
   "c.owner_user_id",
@@ -329,46 +330,6 @@ export async function mergeContacts(ctx: RequestCtx, keepId: string, mergeId: st
   const merge = uuidSchema.parse(mergeId);
   if (keep === merge) throw new AppError("validation_failed", "Escolha dois contatos diferentes.");
   await pg(db(ctx, (trx) => sql`select public.merge_contacts(${keep}, ${merge})`.execute(trx)));
-}
-
-/**
- * LGPD: anonimiza em vez de apagar (os leads e a auditoria continuam, sem dados pessoais).
- * Exige contacts.delete (manager+) e que o usuário enxergue o contato.
- */
-export async function anonymizeContact(ctx: RequestCtx, contactId: string) {
-  assertCan(ctx, "contacts.delete");
-  const id = uuidSchema.parse(contactId);
-  const visible = await db(ctx, (trx) =>
-    trx.selectFrom("contacts").select("id").where("organization_id", "=", ctx.orgId).where("id", "=", id).executeTakeFirst(),
-  );
-  if (!visible) notFound("Contato");
-  await asOrg(ctx, async (trx, org) => {
-    await trx.deleteFrom("contact_phones").where("organization_id", "=", org).where("contact_id", "=", id).execute();
-    await trx
-      .updateTable("contacts")
-      .set({
-        name: "Contato anonimizado",
-        phone_e164: null,
-        email: null,
-        cpf_enc: null,
-        cpf_hash: null,
-        birth_date: null,
-        address: JSON.stringify({}),
-        custom_fields: JSON.stringify({}),
-        tags: [],
-        source_meta: JSON.stringify({}),
-        anonymized_at: new Date(),
-      })
-      .where("organization_id", "=", org)
-      .where("id", "=", id)
-      .execute();
-    // Fase 4b: o que a IA tirou das mídias (transcrição, descrição) e o que ela leu/buscou também sai.
-    const conversations = trx.selectFrom("conversations").select("id").where("organization_id", "=", org).where("contact_id", "=", id);
-    const runs = trx.selectFrom("ai_agent_runs").select("id").where("organization_id", "=", org).where("conversation_id", "in", conversations);
-    await trx.updateTable("messages").set({ derived_text: null }).where("organization_id", "=", org).where("conversation_id", "in", conversations).where("derived_text", "is not", null).execute();
-    await trx.deleteFrom("knowledge_searches").where("organization_id", "=", org).where("run_id", "in", runs).execute();
-    await trx.deleteFrom("agent_turn_traces").where("organization_id", "=", org).where("run_id", "in", runs).execute();
-  });
 }
 
 /** Busca rápida para seletores (novo lead, vincular a empresa, juntar). */

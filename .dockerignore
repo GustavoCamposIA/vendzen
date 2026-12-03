@@ -1,0 +1,19 @@
+# Contexto do build das imagens (infra/Dockerfile): nada de segredo, dependência ou artefato local.
+**/node_modules
+**/.next
+**/.turbo
+**/dist
+**/coverage
+**/*.tsbuildinfo
+**/.env
+**/.env.*
+!**/.env.example
+**/playwright-report
+**/test-results
+.git
+.github
+.claude
+docs
+supabase/.temp
+supabase/.branches
+infra/backups

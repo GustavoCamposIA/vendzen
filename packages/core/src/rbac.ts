@@ -82,6 +82,8 @@ export const PERMISSIONS = {
   // Captação e automações (Fase 5).
   "capture.manage": "manager",
   "automations.manage": "manager",
+  // LGPD (Fase 5c): registrar, aprovar e baixar solicitações do titular.
+  "lgpd.manage": "manager",
   "conversation.ai_toggle": "agent",
 } as const satisfies Record<string, OrgRole>;
 

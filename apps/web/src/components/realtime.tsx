@@ -8,7 +8,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
  * Sinal = "algo mudou"; a tela recarrega pelos caminhos normais (a RLS decide o que vem).
  */
 
-export type SignalKind = "lead" | "conversation" | "message" | "channel" | "availability" | "ai_run" | "ai_alert" | "knowledge" | "capture" | "automation";
+export type SignalKind = "lead" | "conversation" | "message" | "channel" | "availability" | "ai_run" | "ai_alert" | "knowledge" | "capture" | "automation" | "lgpd";
 export type Signal = { kind: SignalKind | "resync"; id: string | null; conversation?: string | null };
 type Listener = (signal: Signal) => void;
 

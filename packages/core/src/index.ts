@@ -16,3 +16,4 @@ export * from "./ia";
 export * from "./conhecimento";
 export * from "./captacao";
 export * from "./automacoes";
+export * from "./lgpd";

@@ -56,6 +56,7 @@ export const NAV: NavGroup[] = [
       { key: "pipelines", href: "/configuracoes/funis", icon: "pipelines", permission: "pipelines.manage", phase: 2 },
       { key: "fields", href: "/configuracoes/campos", icon: "fields", permission: "crm_settings.manage", phase: 2 },
       { key: "aiProvider", href: "/configuracoes/ia", icon: "aiProvider", permission: "ai.credentials", phase: 4 },
+      { key: "lgpd", href: "/configuracoes/lgpd", icon: "lgpd", permission: "lgpd.manage", phase: 5 },
       { key: "apiTokens", href: "/configuracoes/api-tokens", icon: "key", permission: "api_tokens.manage", phase: 1 },
     ],
   },

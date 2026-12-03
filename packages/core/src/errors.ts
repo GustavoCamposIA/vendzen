@@ -77,6 +77,7 @@ const PG_CONSTRAINTS: Record<string, string> = {
   contact_phones_contact_id_phone_e164_key: "Este telefone já está no contato.",
   leads_organization_id_pipeline_id_stage_id_fkey: "Esta etapa tem leads. Mova-os antes de apagar.",
   leads_organization_id_contact_id_fkey: "Este contato tem leads. Apague ou mescle os leads antes.",
+  lgpd_requests_one_open: "Já existe uma solicitação deste tipo em andamento para este contato.",
 };
 
 export function fromPgError(e: unknown): AppError | null {
