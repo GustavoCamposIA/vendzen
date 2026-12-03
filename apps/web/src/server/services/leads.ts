@@ -175,7 +175,9 @@ export async function getLead(ctx: RequestCtx, leadId: string) {
       trx
         .selectFrom("lead_activities as a")
         .leftJoin("profiles as pr", "pr.id", "a.actor_id")
-        .select(["a.id", "a.kind", "a.actor_kind", "a.payload", "a.occurred_at", "pr.full_name as actor_name"])
+        // "Automação: {regra}" (a RLS só mostra o nome da regra para gerente; os demais veem "Automação").
+        .leftJoin("automation_rules as ar", (j) => j.onRef("ar.id", "=", "a.actor_id").on("a.actor_kind", "=", "automation"))
+        .select(["a.id", "a.kind", "a.actor_kind", "a.payload", "a.occurred_at", "pr.full_name as actor_name", "ar.name as rule_name"])
         .where("a.organization_id", "=", ctx.orgId)
         .where("a.lead_id", "=", id)
         .orderBy("a.occurred_at", "desc")

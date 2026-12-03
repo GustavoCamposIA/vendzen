@@ -79,6 +79,9 @@ export const PERMISSIONS = {
   "ai.budget": "admin",
   // Base de conhecimento (Fase 4b).
   "ai.knowledge": "manager",
+  // Captação e automações (Fase 5).
+  "capture.manage": "manager",
+  "automations.manage": "manager",
   "conversation.ai_toggle": "agent",
 } as const satisfies Record<string, OrgRole>;
 

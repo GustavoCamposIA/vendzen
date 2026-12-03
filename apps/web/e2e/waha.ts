@@ -78,6 +78,10 @@ export async function startFakeWaha(): Promise<{ calls: FakeCall[]; close: () =>
       res.setHeader("content-type", "application/json");
       if (call.path.startsWith("/api/send")) {
         res.end(JSON.stringify({ id: `true_${String(call.body?.chatId ?? "")}_E2E${++n}` }));
+      } else if (call.path.startsWith("/api/contacts/check-exists")) {
+        // Primeira mensagem para um número (ex.: automação para lead captado): todo número "tem WhatsApp".
+        const phone = new URL(call.path, "http://fake").searchParams.get("phone") ?? "";
+        res.end(JSON.stringify({ numberExists: true, chatId: `${phone}@c.us` }));
       } else {
         res.end("{}");
       }

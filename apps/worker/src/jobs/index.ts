@@ -1,6 +1,8 @@
 import type { Job } from "@leadify/db";
 import { runAgentTurn } from "./agent";
 import { checkCredential, cleanupTraces } from "./ai-maintenance";
+import { cleanupAutomations, dispatchAutomation, resumeAutomation, sweepAutomations } from "./automation";
+import { processCapture } from "./capture";
 import { enrichCompany } from "./company-enrich";
 import { importContacts } from "./contacts-import";
 import { deriveMedia, indexKnowledgeSource } from "./knowledge";
@@ -26,4 +28,9 @@ export const HANDLERS: Record<string, JobHandler> = {
   "ai.trace_cleanup": cleanupTraces,
   "knowledge.index": indexKnowledgeSource,
   "media.derive": deriveMedia,
+  "capture.process": processCapture,
+  "automation.dispatch": dispatchAutomation,
+  "automation.run": resumeAutomation,
+  "automation.sweep": sweepAutomations,
+  "automation.cleanup": cleanupAutomations,
 };

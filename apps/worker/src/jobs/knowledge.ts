@@ -1,8 +1,4 @@
 import { createHash } from "node:crypto";
-import { lookup } from "node:dns/promises";
-import http from "node:http";
-import https from "node:https";
-import type { LookupFunction } from "node:net";
 import {
   embeddingProviderFor,
   ProviderError,
@@ -25,7 +21,6 @@ import {
   estimateTokens,
   faqChunk,
   htmlToText,
-  isPrivateAddress,
   normalizeExtractedText,
   toVectorLiteral,
   type KnowledgeHit,
@@ -33,6 +28,7 @@ import {
 import { decryptPii } from "@leadify/core/pii";
 import { sql, withOrg, type Job, type Tx } from "@leadify/db";
 import { integrationSecretKeys, knowledgeBucket, mediaBucket } from "../integrations";
+import { safeRequest } from "../safe-fetch";
 import { logger } from "../logger";
 import { budgetState } from "./agent";
 import { payloadOf, PermanentError, RescheduleError } from "./shared";
@@ -371,77 +367,18 @@ export async function extractFileText(buf: Buffer, mime: string | null, fileName
 // tamanho e tempo limitados.
 // ============================================================================
 
-const safeLookup: LookupFunction = (hostname, options, callback) => {
-  lookup(hostname, { all: true, verbatim: true })
-    .then((addrs) => {
-      const blocked = addrs.find((a) => isPrivateAddress(a.address));
-      if (!addrs.length || blocked) {
-        callback(new SourceError("Endereço interno ou reservado: só páginas públicas podem ser lidas."), "", 4);
-        return;
-      }
-      if (options.all) callback(null, addrs);
-      else callback(null, addrs[0]!.address, addrs[0]!.family);
-    })
-    .catch((e: Error) => callback(Object.assign(new SourceError(`Não achei o endereço ${hostname}.`), { cause: e }), "", 4));
-};
-
-export async function fetchPublicPage(url: string, redirects = 3): Promise<{ body: Buffer; contentType: string; finalUrl: string }> {
-  let target: URL;
-  try {
-    target = new URL(url);
-  } catch {
-    throw new SourceError("Endereço inválido.");
-  }
-  if (!["http:", "https:"].includes(target.protocol)) throw new SourceError("Use um endereço http(s).");
-  if (target.username || target.password) throw new SourceError("Endereço com usuário e senha não é aceito.");
-  // IP literal: o lookup não roda, então confere aqui.
-  const host = target.hostname.replace(/^\[|\]$/g, "");
-  if (/^[\d.]+$|:/.test(host) && isPrivateAddress(host)) throw new SourceError("Endereço interno ou reservado: só páginas públicas podem ser lidas.");
-
-  const lib = target.protocol === "https:" ? https : http;
-  return new Promise((resolve, reject) => {
-    const req = lib.get(
-      target,
-      {
-        lookup: safeLookup,
-        timeout: KNOWLEDGE_URL_TIMEOUT_MS,
-        headers: { "user-agent": "LeadifyBot/1.0 (+base de conhecimento)", accept: "text/html,text/plain;q=0.9,*/*;q=0.1", "accept-encoding": "identity" },
-      },
-      (res) => {
-        const status = res.statusCode ?? 0;
-        if (status >= 300 && status < 400 && res.headers.location) {
-          res.resume();
-          if (redirects <= 0) return reject(new SourceError("Redirecionamentos demais."));
-          const next = new URL(res.headers.location, target).toString();
-          return void fetchPublicPage(next, redirects - 1).then(resolve, reject);
-        }
-        if (status >= 400) {
-          res.resume();
-          return reject(status >= 500 ? new Error(`A página respondeu ${status}.`) : new SourceError(`A página respondeu ${status}.`));
-        }
-        const declared = Number(res.headers["content-length"] ?? 0);
-        if (declared > KNOWLEDGE_URL_MAX_BYTES) {
-          res.destroy();
-          return reject(new SourceError("Página grande demais (limite de 2 MB)."));
-        }
-        const parts: Buffer[] = [];
-        let size = 0;
-        res.on("data", (c: Buffer) => {
-          size += c.length;
-          if (size > KNOWLEDGE_URL_MAX_BYTES) {
-            res.destroy();
-            reject(new SourceError("Página grande demais (limite de 2 MB)."));
-            return;
-          }
-          parts.push(c);
-        });
-        res.on("end", () => resolve({ body: Buffer.concat(parts), contentType: String(res.headers["content-type"] ?? ""), finalUrl: target.toString() }));
-        res.on("error", reject);
-      },
-    );
-    req.on("timeout", () => req.destroy(new SourceError("A página demorou demais para responder.")));
-    req.on("error", (e) => reject(e instanceof SourceError || (e as { cause?: unknown }).cause instanceof SourceError ? (e instanceof SourceError ? e : (e as { cause: SourceError }).cause) : e));
+export async function fetchPublicPage(url: string): Promise<{ body: Buffer; contentType: string; finalUrl: string }> {
+  const res = await safeRequest({
+    url,
+    timeoutMs: KNOWLEDGE_URL_TIMEOUT_MS,
+    maxBytes: KNOWLEDGE_URL_MAX_BYTES,
+    headers: { "user-agent": "LeadifyBot/1.0 (+base de conhecimento)", accept: "text/html,text/plain;q=0.9,*/*;q=0.1" },
+    fail: (m) => new SourceError(m),
   });
+  if (res.status >= 400) {
+    throw res.status >= 500 ? new Error(`A página respondeu ${res.status}.`) : new SourceError(`A página respondeu ${res.status}.`);
+  }
+  return { body: res.body, contentType: res.contentType, finalUrl: res.finalUrl };
 }
 
 // ============================================================================

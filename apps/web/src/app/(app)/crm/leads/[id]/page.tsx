@@ -215,7 +215,11 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
                     <p>{describeActivity(a, { stages: data.stageNames, reasons: data.reasonNames, members: memberNames }, prefs.currency)}</p>
                     <p className="text-muted-foreground text-xs">
                       {formatDateTime(a.occurred_at, prefs.timezone)} ·{" "}
-                      {a.actor_kind === "user" ? (a.actor_name ?? "Usuário") : ACTOR_KIND_LABELS[a.actor_kind] || a.actor_kind}
+                      {a.actor_kind === "user"
+                        ? (a.actor_name ?? "Usuário")
+                        : a.actor_kind === "automation" && a.rule_name
+                          ? `${ACTOR_KIND_LABELS.automation}: ${a.rule_name}`
+                          : ACTOR_KIND_LABELS[a.actor_kind] || a.actor_kind}
                     </p>
                   </li>
                 ))}

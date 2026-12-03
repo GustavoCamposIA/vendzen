@@ -14,7 +14,8 @@ const WINDOW_SECONDS = 60;
 
 export type RateInfo = { limit: number; remaining: number; reset: Date };
 
-async function hit(bucket: string, windowSeconds: number): Promise<{ hits: number; window_start: Date }> {
+/** Conta uma requisição no balde (janela fixa). Também usado pela rota pública de captação. */
+export async function hit(bucket: string, windowSeconds: number): Promise<{ hits: number; window_start: Date }> {
   return withService("api:rate-limit", async (trx) => {
     const r = await sql<{ hits: number; window_start: Date }>`
       select hits, window_start from app.hit_rate_limit(${bucket}, ${windowSeconds})`.execute(trx);

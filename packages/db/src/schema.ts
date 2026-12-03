@@ -570,8 +570,9 @@ export interface MessagesTable {
 export interface EventLogTable {
   id: Generated<string>;
   organization_id: string;
-  source: "waha";
+  source: "waha" | "capture";
   channel_session_id: string | null;
+  webhook_source_id: string | null;
   external_id: string;
   type: string;
   payload: Json;
@@ -907,6 +908,132 @@ export interface KnowledgeSearchesTable {
   created_at: Generated<CreatedAt>;
 }
 
+// Fase 5 · captação (ADR 0022) e automações (ADR 0023)
+
+export type WebhookSourceKind = "formulario" | "webhook";
+export type WebhookSourceTemplate = "formulario_leadify" | "generico" | "elementor" | "typeform" | "rdstation";
+export type CaptureStatus = "recebido" | "processado" | "ignorado" | "erro";
+
+export interface WebhookSourcesTable {
+  id: Generated<string>;
+  organization_id: string;
+  name: string;
+  kind: Generated<WebhookSourceKind>;
+  /** Nunca legível por authenticated: só o servidor grava (asOrg). */
+  token_hash: string | null;
+  token_last4: string | null;
+  hmac_secret_enc: string | null;
+  template: Generated<WebhookSourceTemplate>;
+  mapping: Generated<Json>;
+  pipeline_id: string;
+  stage_id: string;
+  lead_mode: Generated<"reaproveitar_aberto" | "sempre_novo">;
+  owner_mode: Generated<"nenhum" | "fixo" | "rodizio">;
+  owner_user_id: string | null;
+  owner_pool: Generated<string[]>;
+  tags: Generated<string[]>;
+  legal_basis: Generated<"consentimento" | "legitimo_interesse">;
+  consent_text: Generated<string>;
+  active: Generated<boolean>;
+  created_by: string | null;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface WebhookLeadCapturesTable {
+  id: Generated<string>;
+  organization_id: string;
+  source_id: string;
+  event_id: string;
+  status: Generated<CaptureStatus>;
+  reason: string | null;
+  contact_id: string | null;
+  lead_id: string | null;
+  contact_created: Generated<boolean>;
+  lead_created: Generated<boolean>;
+  fields: Generated<Json>;
+  is_test: Generated<boolean>;
+  received_at: Generated<CreatedAt>;
+  processed_at: Timestamp | null;
+}
+
+export type AutomationRuleStatus = "pausada" | "ativa" | "pausada_por_erro";
+export type AutomationRunStatus = "executando" | "ok" | "erro" | "retida" | "pulada";
+export type AutomationStepStatus = "ok" | "pulada" | "erro" | "aguardando";
+
+export interface AutomationRulesTable {
+  id: Generated<string>;
+  organization_id: string;
+  name: string;
+  description: Generated<string>;
+  trigger: string;
+  trigger_params: Generated<Json>;
+  conditions: Generated<Json>;
+  actions: Generated<Json>;
+  status: Generated<AutomationRuleStatus>;
+  max_per_contact: Generated<number>;
+  window_hours: Generated<number>;
+  channel_session_id: string | null;
+  webhook_secret_enc: string | null;
+  consecutive_failures: Generated<number>;
+  last_error: string | null;
+  reviewed_by: string | null;
+  reviewed_at: Timestamp | null;
+  created_by: string | null;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface DomainEventsTable {
+  id: Generated<string>;
+  organization_id: string;
+  kind: string;
+  rule_id: string | null;
+  dedupe_key: string | null;
+  contact_id: string | null;
+  lead_id: string | null;
+  conversation_id: string | null;
+  message_id: string | null;
+  capture_id: string | null;
+  data: Generated<Json>;
+  depth: Generated<number>;
+  actor_kind: ActorKind;
+  actor_id: string | null;
+  created_at: Generated<CreatedAt>;
+}
+
+export interface AutomationRunsTable {
+  id: Generated<string>;
+  organization_id: string;
+  rule_id: string;
+  event_id: string;
+  trigger: string;
+  contact_id: string | null;
+  lead_id: string | null;
+  conversation_id: string | null;
+  status: Generated<AutomationRunStatus>;
+  reason: string | null;
+  next_step: Generated<number>;
+  resume_at: Timestamp | null;
+  depth: Generated<number>;
+  test: Generated<boolean>;
+  started_at: Generated<CreatedAt>;
+  finished_at: Timestamp | null;
+}
+
+export interface AutomationRunStepsTable {
+  id: Generated<string>;
+  organization_id: string;
+  run_id: string;
+  position: number;
+  action: string;
+  status: AutomationStepStatus;
+  result: Generated<Json>;
+  error: string | null;
+  attempts: Generated<number>;
+  finished_at: Generated<Timestamp>;
+}
+
 /** Leitura de auth.users (somente via service role). */
 export interface AuthUsersTable {
   id: string;
@@ -973,6 +1100,12 @@ export interface Database {
   ai_faq_items: AiFaqItemsTable;
   ai_chunks: AiChunksTable;
   knowledge_searches: KnowledgeSearchesTable;
+  webhook_sources: WebhookSourcesTable;
+  webhook_lead_captures: WebhookLeadCapturesTable;
+  automation_rules: AutomationRulesTable;
+  domain_events: DomainEventsTable;
+  automation_runs: AutomationRunsTable;
+  automation_run_steps: AutomationRunStepsTable;
   "auth.users": AuthUsersTable;
 }
 

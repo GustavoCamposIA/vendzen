@@ -14,3 +14,5 @@ export * from "./inbox";
 export * from "./atendimento";
 export * from "./ia";
 export * from "./conhecimento";
+export * from "./captacao";
+export * from "./automacoes";

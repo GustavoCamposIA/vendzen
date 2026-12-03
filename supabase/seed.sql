@@ -397,3 +397,59 @@ insert into public.agent_cases (organization_id, conversation_id, agent_id, reas
    'Exemplo do seed', 'Perguntou sobre convênio.', 'resolved', '00000000-0000-4000-a000-0000000000a2', now()),
   ('00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-f100-0000000000b1', '00000000-0000-4000-f500-0000000000b1',
    'Exemplo do seed', 'Quer visitar no sábado.', 'resolved', '00000000-0000-4000-a000-0000000000b2', now());
+
+-- Fase 5 · Captação e automações. IDs f9… = fontes, fa… = regras, fb… = recebimentos,
+-- fc… = execuções. Tokens do seed (só dev): cap_seed_sorriso / cap_seed_horizonte.
+insert into public.webhook_sources (id, organization_id, name, kind, token_hash, token_last4, template, pipeline_id,
+                                    stage_id, tags, consent_text, created_by)
+select v.id::uuid, v.org::uuid, v.name, v.kind, encode(extensions.digest(v.token, 'sha256'), 'hex'), right(v.token, 4),
+       v.template, s.pipeline_id, s.id, v.tags::text[], v.consent, v.creator::uuid
+  from (values
+    ('00000000-0000-4000-f900-0000000000a1', '00000000-0000-4000-b000-00000000000a', 'Formulário do site', 'formulario',
+     'cap_seed_sorriso', 'formulario_leadify', '{site}', 'Aceito receber contato da Clínica Sorriso pelo WhatsApp.',
+     '00000000-0000-4000-a000-0000000000a2'),
+    ('00000000-0000-4000-f900-0000000000b1', '00000000-0000-4000-b000-00000000000b', 'Portais (Zapier)', 'webhook',
+     'cap_seed_horizonte', 'generico', '{portal}', '', '00000000-0000-4000-a000-0000000000b2')
+  ) as v(id, org, name, kind, token, template, tags, consent, creator)
+  join public.pipelines p on p.organization_id = v.org::uuid and p.is_default
+  join public.stages s on s.pipeline_id = p.id and s.name = 'Novo';
+
+insert into public.webhook_lead_captures (id, organization_id, source_id, event_id, status, contact_id, lead_id, fields,
+                                          processed_at) values
+  ('00000000-0000-4000-fb00-0000000000a1', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f900-0000000000a1',
+   '00000000-0000-4000-fb10-0000000000a1', 'processado', '00000000-0000-4000-c000-0000000000a3',
+   '00000000-0000-4000-d000-0000000000a3', '{"name":"Luiza Andrade","utm_source":"google"}', now()),
+  ('00000000-0000-4000-fb00-0000000000b1', '00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-f900-0000000000b1',
+   '00000000-0000-4000-fb10-0000000000b1', 'processado', '00000000-0000-4000-c000-0000000000b2',
+   '00000000-0000-4000-d000-0000000000b2', '{"name":"Fernanda Souza","utm_source":"zap"}', now());
+
+-- Regras do seed nascem pausadas (nada dispara sem revisão).
+insert into public.automation_rules (id, organization_id, name, description, trigger, trigger_params, actions, created_by) values
+  ('00000000-0000-4000-fa00-0000000000a1', '00000000-0000-4000-b000-00000000000a', 'Boas-vindas ao lead do site',
+   'Lead do formulário do site recebe a tag e a mensagem de boas-vindas.', 'capture.received',
+   '{"source_id":"00000000-0000-4000-f900-0000000000a1"}',
+   '[{"type":"tag_add","target":"contact","tag":"boas-vindas"},{"type":"whatsapp_send","text":"Olá, {{contato.primeiro_nome}}! Recebemos seu contato pelo site da {{empresa.nome}}. Já já falamos com você."}]',
+   '00000000-0000-4000-a000-0000000000a2'),
+  ('00000000-0000-4000-fa00-0000000000b1', '00000000-0000-4000-b000-00000000000b', 'Lead parado 3 dias',
+   'Cria uma tarefa para o responsável quando o lead fica 3 dias na mesma etapa.', 'lead.idle', '{"hours":72}',
+   '[{"type":"task_create","title":"Retomar contato com {{contato.nome}}","due_in_hours":4,"assignee":"lead_owner"}]',
+   '00000000-0000-4000-a000-0000000000b2');
+
+insert into public.domain_events (id, organization_id, kind, contact_id, lead_id, capture_id, actor_kind) values
+  ('00000000-0000-4000-fd00-0000000000a1', '00000000-0000-4000-b000-00000000000a', 'capture.received',
+   '00000000-0000-4000-c000-0000000000a3', '00000000-0000-4000-d000-0000000000a3', '00000000-0000-4000-fb00-0000000000a1', 'system'),
+  ('00000000-0000-4000-fd00-0000000000b1', '00000000-0000-4000-b000-00000000000b', 'lead.idle',
+   '00000000-0000-4000-c000-0000000000b2', '00000000-0000-4000-d000-0000000000b2', null, 'system');
+
+insert into public.automation_runs (id, organization_id, rule_id, event_id, trigger, contact_id, lead_id, status, next_step,
+                                    test, finished_at) values
+  ('00000000-0000-4000-fc00-0000000000a1', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-fa00-0000000000a1',
+   '00000000-0000-4000-fd00-0000000000a1', 'capture.received', '00000000-0000-4000-c000-0000000000a3',
+   '00000000-0000-4000-d000-0000000000a3', 'ok', 1, true, now()),
+  ('00000000-0000-4000-fc00-0000000000b1', '00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-fa00-0000000000b1',
+   '00000000-0000-4000-fd00-0000000000b1', 'lead.idle', '00000000-0000-4000-c000-0000000000b2',
+   '00000000-0000-4000-d000-0000000000b2', 'ok', 1, true, now());
+
+insert into public.automation_run_steps (organization_id, run_id, position, action, status, result) values
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-fc00-0000000000a1', 0, 'tag_add', 'ok', '{"tag":"boas-vindas"}'),
+  ('00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-fc00-0000000000b1', 0, 'task_create', 'ok', '{"title":"Retomar contato"}');

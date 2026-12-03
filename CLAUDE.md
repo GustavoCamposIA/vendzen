@@ -14,7 +14,7 @@ Idioma do produto, dos commits e da documentação: **pt-BR**.
 ```
 apps/web            Next.js: telas, /api/v1, server actions, proxy.ts
   src/server/       DAL: session.ts (requireOrg/requireUser), context.ts, api.ts (wrapper REST + rate limit), services/*
-apps/worker         processo contínuo da fila `jobs` (importação, CNPJ, WhatsApp: channel.event, message.send, message.fetch_media; rodízio conversation.distribute; media.cleanup; IA: agent.turn, ai.credential_check, ai.trace_cleanup; conhecimento: knowledge.index, media.derive) — ADR 0003/0008/0014/0017/0018
+apps/worker         processo contínuo da fila `jobs` (importação, CNPJ, WhatsApp: channel.event, message.send, message.fetch_media; rodízio conversation.distribute; media.cleanup; IA: agent.turn, ai.credential_check, ai.trace_cleanup; conhecimento: knowledge.index, media.derive; captação: capture.process; automações: automation.dispatch, automation.run, automation.sweep, automation.cleanup) — ADR 0003/0008/0014/0017/0018/0022/0023
 packages/core       domínio puro: RBAC (can/PERMISSIONS), erros, envelope, crypto, dinheiro, schemas Zod
 packages/db         Kysely: withUser / withOrg / withService, tipos (schema.ts), testes de RLS (test/)
 packages/channels   adaptadores de canal: WAHA (cliente HTTP, normalização dos eventos, HMAC do webhook) — ADR 0012
@@ -100,6 +100,15 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - Mídia do cliente → `messages.derived_text` (job `media.derive` por trigger). O turno espera até 45 s da mensagem enquanto o download/leitura está na fila. Custo em `llm_calls` (áudio por minuto em `audio_seconds`) e no orçamento.
 - URL de fonte: só por `fetchPublicPage` do worker (DNS checado contra IP privado, 3 redirecionamentos, 2 MB, 15 s). Nunca `fetch()` direto de URL do usuário.
 - Anonimizar contato apaga `derived_text`, `knowledge_searches` e traces dele.
+
+### Captação e automações (Fase 5)
+- Captação (ADR 0022): `POST /api/capture/{token}` público. Só o hash do token (`token_hash`) e os 4 últimos; a URL aparece uma vez. A rota só valida (64 KB, rate limit, HMAC opcional) e grava `event_log` `source='capture'` + `webhook_lead_captures`; o trigger cria `capture.process`. Nunca processe na rota.
+- O worker acha o contato por telefone canônico/e-mail (nunca duplica), cria/reaproveita o lead na etapa da fonte e grava o consentimento em `contacts.consent.captacao`. Fontes e recebimentos só de gerente (PII fora da carteira).
+- Automações (ADR 0023): eventos de domínio **por trigger** (`app.emit_domain_event`, só ids, só se houver regra ativa do gatilho). Gatilho novo = trigger que chama `emit_domain_event`, nunca evento gravado pela app.
+- Execução: `automation_runs` `unique(rule_id, event_id)`, uma transação por passo, recibo em `automation_run_steps`. Ações em `withOrg` com `actAs` (`actor_kind='automation'`, `actor_id`=regra, `app.automation_depth`+1); profundidade ≥ 3 para a cadeia.
+- Regra nova nasce `pausada` (RLS); ativar grava revisão; 20 falhas seguidas → `pausada_por_erro`. Editar ativa mantém ativa (auditada).
+- WhatsApp de automação = mensagem `out/queued` com `sent_via='automation'` (anti-ban/STOP valem); opt-out → passo `pulada`. Webhook externo só por `safeRequest` (SSRF), assinado `t=…,v1=…`.
+- `created_by` de tarefa criada por IA/automação/token = `app.actor_user_id_now()` (null fora de usuário): FK de `auth.users`.
 
 ### Idempotência e filas
 - Fila `jobs` + worker (`apps/worker`) desde a Fase 2: job criado por **trigger** no mesmo commit, `dedupe_key`, `SKIP LOCKED` + `NOTIFY`, backoff, `status='dead'` (ADR 0003/0008). **Trigger de banco nunca faz HTTP.**

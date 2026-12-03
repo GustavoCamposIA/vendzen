@@ -28,6 +28,7 @@ import {
   NetworkIcon,
   ZapIcon,
   ActivityIcon,
+  WebhookIcon,
   BookOpenIcon,
   GaugeIcon,
   SparklesIcon,
@@ -77,6 +78,7 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   aiRuns: ActivityIcon,
   aiUsage: GaugeIcon,
   aiProvider: SparklesIcon,
+  automations: WebhookIcon,
 };
 
 function initials(name: string) {
