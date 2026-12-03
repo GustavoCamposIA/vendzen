@@ -1,7 +1,12 @@
 # Operação do Leadify em produção
 
-Manual do dono para instalar, atualizar, fazer backup e recuperar o Leadify numa VPS. Decisões em
-[ADR 0025](adr/0025-producao-vps.md). Tudo roda com Docker Compose (`infra/docker-compose.prod.yml`):
+Manual de quem instala e cuida do Leadify numa VPS: instalar, atualizar, fazer backup e recuperar.
+Decisões em [ADR 0025](adr/0025-producao-vps.md) e [ADR 0026](adr/0026-codigo-aberto-instalacao-propria.md).
+
+> **O jeito mais fácil é com o Claude.** Na VPS, `cd /opt/leadify/app && ~/.local/bin/claude` e peça o
+> que precisa ("quero instalar o Leadify", "atualizar o Leadify", "fazer backup", "o Leadify caiu"). Ele
+> segue este manual (skills `instalar-leadify` e `operar-leadify`). O resto desta página é a referência
+> dos comandos. Tudo roda com Docker Compose (`infra/docker-compose.prod.yml`):
 
 | Serviço  | O que é                                                                  | Porta pública |
 |----------|--------------------------------------------------------------------------|---------------|
@@ -32,33 +37,61 @@ alias lfy='docker compose -f /opt/leadify/app/infra/docker-compose.prod.yml --en
 
 Pré-requisitos:
 
-- VPS Ubuntu 24.04 com **4 GB de RAM** ou mais, 2 vCPU e 40 GB de disco.
+- VPS Ubuntu 24.04 com **4 GB de RAM** ou mais, 2 vCPU e 40 GB de disco (x86_64; em ARM o app é
+  compilado na VPS).
 - Um domínio (ex.: `app.suaempresa.com.br`) com registro **A** apontando para o IP da VPS.
 - Uma conta SMTP para os e-mails de login (Brevo, Amazon SES, Resend…).
 
-Passos:
+Com o Claude (recomendado), veja o [README](../README.md#instalar-com-a-ajuda-do-claude):
+
+```bash
+ssh root@IP-DA-VPS
+curl -fsSL https://raw.githubusercontent.com/gustavokeboy/leadify/main/infra/bootstrap.sh | sudo bash
+cd /opt/leadify/app && ~/.local/bin/claude      # e peça: quero instalar o Leadify
+```
+
+Sem o Claude:
 
 ```bash
 ssh root@IP-DA-VPS
 git clone https://github.com/gustavokeboy/leadify.git /opt/leadify/app
-bash /opt/leadify/app/infra/install.sh
+bash /opt/leadify/app/infra/install.sh --check   # confere a VPS sem mudar nada
+bash /opt/leadify/app/infra/install.sh           # pergunta domínio, e-mail do certificado e SMTP
 ```
 
-O script:
+O `install.sh` (oito etapas, numeradas na saída):
 
-1. Instala Docker e o firewall (só 22, 80 e 443).
-2. Pergunta o domínio, o e-mail do certificado e os dados do SMTP.
-3. Gera os segredos em `/opt/leadify/.env`, constrói as imagens e sobe tudo.
-4. Espera o app ficar saudável e agenda o backup diário (03:30).
+1. Confere a máquina: sistema, RAM, disco, portas 80/443 livres, internet e o DNS do domínio.
+2. Instala o Docker.
+3. Cria 4 GB de swap se a VPS tiver pouca memória e liga o firewall (só 22, 80 e 443).
+4. Gera os segredos em `/opt/leadify/.env`.
+5. Confere o DNS.
+6. **Baixa as imagens prontas** da versão (GHCR) ou, se não houver, compila na VPS.
+7. Sobe tudo e espera o app ficar saudável.
+8. Numa instalação nova, **fecha o cadastro** (só a primeira conta cria a empresa; o resto entra por
+   convite; use `--open-signup` para um SaaS aberto) e agenda o backup diário (03:30).
 
-Ele pode ser rodado de novo: se o `.env` já existe, só reconstrói e sobe.
+Sem perguntas (é assim que o Claude roda), os dados vão por parâmetro e a senha do SMTP por
+`set-env.sh` numa outra janela (veja `install.sh --help`):
+
+```bash
+bash infra/install.sh --domain app.suaempresa.com.br --acme-email voce@suaempresa.com.br   --smtp-host smtp-relay.brevo.com --smtp-port 587 --smtp-user LOGIN --smtp-from 'Leadify <nao-responda@suaempresa.com.br>'
+# para com o código 3 pedindo a senha: numa outra janela,
+bash /opt/leadify/app/infra/set-env.sh --secret SMTP_PASS
+bash infra/install.sh   # de novo; o resto já está gravado
+```
+
+Códigos de saída: `0` pronto · `2` a VPS não passou na conferência · `3` falta a senha do SMTP ·
+`4` o app não ficou saudável. Ele pode ser rodado de novo: o `.env` existente nunca é trocado.
 
 Se o HTTPS não sair, quase sempre é DNS: confira com `dig +short app.suaempresa.com.br` e veja
 `lfy logs caddy`.
 
 ## 2. Primeiro administrador
 
-1. Abra `https://SEU-DOMINIO/cadastrar`, crie a conta e confirme o e-mail.
+1. Abra `https://SEU-DOMINIO/cadastrar`, crie a conta e confirme o e-mail. Numa instalação nova, a
+   **primeira conta** cria a empresa; depois o cadastro fica só por convite (Configurações → Equipe).
+   Para abrir o cadastro (SaaS), use `/admin/configuracoes`.
 2. Na VPS, torne a conta administradora da plataforma:
 
    ```bash
@@ -74,12 +107,18 @@ Se o HTTPS não sair, quase sempre é DNS: confira com `dig +short app.suaempres
 ## 3. Atualizar
 
 ```bash
+bash /opt/leadify/app/infra/update.sh --check   # há versão nova? (lista o que mudou)
 bash /opt/leadify/app/infra/update.sh
 ```
 
-Em ordem: backup → `git pull` → imagens novas (as atuais ficam como `:rollback`) → migrations →
-app. Se o app novo não ficar saudável em 3 minutos, o script volta para as imagens e o código
-anteriores e mostra os logs.
+Em ordem: backup → código novo (`main` do GitHub) → imagens daquela versão (baixadas do GHCR, ou
+compiladas se ainda não houver) → migrations → app. Se o app novo não ficar saudável em 3 minutos, o
+script volta para o código e as imagens anteriores e mostra os logs. Imagens de versões antigas são
+apagadas (fica só a anterior).
+
+Cada commit verde do `main` publica `ghcr.io/<dono>/<repo>-web` e `-worker` com a tag
+`sha-<commit>`. As variáveis `LEADIFY_IMAGES` (outro registro) e `LEADIFY_BUILD=1` (sempre compilar)
+mudam isso.
 
 **As migrations não voltam.** Por isso toda migration tem de ser compatível com o código
 anterior (regra para quem desenvolve):
@@ -184,7 +223,16 @@ Você precisa de: um backup baixado (seção 4) e a cópia do `.env` do gerencia
 
 ## 7. Trocar segredos
 
-Faça um backup antes. Depois de trocar, `lfy up -d` (recria os contêineres com o `.env` novo).
+Faça um backup antes. Para o e-mail, o domínio e ajustes do worker use o `set-env.sh`, que grava sem
+abrir o arquivo e recria os serviços:
+
+```bash
+bash infra/set-env.sh SMTP_HOST smtp.novo.com     # valores comuns (LEADIFY_DOMAIN, SMTP_*, LOG_LEVEL, WORKER_CONCURRENCY)
+bash infra/set-env.sh --secret SMTP_PASS          # senha: digitada sem aparecer
+bash infra/set-env.sh --check SMTP_PASS           # está preenchida? (sem mostrar)
+```
+
+Os outros segredos abaixo se trocam editando o `.env` à mão e rodando `lfy up -d` em seguida.
 
 | Segredo               | Pode trocar?                       | Efeito                                         |
 |-----------------------|------------------------------------|------------------------------------------------|

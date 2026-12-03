@@ -5,11 +5,8 @@
 # baixe uma cópia de vez em quando, docs/operacao.md). O cron do install.sh roda às 03:30.
 set -euo pipefail
 
-APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ENV_FILE="${LEADIFY_ENV:-/opt/leadify/.env}"
-DEST="${LEADIFY_BACKUPS:-/opt/leadify/backups}"
-COMPOSE=(docker compose -f "$APP_DIR/infra/docker-compose.prod.yml" --env-file "$ENV_FILE")
-PROJECT="${COMPOSE_PROJECT_NAME:-leadify}"
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+DEST="${LEADIFY_BACKUPS:-$BASE_DIR/backups}"
 
 stamp="$(date +%Y%m%d-%H%M%S)"
 umask 077

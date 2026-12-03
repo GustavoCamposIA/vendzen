@@ -6,10 +6,7 @@
 # CPFs e as chaves somem): o script confere.
 set -euo pipefail
 
-APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ENV_FILE="${LEADIFY_ENV:-/opt/leadify/.env}"
-COMPOSE=(docker compose -f "$APP_DIR/infra/docker-compose.prod.yml" --env-file "$ENV_FILE")
-PROJECT="${COMPOSE_PROJECT_NAME:-leadify}"
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 src="${1:?uso: restore.sh <pasta do backup>}"
 
 for f in postgres.dump storage-data.tgz waha-sessions.tgz key.sha256; do
@@ -78,6 +75,6 @@ for vol in storage-data waha-sessions; do
 done
 
 echo "subindo"
-"${COMPOSE[@]}" up -d
+"${COMPOSE[@]}" up -d --no-build
 echo "restaurado de $src"
 [ -z "$erased" ] || echo "Os apagamentos LGPD reaplicados rodam no worker em instantes (Configurações → LGPD)."

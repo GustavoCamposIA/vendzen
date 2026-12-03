@@ -1,5 +1,9 @@
 # Leadify — convenções para agentes e devs
 
+> **Numa VPS (Linux, em `/opt/leadify/app`) para instalar ou cuidar do Leadify em produção?** Este arquivo
+> é para quem desenvolve. Use a skill `instalar-leadify` (instalação do zero) ou `operar-leadify`
+> (atualizar, backup, problemas) e **não** rode os comandos de desenvolvimento abaixo (`pnpm …`).
+
 CRM de vendas multi-tenant com agentes de IA, nativo em WhatsApp. SaaS hospedado pelo dono.
 Fonte da verdade: [docs/00-especificacao.md](docs/00-especificacao.md) · plano: [docs/01-plano.md](docs/01-plano.md) · decisões: [docs/adr/](docs/adr/).
 Idioma do produto, dos commits e da documentação: **pt-BR**.
@@ -21,6 +25,8 @@ packages/channels   adaptadores de canal: WAHA (cliente HTTP, normalização dos
 packages/ai         camada própria de LLM: provedor Anthropic/AIsa (SDK oficial) e falso, loop de ferramentas; OpenAI só para embeddings e transcrição — ADR 0016/0017
 infra/              docker-compose.dev.yml (WAHA local); produção (ADR 0025): docker-compose.prod.yml, Dockerfile, Caddyfile,
                     db/ (migrate.sh, privileges.sql, reset-default-acl.sql), install/update/backup/restore/admin-grant.sh — manual em docs/operacao.md
+                    Fase 5d (ADR 0026): bootstrap.sh (1º comando na VPS), lib.sh (compose + imagens por commit), set-env.sh
+.claude/skills/     instalar-leadify e operar-leadify: o roteiro do Claude Code na VPS de quem instala
 supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates de e-mail, config.jsonc
 ```
 
@@ -85,7 +91,7 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 ### Agente de IA (Fase 4a)
 - Chave **por empresa** (ADR 0016): `ai_provider_credentials.api_key_enc` cifrada com `integrationSecretKeys`, nunca com grant de SELECT; só admin cadastra. Finalidade `conversa` em `ai_purpose_bindings`. Sem chave da plataforma. Modelo padrão `DEFAULT_AI_MODEL` (`claude-sonnet-5-5`).
 - Provedores: `anthropic` ou `aisa` (Claude via intermediário compatível, Bearer em `https://api.aisa.one`, custo estimado com o preço da Anthropic — ADR 0020). Várias chaves por empresa, uma em uso (`selectCredential`). Falta de crédito = erro `billing`: não tenta de novo, passa para humano e alerta.
-- Provedor só por `@leadify/ai` (`providerFor`, `runToolLoop`); nunca `new Anthropic()` fora do pacote. O provedor `fake` (seed, testes, E2E) é recusado em produção.
+- Provedor só por `@leadify/ai` (`providerFor`, `runToolLoop`); nunca `new Anthropic()` fora do pacote. O provedor `fake` (seed, testes, E2E) é recusado em produção; só o E2E o libera, com `LEADIFY_ALLOW_FAKE_AI=1` no `playwright.config.ts` (nunca no compose).
 - Turno = job `agent.turn` (debounce pelo `run_at`, um por conversa), nunca na rota do webhook (ADR 0018). Ações do agente rodam em `withOrg` com `actorKind: 'ai_agent'`. Comparar horários de mensagem **no SQL** (µs), não com `Date` do JS.
 - Versão publicada do agente é **imutável** (trigger); mudar prompt = novo rascunho + publicar. Toda resposta passa por `checkReply` (guardrails) e grava `before_send_traces`; reprovou → passa para humano, não envia.
 - Conversa com a IA = `assignee_kind='ai_agent'` + `assignee_agent_id`. Assumir/devolver **só** pelas RPCs `take_over_conversation` / `return_conversation_to_ai`; passar para humano = `handoff()` do worker (caso em `agent_cases`, bot silenciado). `contacts.force_human` = IA nunca responde.
@@ -117,6 +123,12 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - Exportação: ZIP no bucket `lgpd-exports`, 7 dias, URL assinada de 5 min por clique, download auditado. `export_path` sem grant de SELECT: a tela usa `export_expires_at`.
 - Produção (ADR 0025): o compose não tem Kong nem CLI; `infra/db/migrate.sh` aplica `supabase/migrations` (seed nunca). **Migration compatível com o código anterior** (o `update.sh` volta imagens, não migrations). Grant novo vale igual em prod: o smoke test compara grants/RLS com o dev.
 - Grant por coluna: coluna nova que a tela **insere** precisa de `grant insert (col)` (o 3b esqueceu `default_sector_id`). Teste de banco insere com as mesmas colunas do serviço.
+
+### Código aberto e instalação própria (Fase 5d)
+- Licença MIT, repositório público (ADR 0026): nada de segredo, chave real ou dado de cliente em commit, issue ou log de CI.
+- Cadastro: `platform_settings.signup_enabled` (desligado = só com convite pendente ou a 1ª conta) e `org_creation_open` (desligado = só platform admin, ou a 1ª conta sem nenhuma empresa). A regra da empresa é no banco (`create_organization`, hint `org_creation_closed`). O `install.sh` fecha os dois numa instalação nova.
+- Imagens: o CI publica `ghcr.io/<dono>/<repo>-{web,worker}:sha-<commit>` de cada commit verde do main; `infra/lib.sh` usa a do commit em uso e compila se não houver. Script de operação novo usa o `lib.sh` e passa no `shellcheck` (CI).
+- As skills `.claude/skills/*-leadify` são para o Claude **da VPS** de quem instala: tom leigo, uma pergunta por vez, nunca ler o `.env` nem pedir segredo no chat (senha do SMTP só por `set-env.sh --secret`, chave de IA só na tela). Mudou o instalador, os scripts ou um erro comum? Atualize a skill junto.
 
 ### Idempotência e filas
 - Fila `jobs` + worker (`apps/worker`) desde a Fase 2: job criado por **trigger** no mesmo commit, `dedupe_key`, `SKIP LOCKED` + `NOTIFY`, backoff, `status='dead'` (ADR 0003/0008). **Trigger de banco nunca faz HTTP.**

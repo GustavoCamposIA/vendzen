@@ -15,6 +15,7 @@ export default async function AdminSettings() {
           <PlatformSettingsForm
             settings={{
               signup_enabled: s.signup_enabled,
+              org_creation_open: s.org_creation_open,
               mfa_required_for_admins: s.mfa_required_for_admins,
               max_orgs_per_user: s.max_orgs_per_user,
             }}

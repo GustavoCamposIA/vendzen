@@ -1,56 +1,53 @@
 #!/usr/bin/env bash
-# Leadify — atualização (ADR 0025): backup → código novo → imagens → migrations → app.
-# Se o app novo não ficar saudável, volta para as imagens anteriores. (Migrations já aplicadas
-# ficam: por isso toda migration precisa ser compatível com o código anterior — docs/operacao.md.)
+# Leadify — atualização (ADR 0025/0026): backup → código novo → imagens da versão → migrations → app.
+# As imagens de cada commit vêm prontas do GHCR (ou são compiladas aqui, se não houver). Se o app
+# novo não ficar saudável, volta o código e as imagens anteriores. Migrations já aplicadas ficam:
+# por isso toda migration precisa ser compatível com o código anterior (docs/operacao.md).
+#   bash infra/update.sh            # atualiza para o último commit do main
+#   bash infra/update.sh --check    # só diz se há versão nova (não muda nada)
 set -euo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ENV_FILE="${LEADIFY_ENV:-/opt/leadify/.env}"
-COMPOSE=(docker compose -f "$APP_DIR/infra/docker-compose.prod.yml" --env-file "$ENV_FILE")
-
-say() { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
-
-wait_healthy() {
-  local state=starting
-  for _ in $(seq 1 36); do
-    state="$(docker inspect -f '{{.State.Health.Status}}' "$("${COMPOSE[@]}" ps -q web)" 2>/dev/null || echo starting)"
-    [ "$state" = "healthy" ] && return 0
-    sleep 5
-  done
-  return 1
-}
+git -C "$APP_DIR" fetch -q origin
+before="$(git -C "$APP_DIR" rev-parse HEAD)"
+target="$(git -C "$APP_DIR" rev-parse '@{upstream}')"
+if [ "${1:-}" = "--check" ]; then
+  if [ "$before" = "$target" ]; then echo "Já está na versão mais nova ($before)."; exit 0; fi
+  echo "Há versão nova: $before → $target"
+  git -C "$APP_DIR" log --oneline "$before..$target"
+  exit 0
+fi
+[ "$before" != "$target" ] || { echo "Já está na versão mais nova ($before)."; exit 0; }
 
 say "Backup antes de atualizar"
 bash "$APP_DIR/infra/backup.sh"
 
 say "Código novo"
-before="$(git -C "$APP_DIR" rev-parse HEAD)"
-git -C "$APP_DIR" pull --ff-only
-after="$(git -C "$APP_DIR" rev-parse HEAD)"
-echo "$before → $after"
+git -C "$APP_DIR" merge -q --ff-only "$target"
+echo "$before → $target"
+git -C "$APP_DIR" log --oneline "$before..$target"
 
-say "Guardando as imagens atuais para voltar se precisar"
-for img in leadify-web leadify-worker; do
-  docker image inspect "$img:latest" >/dev/null 2>&1 && docker tag "$img:latest" "$img:rollback"
-done
-
-say "Imagens novas"
-"${COMPOSE[@]}" build web worker
+say "Imagens da versão nova"
+export LEADIFY_IMAGE_TAG="sha-$target"
+ensure_images
 
 say "Migrations e app"
-"${COMPOSE[@]}" up -d
+"${COMPOSE[@]}" up -d --no-build
 
-if wait_healthy; then
-  say "Atualizado ($after)"
+if wait_healthy 36; then
+  say "Atualizado ($target)"
+  # Limpa imagens antigas do app (cada versão tem ~2,5 GB); fica a anterior, para voltar.
+  docker images --format '{{.Repository}}:{{.Tag}}' |
+    grep -E "^$LEADIFY_IMAGES-(web|worker):sha-" |
+    grep -v -e ":sha-$target\$" -e ":sha-$before\$" |
+    xargs -r docker rmi >/dev/null 2>&1 || true
   exit 0
 fi
 
-echo "O app novo não ficou saudável. Voltando para as imagens anteriores." >&2
+echo "O app novo não ficou saudável. Voltando para a versão anterior ($before)." >&2
 "${COMPOSE[@]}" logs --tail 80 web migrate >&2 || true
-for img in leadify-web leadify-worker; do
-  docker image inspect "$img:rollback" >/dev/null 2>&1 && docker tag "$img:rollback" "$img:latest"
-done
-git -C "$APP_DIR" checkout -q "$before"
+git -C "$APP_DIR" reset -q --hard "$before"
+export LEADIFY_IMAGE_TAG="sha-$before"
 "${COMPOSE[@]}" up -d --no-build web worker
-wait_healthy && echo "Voltou para $before. Investigue antes de tentar de novo." >&2
+wait_healthy 36 && echo "Voltou para $before. Investigue antes de tentar de novo." >&2
 exit 1

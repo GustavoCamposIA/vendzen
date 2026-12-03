@@ -23,6 +23,7 @@ export async function updatePlatformSettingsAction(_prev: ActionState, form: For
       admin.id,
       {
         signup_enabled: raw.signup_enabled === true,
+        org_creation_open: raw.org_creation_open === true,
         mfa_required_for_admins: raw.mfa_required_for_admins === true,
         max_orgs_per_user: Number(raw.max_orgs_per_user),
       },

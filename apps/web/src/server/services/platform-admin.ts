@@ -76,6 +76,7 @@ export async function listUsers(search?: string) {
 
 export const platformSettingsSchema = z.object({
   signup_enabled: z.boolean(),
+  org_creation_open: z.boolean(),
   mfa_required_for_admins: z.boolean(),
   max_orgs_per_user: z.number().int().min(1).max(100),
 });

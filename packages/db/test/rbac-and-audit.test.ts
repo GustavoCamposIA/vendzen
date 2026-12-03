@@ -34,6 +34,25 @@ describe("organizações", () => {
     });
   });
 
+  it("instalação própria: com a criação fechada só o platform admin (ou a 1ª conta) cria empresa", async () => {
+    await inRollback(async (trx) => {
+      await actAsService(trx);
+      await trx.updateTable("platform_settings").set({ org_creation_open: false }).execute();
+
+      await actAs(trx, { userId: SEED.a.agent });
+      const can = await sql<{ ok: boolean }>`select public.can_create_organization() as ok`.execute(trx);
+      expect(can.rows[0]!.ok).toBe(false);
+      const r = await attempt(trx, () => sql`select public.create_organization('Intrusa')`.execute(trx));
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.message).toMatch(/restrita/);
+
+      await actAs(trx, { userId: SEED.platformAdmin });
+      const ok = await attempt(trx, () => sql`select public.create_organization('Filial')`.execute(trx));
+      expect(ok.ok).toBe(true);
+      // A exceção da 1ª conta (banco sem nenhuma empresa) é coberta no smoke test do instalador.
+    });
+  });
+
   it("create_organization torna o criador admin e gera slug único", async () => {
     await inRollback(async (trx) => {
       await actAs(trx, { userId: SEED.a.agent });

@@ -179,7 +179,7 @@ services:
       - ../supabase/migrations:/migrations:ro
 
   web:
-    image: leadify-web:${LEADIFY_IMAGE_TAG:-latest}
+    image: ${LEADIFY_IMAGES:-leadify}-web:${LEADIFY_IMAGE_TAG:-latest}
     build: { context: .., dockerfile: infra/Dockerfile, target: web }
     restart: unless-stopped
     logging: *logging
@@ -188,7 +188,7 @@ services:
     environment: *app-env
 
   worker:
-    image: leadify-worker:${LEADIFY_IMAGE_TAG:-latest}
+    image: ${LEADIFY_IMAGES:-leadify}-worker:${LEADIFY_IMAGE_TAG:-latest}
     build: { context: .., dockerfile: infra/Dockerfile, target: worker }
     restart: unless-stopped
     logging: *logging

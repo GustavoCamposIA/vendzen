@@ -54,6 +54,10 @@ export function isAppError(e: unknown): e is AppError {
 const PG_HINTS: Record<string, { code: ErrorCode; message: string }> = {
   last_admin: { code: "conflict", message: "A organização precisa de ao menos um admin ativo." },
   org_limit: { code: "forbidden", message: "Você atingiu o limite de organizações." },
+  org_creation_closed: {
+    code: "forbidden",
+    message: "Nesta instalação só o administrador cria empresas. Peça um convite a quem já usa o Leadify.",
+  },
   invitation_invalid: { code: "not_found", message: "Convite inválido ou expirado." },
   invitation_email_mismatch: {
     code: "forbidden",

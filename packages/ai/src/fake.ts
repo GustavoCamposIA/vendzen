@@ -21,7 +21,8 @@ import { ProviderError, textOf, type AiBlock, type AiMessage, type ChatRequest, 
 export const FAKE_USAGE = { inputTokens: 1000, outputTokens: 50, cacheReadTokens: 0, cacheWriteTokens: 0 } as const;
 
 export function createFakeProvider(): LlmProvider {
-  if (process.env.NODE_ENV === "production") {
+  // LEADIFY_ALLOW_FAKE_AI=1 só no E2E (playwright.config.ts), que roda a build de produção.
+  if (process.env.NODE_ENV === "production" && process.env.LEADIFY_ALLOW_FAKE_AI !== "1") {
     throw new ProviderError("auth", "O provedor de teste não roda em produção.", false);
   }
   let seq = 0;

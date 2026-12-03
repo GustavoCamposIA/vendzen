@@ -36,6 +36,7 @@ export interface PlatformSettingsTable {
   signup_enabled: Generated<boolean>;
   mfa_required_for_admins: Generated<boolean>;
   max_orgs_per_user: Generated<number>;
+  org_creation_open: Generated<boolean>;
   updated_at: Generated<Timestamp>;
 }
 

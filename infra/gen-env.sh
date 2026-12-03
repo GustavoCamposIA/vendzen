@@ -14,6 +14,9 @@ if [ -e "$out" ]; then
   exit 1
 fi
 
+# A senha fica entre aspas simples (o compose não interpreta $ nem # ali); aspa simples não cabe.
+[[ "${SMTP_PASS:-}" != *"'"* ]] || { echo "ERRO: a senha do SMTP não pode ter aspa simples (')." >&2; exit 1; }
+
 hex() { openssl rand -hex "$1"; }
 b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 
@@ -53,7 +56,7 @@ WAHA_API_KEY=$(hex 24)
 SMTP_HOST=${SMTP_HOST:-}
 SMTP_PORT=${SMTP_PORT:-587}
 SMTP_USER=${SMTP_USER:-}
-SMTP_PASS=${SMTP_PASS:-}
+SMTP_PASS='${SMTP_PASS:-}'
 SMTP_FROM=${SMTP_FROM:-Leadify <nao-responda@${domain}>}
 SMTP_ADMIN_EMAIL=${SMTP_ADMIN_EMAIL:-nao-responda@${domain}}
 

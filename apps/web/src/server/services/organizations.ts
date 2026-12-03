@@ -41,6 +41,14 @@ export async function createOrganization(
   }
 }
 
+/** Instalação própria (ADR 0026): o banco decide; aqui só evita mostrar um formulário que vai falhar. */
+export async function canCreateOrganization(userId: string, requestId: string): Promise<boolean> {
+  const r = await withUser({ userId, requestId, actorKind: "user" }, (trx) =>
+    sql<{ ok: boolean }>`select public.can_create_organization() as ok`.execute(trx),
+  );
+  return r.rows[0]?.ok === true;
+}
+
 export async function getOrganization(ctx: RequestCtx) {
   assertCan(ctx, "org.read");
   const org = await db(ctx, (trx) =>

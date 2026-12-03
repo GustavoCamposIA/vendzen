@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { AppError, signInSchema, signUpSchema } from "@leadify/core";
-import { withService } from "@leadify/db";
+import { sql, withService } from "@leadify/db";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { safeNext, type ActionState } from "@/lib/action-state";
@@ -32,13 +32,30 @@ export async function signInAction(_prev: ActionState, form: FormData): Promise<
   redirect(`/mfa?next=${encodeURIComponent(next)}`);
 }
 
+/**
+ * Cadastro fechado (ADR 0026): ainda entra quem tem convite pendente para o e-mail e, numa
+ * instalação recém-feita, a primeira conta. A resposta não diz qual dos dois faltou.
+ */
+async function signupAllowedWhenClosed(email: string): Promise<boolean> {
+  return withService("auth:signup-closed-check", async (trx) => {
+    const r = await sql<{ ok: boolean }>`
+      select not exists (select 1 from public.profiles)
+          or exists (select 1 from public.invitations
+                      where email = ${email} and accepted_at is null and revoked_at is null
+                        and expires_at > now()) as ok`.execute(trx);
+    return r.rows[0]?.ok === true;
+  });
+}
+
 export async function signUpAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   const next = safeNext(form.get("next"), "/criar-organizacao");
   let needsConfirmation = false;
   const result = await runAction(async () => {
     const settings = await getPlatformSettings();
-    if (!settings.signup_enabled) throw new AppError("forbidden", "Novos cadastros estão fechados no momento.");
     const data = signUpSchema.parse(formToObject(form));
+    if (!settings.signup_enabled && !(await signupAllowedWhenClosed(data.email))) {
+      throw new AppError("forbidden", "Novos cadastros estão fechados. Peça um convite a quem já usa o Leadify.");
+    }
     const supabase = await createSupabaseServer();
     const { data: auth, error } = await supabase.auth.signUp({
       email: data.email,
