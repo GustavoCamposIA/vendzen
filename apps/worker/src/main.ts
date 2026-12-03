@@ -1,10 +1,10 @@
 import { writeFile } from "node:fs/promises";
-import { closeDb, listen, sql, withService } from "@leadify/db";
+import { closeDb, listen, sql, withService } from "@vendzen/db";
 import { logger } from "./logger";
 import { WORKER_ID, claimJobs, reapStaleJobs, runJob } from "./worker";
 
 /**
- * Processo do worker. Acorda por NOTIFY (canal leadify_jobs) e, por segurança,
+ * Processo do worker. Acorda por NOTIFY (canal vendzen_jobs) e, por segurança,
  * a cada POLL_MS. Encerra com SIGINT/SIGTERM esperando os jobs em andamento.
  */
 
@@ -41,7 +41,7 @@ function sleepUntilWoken(ms: number): Promise<void> {
 async function startListener(): Promise<() => Promise<void>> {
   try {
     return await listen(
-      "leadify_jobs",
+      "vendzen_jobs",
       () => wake?.(),
       (err) => {
         logger.warn({ err: err.message }, "conexão de LISTEN caiu; reconectando");

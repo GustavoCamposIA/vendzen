@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useState } from "react";
 import { PlusIcon } from "lucide-react";
 import { toast } from "sonner";
-import { CAPTURE_TEMPLATES } from "@leadify/core";
+import { CAPTURE_TEMPLATES } from "@vendzen/core";
 import { Field, FormError, SELECT_CLASS, SubmitButton, TextareaField } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -93,11 +93,11 @@ export function SourceFields({ options, initial }: { options: SourceOptions; ini
           name="template"
           defaultValue={initial?.template ?? "generico"}
           options={Object.entries(CAPTURE_TEMPLATES)
-            .filter(([k]) => k !== "formulario_leadify")
+            .filter(([k]) => k !== "formulario_vendzen")
             .map(([value, label]) => ({ value, label }))}
         />
       ) : (
-        <input type="hidden" name="template" value="formulario_leadify" />
+        <input type="hidden" name="template" value="formulario_vendzen" />
       )}
       <div className="grid gap-4 sm:grid-cols-2">
         <NativeSelect label="Funil" name="pipeline_id" value={pipelineId} onChange={setPipelineId} options={options.pipelines.map((p) => ({ value: p.id, label: p.name }))} />
@@ -169,7 +169,7 @@ export function SourceFields({ options, initial }: { options: SourceOptions; ini
       />
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" name="require_hmac" defaultChecked={initial?.require_hmac} className="size-4" />
-        Exigir assinatura (X-Leadify-Signature: HMAC-SHA256 do corpo) — para ferramentas que assinam, como n8n
+        Exigir assinatura (X-Vendzen-Signature: HMAC-SHA256 do corpo) — para ferramentas que assinam, como n8n
       </label>
       {initial ? (
         <>
@@ -199,7 +199,7 @@ export function SourceEditForm({ options, initial, action }: { options: SourceOp
       {secret ? (
         <RevealOnce
           title="Segredo de assinatura criado"
-          description="Configure na ferramenta: ela deve mandar X-Leadify-Signature com o HMAC-SHA256 do corpo. Não aparece de novo."
+          description="Configure na ferramenta: ela deve mandar X-Vendzen-Signature com o HMAC-SHA256 do corpo. Não aparece de novo."
           items={[{ label: "Segredo", value: secret }]}
         />
       ) : null}

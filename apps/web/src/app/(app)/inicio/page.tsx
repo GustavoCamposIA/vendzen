@@ -19,7 +19,7 @@ export default async function HomePage() {
     <>
       <PageHeader
         title={firstName ? `Olá, ${firstName}` : "Olá"}
-        description={`Bem-vindo(a) ao Leadify da ${membership.name}.`}
+        description={`Bem-vindo(a) ao Vendzen da ${membership.name}.`}
       />
       <Card>
         <CardHeader>

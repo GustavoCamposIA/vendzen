@@ -1,10 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { resolve } from "node:path";
-import { signWahaBody, wahaSessionName } from "@leadify/channels";
-import { deriveSecretKeys, encryptPii } from "@leadify/core/pii";
-import { sql } from "@leadify/db";
-import { getTestDb } from "@leadify/db/testing";
+import { signWahaBody, wahaSessionName } from "@vendzen/channels";
+import { deriveSecretKeys, encryptPii } from "@vendzen/core/pii";
+import { sql } from "@vendzen/db";
+import { getTestDb } from "@vendzen/db/testing";
 import type { APIRequestContext } from "@playwright/test";
 
 /**
@@ -93,6 +93,6 @@ export async function startFakeWaha(): Promise<{ calls: FakeCall[]; close: () =>
 
 /** Outro worker (ex.: o do `pnpm dev`) disputaria o envio e chamaria o WAHA de verdade. */
 export async function workersListening(): Promise<number> {
-  const r = await sql<{ n: number }>`select count(*)::int as n from pg_stat_activity where query ilike 'listen leadify_jobs%'`.execute(getTestDb());
+  const r = await sql<{ n: number }>`select count(*)::int as n from pg_stat_activity where query ilike 'listen vendzen_jobs%'`.execute(getTestDb());
   return r.rows[0]!.n;
 }

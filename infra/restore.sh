@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Leadify — restaura um backup do infra/backup.sh (ADR 0025, docs/operacao.md).
-#   bash infra/restore.sh /opt/leadify/backups/daily/leadify-20261203-033000
+# Vendzen — restaura um backup do infra/backup.sh (ADR 0025, docs/operacao.md).
+#   bash infra/restore.sh /opt/vendzen/backups/daily/vendzen-20261203-033000
 # APAGA o banco, os arquivos e as sessões atuais e põe os do backup no lugar (antes faz um backup do
 # estado atual). O .env em uso precisa ter a mesma DATA_ENCRYPTION_KEY da época do backup (senão os
 # CPFs e as chaves somem): o script confere.
@@ -19,7 +19,7 @@ if [ "$current" != "$(cat "$src/key.sha256")" ]; then
   exit 1
 fi
 
-if [ "${LEADIFY_RESTORE_YES:-}" != "1" ]; then
+if [ "${VENDZEN_RESTORE_YES:-}" != "1" ]; then
   read -rp "Isto substitui TODOS os dados atuais pelos de $src. Digite RESTAURAR para seguir: " ok
   [ "$ok" = "RESTAURAR" ] || { echo "cancelado"; exit 1; }
 fi
@@ -36,7 +36,7 @@ erased="$("${COMPOSE[@]}" exec -T db psql -U supabase_admin -d postgres -tA -X -
   echo "Configurações → LGPD se algum apagamento feito depois do backup precisa ser refeito." >&2
   erased=""
 }
-if [ "${LEADIFY_RESTORE_SKIP_SAFETY_BACKUP:-}" != "1" ]; then
+if [ "${VENDZEN_RESTORE_SKIP_SAFETY_BACKUP:-}" != "1" ]; then
   echo "backup do estado atual (por segurança)"
   bash "$APP_DIR/infra/backup.sh"
 fi

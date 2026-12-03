@@ -12,14 +12,14 @@ decisões: [ADR 0026](../adr/0026-codigo-aberto-instalacao-propria.md).
   - sem convite não cria conta;
   - com convite cria, cai em "Falta um convite" e não vê o formulário;
   - o admin vê as duas chaves desligadas.
-- [x] Provedor de IA falso recusado em produção e liberado só com `LEADIFY_ALLOW_FAKE_AI=1`
+- [x] Provedor de IA falso recusado em produção e liberado só com `VENDZEN_ALLOW_FAKE_AI=1`
       (`fake-guard.test.ts`). Era o motivo do CI vermelho desde a Fase 4a.
 - [x] `shellcheck` limpo em `infra/*.sh` e `infra/db/*.sh` (também no CI).
 - [x] `install.sh --check` num Ubuntu 24.04 (contêiner):
   - tudo OK → código 0;
   - domínio sem DNS → FALHA, código 2;
   - porta 80 ocupada → FALHA com o nome do processo, código 2.
-- [x] Banco novo (projeto `leadify-smoke`): `migrate.sh` aplica as 13 migrations. Com o cadastro
+- [x] Banco novo (projeto `vendzen-smoke`): `migrate.sh` aplica as 13 migrations. Com o cadastro
       fechado, a **primeira** conta cria a empresa e a segunda é recusada (`org_creation_closed`).
 - [x] `set-env.sh`:
   - `--check` e `--show` funcionam;
@@ -38,7 +38,7 @@ decisões: [ADR 0026](../adr/0026-codigo-aberto-instalacao-propria.md).
 4. [ ] Settings → Code security → ligar **Private vulnerability reporting** (o `SECURITY.md` aponta
        para ele).
 5. [ ] Esperar o CI do último commit ficar verde (Actions). O job **Imagens no GHCR** publica
-       `leadify-web` e `leadify-worker`.
+       `vendzen-web` e `vendzen-worker`.
 6. [ ] Em github.com/gustavokeboy?tab=packages, abrir cada pacote → Package settings → confirmar
        **Public**. Se estiver privado, o instalador compila na VPS (funciona, mas demora).
 
@@ -47,9 +47,9 @@ decisões: [ADR 0026](../adr/0026-codigo-aberto-instalacao-propria.md).
 Isto substitui a parte B do roteiro da 5c.
 
 1. [ ] VPS Ubuntu 24.04 nova (4 GB). Entrar por SSH e colar o comando do README.
-       → o `bootstrap.sh` clona em `/opt/leadify/app`, instala o Claude Code e mostra os comandos.
-2. [ ] `cd /opt/leadify/app && ~/.local/bin/claude`, fazer o login (link no navegador do PC) e
-       escrever **quero instalar o Leadify**.
+       → o `bootstrap.sh` clona em `/opt/vendzen/app`, instala o Claude Code e mostra os comandos.
+2. [ ] `cd /opt/vendzen/app && ~/.local/bin/claude`, fazer o login (link no navegador do PC) e
+       escrever **quero instalar o Vendzen**.
 3. [ ] O Claude se apresenta, avisa que vai pedir aprovação a cada comando e roda o
        `install.sh --check`.
 4. [ ] Ele pergunta o domínio e explica o registro A para o seu painel. Depois espera o DNS
@@ -64,15 +64,15 @@ Isto substitui a parte B do roteiro da 5c.
        Ele nunca pede a chave no chat.
 9. [ ] Ele dá o comando `scp` para baixar o `.env` e roda um backup de teste.
 10. [ ] Em nenhum momento ele mostra o conteúdo do `.env` nem pede segredo no chat.
-11. [ ] Numa sessão nova do Claude: **atualizar o Leadify** → `update.sh --check` (já está na mais
-        nova). **O Leadify caiu** (depois de `lfy stop web`) → ele acha e sobe de novo.
+11. [ ] Numa sessão nova do Claude: **atualizar o Vendzen** → `update.sh --check` (já está na mais
+        nova). **O Vendzen caiu** (depois de `vzn stop web`) → ele acha e sobe de novo.
 
 ## Resultado do smoke de imagens (local)
 
 - Sem imagem publicada (repositório ainda privado), o `ensure_images` avisou e compilou:
-  `ghcr.io/gustavokeboy/leadify-web:sha-<commit>` (420 MB) e `-worker` (2,05 GB).
+  `ghcr.io/gustavokeboy/vendzen-web:sha-<commit>` (420 MB) e `-worker` (2,05 GB).
 - `up -d --no-build`: `web` e `worker` saudáveis.
 - `admin-grant.sh` pelo `lib.sh` funcionou: "primeira@exemplo.test agora é platform admin".
-- Projeto `leadify-smoke` desmontado (contêineres, volumes e imagens). O dev ficou intacto.
+- Projeto `vendzen-smoke` desmontado (contêineres, volumes e imagens). O dev ficou intacto.
 - Não testado aqui, porque precisa de uma VPS Linux de verdade: o `install.sh` completo (apt, ufw,
   swap, cron), o `bootstrap.sh`, o `update.sh` e a conversa com o Claude. Isso é a parte B acima.

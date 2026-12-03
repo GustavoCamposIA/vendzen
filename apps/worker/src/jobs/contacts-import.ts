@@ -8,9 +8,9 @@ import {
   validateCustomFields,
   type CustomFieldDefLike,
   type MappedRow,
-} from "@leadify/core";
-import { blindIndex, derivePiiKeys, encryptPii, type PiiKeys } from "@leadify/core/pii";
-import { sql, withOrg, type Job, type Tx } from "@leadify/db";
+} from "@vendzen/core";
+import { blindIndex, derivePiiKeys, encryptPii, type PiiKeys } from "@vendzen/core/pii";
+import { sql, withOrg, type Job, type Tx } from "@vendzen/db";
 import { payloadOf, PermanentError } from "./shared";
 
 /**

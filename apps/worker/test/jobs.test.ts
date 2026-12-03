@@ -4,8 +4,8 @@
  */
 import { createServer, type Server } from "node:http";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { closeDb, sql } from "@leadify/db";
-import { SEED, closeTestDb, getTestDb } from "@leadify/db/testing";
+import { closeDb, sql } from "@vendzen/db";
+import { SEED, closeTestDb, getTestDb } from "@vendzen/db/testing";
 import { claimJobs, drain, runJob } from "../src/worker";
 
 let orgId: string;
@@ -14,7 +14,7 @@ let stageNovo: string;
 // Um worker rodando (ex.: `pnpm dev`) acordaria pelo NOTIFY e pegaria os jobs destes testes.
 beforeAll(async () => {
   const r = await sql<{ n: number }>`
-    select count(*)::int as n from pg_stat_activity where query ilike 'listen leadify_jobs%'`.execute(getTestDb());
+    select count(*)::int as n from pg_stat_activity where query ilike 'listen vendzen_jobs%'`.execute(getTestDb());
   if (r.rows[0]!.n > 0) {
     throw new Error("Há um worker escutando a fila (pnpm dev?). Pare o worker e rode `pnpm test:db` de novo.");
   }

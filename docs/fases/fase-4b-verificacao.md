@@ -1,12 +1,12 @@
 # Fase 4b — Conhecimento e mídia · Roteiro de verificação manual
 
 > Pré-requisito: o da [Fase 4a](fase-4a-verificacao.md) (`pnpm db:start`, `pnpm env:local`, `pnpm waha:start`, `pnpm dev`, um número pareado e uma chave de conversa válida, Anthropic ou AIsa).
-> Senha de todos os usuários de teste: `Leadify-dev-123`.
+> Senha de todos os usuários de teste: `Vendzen-dev-123`.
 > **Chave da OpenAI:** opcional, você cola na tela (passo 1). Eu não digito chaves. Sem ela, a busca é só por palavras e os áudios não são transcritos. O resto funciona.
 > Decisões desta fase: [ADR 0017](../adr/0017-base-de-conhecimento-e-midia.md).
 
 ## 0. Testes automáticos (antes de tudo)
-- [ ] `pnpm lint && pnpm typecheck && pnpm test` passam. Isso inclui em `@leadify/core`:
+- [ ] `pnpm lint && pnpm typecheck && pnpm test` passam. Isso inclui em `@vendzen/core`:
   - o cortador de trechos (limites, sobreposição, acentos);
   - HTML → texto;
   - endereço privado (SSRF);

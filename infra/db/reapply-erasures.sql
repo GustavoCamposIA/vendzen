@@ -1,4 +1,4 @@
--- Leadify (ADR 0024/0025) — só para o restore.sh, DEPOIS do pg_restore.
+-- Vendzen (ADR 0024/0025) — só para o restore.sh, DEPOIS do pg_restore.
 -- Um backup anterior a um apagamento LGPD traz o dado do titular de volta. O restore.sh anota os
 -- apagamentos concluídos do banco que vai ser substituído (tabela temporária `erased`) e aqui,
 -- para cada contato que voltou sem `erased_at`, cria (ou reaproveita) uma solicitação "apagar"

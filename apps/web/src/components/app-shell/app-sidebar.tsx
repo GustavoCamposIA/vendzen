@@ -33,7 +33,7 @@ import {
   GaugeIcon,
   SparklesIcon,
 } from "lucide-react";
-import { can, ROLE_LABELS, type OrgRole } from "@leadify/core";
+import { can, ROLE_LABELS, type OrgRole } from "@vendzen/core";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -113,7 +113,7 @@ export function AppSidebar({ org, orgs, user, isPlatformAdmin, switchOrg, signOu
           className="text-sidebar-primary focus-visible:ring-sidebar-ring flex items-center gap-2 rounded-md px-2 pt-2 pb-1 text-xl font-bold tracking-tight outline-none focus-visible:ring-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
         >
           <SproutIcon className="size-6 shrink-0" aria-hidden />
-          <span className="group-data-[collapsible=icon]:hidden">Leadify</span>
+          <span className="group-data-[collapsible=icon]:hidden">Vendzen</span>
         </Link>
         <SidebarMenu>
           <SidebarMenuItem>

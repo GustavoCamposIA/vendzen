@@ -30,7 +30,7 @@ export type InboundMessage = {
   /** Chat remoto (o contato): "…@lid" ou "…@c.us". */
   chatId: string;
   fromMe: boolean;
-  /** "api" = enviada pelo Leadify; "app" = enviada pelo celular/WhatsApp Web. */
+  /** "api" = enviada pelo Vendzen; "app" = enviada pelo celular/WhatsApp Web. */
   source: "api" | "app" | null;
   sentAt: Date;
   type: MessageKind;

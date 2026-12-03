@@ -1,11 +1,16 @@
 /**
- * Cifragem de dados pessoais (ADR 0010). SÓ SERVIDOR: importe de "@leadify/core/pii".
+ * Cifragem de dados pessoais (ADR 0010). SÓ SERVIDOR: importe de "@vendzen/core/pii".
  * - encryptPii/decryptPii: AES-256-GCM, formato "v1.<iv>.<tag>.<dados>" (base64url).
  * - blindIndex: HMAC-SHA256 para igualdade exata (deduplicar e buscar) sem guardar o valor.
  */
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
 
 export type PiiKeys = { enc: Buffer; idx: Buffer };
+
+/**
+ * Os rótulos "leadify:…" do HKDF são do nome antigo e ficam assim para sempre (ADR 0027): trocar
+ * muda as chaves derivadas, e nenhum CPF, chave de IA ou segredo já cifrado abre mais.
+ */
 
 /** DATA_ENCRYPTION_KEY: 32 bytes em base64/base64url. */
 export function derivePiiKeys(masterKeyB64: string | undefined): PiiKeys {

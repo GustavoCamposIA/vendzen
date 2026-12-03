@@ -1,4 +1,4 @@
--- Leadify (ADR 0025): senhas dos papéis internos do Supabase = POSTGRES_PASSWORD.
+-- Vendzen (ADR 0025): senhas dos papéis internos do Supabase = POSTGRES_PASSWORD.
 -- Roda uma vez, na criação do banco (docker-entrypoint-initdb.d/init-scripts).
 \set pgpass `echo "$POSTGRES_PASSWORD"`
 

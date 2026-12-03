@@ -1,6 +1,6 @@
 import "server-only";
-import { AppError, optOutAddresses, uuidSchema } from "@leadify/core";
-import { blindIndex } from "@leadify/core/pii";
+import { AppError, optOutAddresses, uuidSchema } from "@vendzen/core";
+import { blindIndex } from "@vendzen/core/pii";
 import { z } from "zod";
 import { assertCan, db, type RequestCtx } from "../context";
 import { notFound, pg, piiKeys } from "./crm-common";

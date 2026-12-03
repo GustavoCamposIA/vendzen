@@ -2,7 +2,7 @@
 
 > Pré-requisito: Docker Desktop rodando. Na raiz do projeto:
 > `pnpm install` → `pnpm db:start` → `pnpm env:local` → `pnpm dev`.
-> Senha de todos os usuários de teste: `Leadify-dev-123`. E-mails chegam em http://127.0.0.1:54324.
+> Senha de todos os usuários de teste: `Vendzen-dev-123`. E-mails chegam em http://127.0.0.1:54324.
 
 ## 0. Testes automáticos (antes de tudo)
 - [ ] `pnpm test:db` passa — inclui o **isolamento entre tenants** (toda tabela × 4 papéis × ler/alterar/apagar).
@@ -33,7 +33,7 @@ Use duas janelas (uma anônima).
 ## 4. Cadastro self-service e nova organização
 1. `/cadastrar` com um e-mail novo → `/criar-organizacao` → cria "Loja Teste" → Início com "Primeiros passos".
 2. Barra lateral → trocar entre organizações (se houver mais de uma).
-3. Como `plataforma@leadify.test`: **Admin da plataforma → Configurações** → desligue "Cadastro aberto". Em janela anônima, `/cadastrar` → "Novos cadastros estão fechados".
+3. Como `plataforma@vendzen.test`: **Admin da plataforma → Configurações** → desligue "Cadastro aberto". Em janela anônima, `/cadastrar` → "Novos cadastros estão fechados".
 
 ## 5. MFA
 1. Como `atendente@sorriso.test`: menu do usuário → **Segurança** → Cadastrar autenticador → escaneie o QR (Google Authenticator etc.) → código → **guarde os códigos de recuperação**.
@@ -58,7 +58,7 @@ Use duas janelas (uma anônima).
 2. Não há como editar/apagar registros (nem pelo banco: `update public.audit_log ...` falha com "append-only").
 
 ## 8. Admin da plataforma
-1. `plataforma@leadify.test` → **Admin da plataforma**: números, organizações, usuários.
+1. `plataforma@vendzen.test` → **Admin da plataforma**: números, organizações, usuários.
 2. Suspenda "Imobiliária Horizonte" → `admin@horizonte.test` perde acesso (vai para criar organização). Reative → volta.
 3. `admin@sorriso.test` em `/admin` → **403**.
 

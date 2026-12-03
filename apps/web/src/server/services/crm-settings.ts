@@ -1,6 +1,6 @@
 import "server-only";
-import { AppError, customFieldDefInputSchema, fieldKeyFromLabel, tagInputSchema, uuidSchema } from "@leadify/core";
-import { sql } from "@leadify/db";
+import { AppError, customFieldDefInputSchema, fieldKeyFromLabel, tagInputSchema, uuidSchema } from "@vendzen/core";
+import { sql } from "@vendzen/db";
 import { z } from "zod";
 import { assertCan, db, type RequestCtx } from "../context";
 import { notFound, pg } from "./crm-common";

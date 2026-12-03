@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isAppError } from "@leadify/core";
+import { isAppError } from "@vendzen/core";
 import { requireOrg } from "@/server/session";
 import { messageMediaUrl } from "@/server/services/conversations";
 

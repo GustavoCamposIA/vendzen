@@ -6,10 +6,10 @@
  */
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { hmacHex } from "@leadify/core";
-import { encryptPii } from "@leadify/core/pii";
-import { closeDb, sql } from "@leadify/db";
-import { SEED, closeTestDb, getTestDb } from "@leadify/db/testing";
+import { hmacHex } from "@vendzen/core";
+import { encryptPii } from "@vendzen/core/pii";
+import { closeDb, sql } from "@vendzen/db";
+import { SEED, closeTestDb, getTestDb } from "@vendzen/db/testing";
 import { integrationSecretKeys } from "../src/integrations";
 import { allowPrivateWebhooksForTests } from "../src/jobs/automation";
 import { optOutHash } from "../src/jobs/whatsapp";
@@ -27,7 +27,7 @@ const run = () => drain(4, AUTOMATION_JOBS);
 
 beforeAll(async () => {
   const r = await sql<{ n: number }>`
-    select count(*)::int as n from pg_stat_activity where query ilike 'listen leadify_jobs%'`.execute(db());
+    select count(*)::int as n from pg_stat_activity where query ilike 'listen vendzen_jobs%'`.execute(db());
   if (r.rows[0]!.n > 0) throw new Error("Há um worker escutando a fila (pnpm dev?). Pare o worker e rode de novo.");
 });
 
@@ -80,7 +80,7 @@ async function createSource(over: Record<string, unknown> = {}) {
         organization_id: orgId,
         name: "Site",
         kind: "formulario",
-        template: "formulario_leadify",
+        template: "formulario_vendzen",
         pipeline_id: pipelineId,
         stage_id: firstStage().id,
         tags: ["site"],
@@ -458,7 +458,7 @@ describe("chamar webhook", () => {
 
     expect(received).toHaveLength(2);
     const last = received[1]!;
-    const sig = String(last.headers["x-leadify-signature"]);
+    const sig = String(last.headers["x-vendzen-signature"]);
     const t = /t=(\d+)/.exec(sig)![1]!;
     expect(sig).toBe(`t=${t},v1=${hmacHex(secret, `${t}.${last.body}`)}`);
     const payload = JSON.parse(last.body) as { event: string; rule: { id: string }; contact: { id: string; phone: string } };

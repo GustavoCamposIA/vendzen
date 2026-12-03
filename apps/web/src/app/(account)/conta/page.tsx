@@ -1,5 +1,5 @@
-import { withUser } from "@leadify/db";
-import { ROLE_LABELS } from "@leadify/core";
+import { withUser } from "@vendzen/db";
+import { ROLE_LABELS } from "@vendzen/core";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getMemberships, requireUser } from "@/server/session";
@@ -32,7 +32,7 @@ export default async function AccountPage() {
       <Card>
         <CardHeader>
           <CardTitle>Organizações</CardTitle>
-          <CardDescription>Onde você trabalha no Leadify.</CardDescription>
+          <CardDescription>Onde você trabalha no Vendzen.</CardDescription>
         </CardHeader>
         <CardContent>
           <ul className="divide-y">

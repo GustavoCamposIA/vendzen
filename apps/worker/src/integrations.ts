@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { WahaClient } from "@leadify/channels";
-import { KNOWLEDGE_BUCKET, KNOWLEDGE_FILE_MAX_BYTES } from "@leadify/core";
-import { derivePiiKeys, deriveSecretKeys, type PiiKeys } from "@leadify/core/pii";
+import { WahaClient } from "@vendzen/channels";
+import { KNOWLEDGE_BUCKET, KNOWLEDGE_FILE_MAX_BYTES } from "@vendzen/core";
+import { derivePiiKeys, deriveSecretKeys, type PiiKeys } from "@vendzen/core/pii";
 
 /**
  * Integrações do worker, configuradas pelo ambiente (apps/web/.env.local em dev).

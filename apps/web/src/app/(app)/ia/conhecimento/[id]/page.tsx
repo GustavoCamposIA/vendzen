@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeftIcon } from "lucide-react";
-import { KNOWLEDGE_KIND_LABELS, KNOWLEDGE_STATUS_LABELS, isAppError, uuidSchema } from "@leadify/core";
+import { KNOWLEDGE_KIND_LABELS, KNOWLEDGE_STATUS_LABELS, isAppError, uuidSchema } from "@vendzen/core";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { FaqEditor, KnowledgeSearchBox } from "@/components/ai/knowledge-ui";
 import { ActionForm, ConfirmSubmit, Field, SubmitButton, TextareaField } from "@/components/form";

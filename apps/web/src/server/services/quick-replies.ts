@@ -1,5 +1,5 @@
 import "server-only";
-import { AppError, quickReplySchema, uuidSchema } from "@leadify/core";
+import { AppError, quickReplySchema, uuidSchema } from "@vendzen/core";
 import { assertCan, db, type RequestCtx } from "../context";
 import { notFound, pg } from "./crm-common";
 

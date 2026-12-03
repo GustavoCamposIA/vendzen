@@ -5,7 +5,7 @@
  * `pnpm db:types` gera `generated.ts`; ao trocar, mantenha este arquivo só reexportando.
  */
 import type { ColumnType, Insertable, Selectable, Updateable } from "kysely";
-import type { OrgRole } from "@leadify/core";
+import type { OrgRole } from "@vendzen/core";
 
 /** Igual ao helper do kysely-codegen: aceita ColumnType aninhado. */
 type Generated<T> =
@@ -913,7 +913,7 @@ export interface KnowledgeSearchesTable {
 // Fase 5 · captação (ADR 0022) e automações (ADR 0023)
 
 export type WebhookSourceKind = "formulario" | "webhook";
-export type WebhookSourceTemplate = "formulario_leadify" | "generico" | "elementor" | "typeform" | "rdstation";
+export type WebhookSourceTemplate = "formulario_vendzen" | "generico" | "elementor" | "typeform" | "rdstation";
 export type CaptureStatus = "recebido" | "processado" | "ignorado" | "erro";
 
 export interface WebhookSourcesTable {

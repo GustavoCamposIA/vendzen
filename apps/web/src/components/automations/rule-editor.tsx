@@ -16,7 +16,7 @@ import {
   type AutomationActionType,
   type AutomationTrigger,
   type ConditionOp,
-} from "@leadify/core";
+} from "@vendzen/core";
 import { ContactSearch } from "@/components/crm/pickers";
 import { FormError, SELECT_CLASS, SubmitButton } from "@/components/form";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -459,7 +459,7 @@ export function RuleEditor({
         {secret ? (
           <RevealOnce
             title="Segredo de assinatura do webhook"
-            description="Copie agora: ele não aparece de novo. O destino confere o cabeçalho X-Leadify-Signature (t=…,v1=HMAC-SHA256 de “t.corpo”)."
+            description="Copie agora: ele não aparece de novo. O destino confere o cabeçalho X-Vendzen-Signature (t=…,v1=HMAC-SHA256 de “t.corpo”)."
             items={[{ label: "Segredo", value: secret }]}
           />
         ) : null}
@@ -707,7 +707,7 @@ function ActionFields({
           type="url"
           value={s(a.url)}
           onChange={(v) => onChange({ url: v })}
-          hint="POST com JSON do contato, lead e evento, assinado (X-Leadify-Signature). Erro 5xx tenta de novo até 3 vezes."
+          hint="POST com JSON do contato, lead e evento, assinado (X-Vendzen-Signature). Erro 5xx tenta de novo até 3 vezes."
           maxLength={500}
         />
       );

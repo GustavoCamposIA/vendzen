@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { PlusIcon } from "lucide-react";
-import { AVAILABILITY_LABELS } from "@leadify/core";
+import { AVAILABILITY_LABELS } from "@vendzen/core";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { EmptyState } from "@/components/crm/ui";
 import { ActionForm, ConfirmSubmit, Field, FormDialog, SELECT_CLASS, SubmitButton } from "@/components/form";

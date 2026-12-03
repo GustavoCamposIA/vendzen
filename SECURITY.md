@@ -1,6 +1,6 @@
 # Segurança
 
-O Leadify guarda conversas de WhatsApp, dados pessoais (inclusive CPF) e chaves de IA de empresas.
+O Vendzen guarda conversas de WhatsApp, dados pessoais (inclusive CPF) e chaves de IA de empresas.
 Falhas de segurança são levadas a sério.
 
 ## Como reportar
@@ -29,5 +29,5 @@ mas sugestões para o instalador evitar o problema são bem-vindas.
 
 ## Versões
 
-Só o `main` recebe correções. Para atualizar uma instalação: `bash /opt/leadify/app/infra/update.sh`
-(ou peça ao Claude na VPS: "atualizar o Leadify").
+Só o `main` recebe correções. Para atualizar uma instalação: `bash /opt/vendzen/app/infra/update.sh`
+(ou peça ao Claude na VPS: "atualizar o Vendzen").

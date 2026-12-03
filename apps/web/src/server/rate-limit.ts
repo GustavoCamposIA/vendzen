@@ -1,6 +1,6 @@
 import "server-only";
-import { AppError } from "@leadify/core";
-import { sql, withService } from "@leadify/db";
+import { AppError } from "@vendzen/core";
+import { sql, withService } from "@vendzen/db";
 import type { RequestCtx } from "./context";
 
 /**

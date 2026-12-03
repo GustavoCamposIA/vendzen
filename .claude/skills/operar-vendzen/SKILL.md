@@ -1,0 +1,94 @@
+---
+name: operar-vendzen
+description: Cuida de um Vendzen já instalado numa VPS — ver se está tudo no ar, atualizar para a versão nova, fazer, baixar e restaurar backup, ler logs, trocar o e-mail (SMTP) ou o domínio, resolver "o Vendzen caiu", disco cheio, certificado HTTPS e WhatsApp desconectado. Use quando, numa VPS com o Vendzen, pedirem "atualizar o Vendzen", "o app caiu", "fazer backup", "restaurar", "trocar o SMTP", "ver os logs" ou parecido. Para instalar do zero use instalar-vendzen; no computador de desenvolvimento vale o CLAUDE.md.
+---
+
+# Operar o Vendzen numa VPS
+
+Você está em `/opt/vendzen/app`, numa VPS onde o Vendzen já foi instalado (`/opt/vendzen/.env` existe).
+O manual completo é `docs/operacao.md`; esta skill é o roteiro para conversar com quem cuida do
+servidor, que pode não ser técnico.
+
+**As regras de segurança da skill `instalar-vendzen` valem aqui igual.** Leia a seção "Regras de
+segurança" de `.claude/skills/instalar-vendzen/SKILL.md` antes de agir. Resumo: nunca leia nem mostre o
+`.env`; nunca peça segredo no chat (senha do SMTP só por `set-env.sh --secret` numa outra janela);
+nada que apague dados sem a pessoa entender e confirmar; não edite o código.
+
+Atalho para os comandos abaixo:
+
+```bash
+vzn() { docker compose -f /opt/vendzen/app/infra/docker-compose.prod.yml --env-file /opt/vendzen/.env "$@"; }
+```
+
+(Defina a função no mesmo comando em que for usar: o shell não guarda de um comando para outro.)
+
+## Primeiro: como está?
+
+```bash
+vzn ps; df -h /; free -h; curl -fsS -o /dev/null -w '%{http_code}\n' https://$(bash infra/set-env.sh --show VENDZEN_DOMAIN)/api/health
+```
+
+`web` e `worker` devem estar `healthy`, `migrate` `exited (0)`. Explique em uma frase o estado geral
+antes de mexer em qualquer coisa.
+
+## Atualizar
+
+1. `bash infra/update.sh --check` mostra se há versão nova e o que mudou (lista de commits). Resuma as
+   mudanças em linguagem simples.
+2. Com o ok da pessoa: `bash infra/update.sh >>/var/log/vendzen-update.log 2>&1; echo "código $?"`
+   (em segundo plano se demorar; acompanhe com `tail`). Ele faz backup antes, baixa as imagens da
+   versão (ou compila, se não houver), aplica as migrations e, se o app novo não subir, **volta sozinho**
+   para a versão anterior.
+3. Código ≠ 0: mostre o fim do log e explique. Não tente "forçar". Sugira abrir uma issue no GitHub
+   com o trecho do log (sem dados de clientes).
+
+## Backup
+
+- Fazer agora: `bash infra/backup.sh`. Listar: `ls -1 /opt/vendzen/backups/daily /opt/vendzen/backups/weekly`.
+- O automático roda às 03:30; log em `/var/log/vendzen-backup.log`.
+- **Baixar para o computador** (o backup só existe na VPS): dê o comando para o sistema da pessoa,
+  com o nome da pasta mais recente:
+  `scp -r root@IP:/opt/vendzen/backups/daily/vendzen-AAAAMMDD-HHMMSS .`
+  Lembre que tem dados pessoais de clientes: guardar em disco cifrado ou cofre.
+
+## Restaurar (apaga os dados atuais)
+
+Só com pedido claro da pessoa. Antes de rodar, explique em palavras simples:
+
+- tudo o que entrou depois do backup some do Vendzen (mensagens ficam só no celular);
+- o script faz um backup do estado atual antes, então dá para voltar;
+- apagamentos LGPD feitos depois do backup são refeitos sozinhos.
+
+Pergunte qual backup (mostre a lista com datas). O script pede para digitar `RESTAURAR`: **a pessoa
+digita** numa janela dela (`bash /opt/vendzen/app/infra/restore.sh <pasta>`). Não use
+`VENDZEN_RESTORE_YES`. Se o script recusar a chave (`DATA_ENCRYPTION_KEY` diferente), é porque o `.env`
+atual não é o da época do backup: veja `docs/operacao.md`, seção 6.
+
+## Trocar configurações
+
+- E-mail (SMTP): `bash infra/set-env.sh SMTP_HOST …` / `SMTP_PORT` / `SMTP_USER` / `SMTP_FROM`
+  (valores sem segredo, pode rodar você). A senha: a pessoa roda
+  `bash /opt/vendzen/app/infra/set-env.sh --secret SMTP_PASS` numa outra janela. O script reinicia os
+  serviços sozinho.
+- Domínio novo: primeiro o registro A do domínio novo (como no passo 3 da instalação), depois
+  `bash infra/set-env.sh VENDZEN_DOMAIN novo.dominio.com.br`. Avise que todo mundo vai precisar entrar
+  de novo e que links antigos de convite deixam de funcionar.
+- Segredos gerados na instalação (`DATA_ENCRYPTION_KEY`, `JWT_SECRET`, `APP_SECRET`, `POSTGRES_PASSWORD`,
+  `WAHA_API_KEY`): **não** troque por conta própria. Mostre a tabela da seção 7 do `docs/operacao.md` e
+  deixe a pessoa decidir.
+
+## Problemas comuns
+
+| Sintoma | O que olhar | Correção |
+|---|---|---|
+| "o site não abre" | `vzn ps`; `vzn logs --tail 80 caddy web` | Serviço parado: `vzn up -d --no-build`. VPS reiniciou: os serviços voltam sozinhos em 1–2 min. |
+| aviso de certificado | `vzn logs --tail 100 caddy` | DNS mudou ou proxy do Cloudflare ligado; o Caddy renova sozinho quando o DNS está certo. |
+| `worker` unhealthy / mensagens não saem | `vzn logs --tail 100 worker` | `vzn restart worker`. Se repetir, mostre o erro. |
+| WhatsApp desconectado | tela Canais → Conexões | Ler o QR de novo na tela. Se cair sempre, `vzn logs --tail 100 waha`. |
+| e-mails não chegam | `vzn logs --tail 100 auth \| grep -i -E "smtp\|mail"` | Conferir SMTP (`set-env.sh --show SMTP_HOST` etc.), spam, domínio verificado no provedor. |
+| disco cheio | `df -h /`; `docker system df`; `du -sh /opt/vendzen/backups/*` | `docker image prune -f` (imagens sem uso). Backups: só os 7+4 mais novos ficam; se ainda faltar, aumentar o disco. Nunca apague volumes. |
+| lento / sem memória | `free -h`; `docker stats --no-stream` | Mais RAM na VPS; `WORKER_CONCURRENCY` menor (`set-env.sh WORKER_CONCURRENCY 2`). |
+| esqueceu a senha | — | "Esqueci a senha" na tela de entrar. Se for o único admin e o e-mail não chega, resolva o SMTP primeiro. |
+
+Atualizações do Ubuntu: `apt update && apt upgrade -y` de vez em quando; se pedir, `reboot` (avise que
+o Vendzen fica fora do ar por 1 ou 2 minutos).

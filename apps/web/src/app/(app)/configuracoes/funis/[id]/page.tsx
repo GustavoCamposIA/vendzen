@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeftIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
-import { COLORS, COLOR_LABELS, TASK_PRIORITY_LABELS, isAppError, uuidSchema } from "@leadify/core";
+import { COLORS, COLOR_LABELS, TASK_PRIORITY_LABELS, isAppError, uuidSchema } from "@vendzen/core";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";

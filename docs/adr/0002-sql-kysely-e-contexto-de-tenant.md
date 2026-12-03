@@ -8,10 +8,10 @@ O isolamento entre tenants é o requisito mais crítico. RLS, funções e trigge
 ## Decisão
 1. Migrations em **SQL puro** (`supabase/migrations`), aplicadas pela Supabase CLI.
 2. Consultas no servidor com **Kysely** (tipado). `supabase-js` só para Auth, Realtime e Storage.
-3. Toda consulta passa por um de dois helpers de `@leadify/db`:
+3. Toda consulta passa por um de dois helpers de `@vendzen/db`:
    - `withUser(ctx, fn)` — abre transação, `SET LOCAL ROLE authenticated` e grava `request.jwt.claims` com `sub` do usuário **validado no servidor**. A RLS vale.
    - `withOrg(ctx, fn)` — papel de serviço (ignora RLS) para worker/webhooks; o `organization_id` vem de fonte confiável e todo acesso precisa filtrá-lo explicitamente.
-4. Claims extras **que só restringem**: `lfy_org` (organização ativa) e `lfy_max_role` (teto de papel de um API token). `app.user_org_ids()` e `app.has_role()` fazem a interseção com elas — mesmo se alguém forjasse esses claims, só perderia acesso, nunca ganharia.
+4. Claims extras **que só restringem**: `vzn_org` (organização ativa) e `vzn_max_role` (teto de papel de um API token). `app.user_org_ids()` e `app.has_role()` fazem a interseção com elas — mesmo se alguém forjasse esses claims, só perderia acesso, nunca ganharia.
 5. Os mesmos helpers gravam `app.actor_kind`, `app.actor_id` e `app.request_id`, que o trigger de auditoria lê.
 
 ## Consequências

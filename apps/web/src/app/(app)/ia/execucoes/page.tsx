@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AI_RUN_STATUS_LABELS, formatUsdMicros } from "@leadify/core";
+import { AI_RUN_STATUS_LABELS, formatUsdMicros } from "@vendzen/core";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { RUN_VARIANT } from "@/components/ai/run-status";
 import { EmptyState } from "@/components/crm/ui";

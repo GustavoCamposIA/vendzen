@@ -30,7 +30,7 @@ O agente precisa responder ao cliente do WhatsApp sem atropelar o atendente, sem
    - `criar_tarefa`: para o dono da carteira;
    - `transferir_para_humano`: com motivo e resumo.
    Mover para uma etapa `requires_human` passa a conversa para humano depois de mover. No máximo 5 voltas de ferramenta por turno.
-5. **Guardrails antes de enviar** (funções puras em `@leadify/core`, cada resultado em `before_send_traces`):
+5. **Guardrails antes de enviar** (funções puras em `@vendzen/core`, cada resultado em `before_send_traces`):
    - resposta vazia;
    - resposta longa demais (no máximo 2 balões de até 1.500 caracteres);
    - CPF ou número de cartão no texto;
@@ -51,7 +51,7 @@ O agente precisa responder ao cliente do WhatsApp sem atropelar o atendente, sem
      - recusa do modelo;
      - falha repetida do provedor ou chave inválida.
 8. **Humano entra, a IA sai.**
-   - Atendente que responde numa conversa da IA, pelo Leadify ou pelo celular, assume a conversa (trigger): pelo Leadify vai para ele; pelo celular vai para a fila.
+   - Atendente que responde numa conversa da IA, pelo Vendzen ou pelo celular, assume a conversa (trigger): pelo Vendzen vai para ele; pelo celular vai para a fila.
    - **Assumir** e **Devolver para a IA** são RPCs (`public.take_over_conversation`, `public.return_conversation_to_ai`) que validam e deixam o motivo no histórico.
    - O atendente agora vê as conversas da IA do setor dele, para acompanhar e assumir (ajuste em `app.conversation_visible_v2`).
 

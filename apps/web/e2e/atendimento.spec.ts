@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { sql } from "@leadify/db";
-import { closeTestDb, getTestDb } from "@leadify/db/testing";
+import { sql } from "@vendzen/db";
+import { closeTestDb, getTestDb } from "@vendzen/db/testing";
 import { expectAccessible, signIn, USERS } from "./helpers";
 import { postWebhook, prepareChannel, resetChannel } from "./waha";
 

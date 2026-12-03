@@ -1,10 +1,10 @@
-# Leadify (ADR 0025). HTTPS automático; o mesmo domínio serve o app, o Auth e o Storage.
+# Vendzen (ADR 0025). HTTPS automático; o mesmo domínio serve o app, o Auth e o Storage.
 {
 	admin off
 }
 
-{$LEADIFY_DOMAIN} {
-	tls {$LEADIFY_TLS}
+{$VENDZEN_DOMAIN} {
+	tls {$VENDZEN_TLS}
 	encode zstd gzip
 
 	# Supabase Auth (GoTrue) e Storage: o caminho público perde o prefixo.

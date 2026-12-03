@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
-import { isAppError, uuidSchema } from "@leadify/core";
+import { isAppError, uuidSchema } from "@vendzen/core";
 import type { ActionState } from "@/lib/action-state";
 import { formToObject, runAction, str } from "@/server/actions";
 import { requireOrg } from "@/server/session";

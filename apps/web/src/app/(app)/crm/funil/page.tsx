@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { can } from "@leadify/core";
+import { can } from "@vendzen/core";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { EmptyState } from "@/components/crm/ui";

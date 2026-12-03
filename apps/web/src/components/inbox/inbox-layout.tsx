@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ClockIcon } from "lucide-react";
-import { can, CONVERSATION_SCOPES, formatPhone, type ConversationFilters } from "@leadify/core";
+import { can, CONVERSATION_SCOPES, formatPhone, type ConversationFilters } from "@vendzen/core";
 import { AvailabilityToggle } from "@/components/inbox/availability-toggle";
 import { InboxFilters } from "@/components/inbox/inbox-filters";
 import { RealtimeRefresh } from "@/components/realtime";

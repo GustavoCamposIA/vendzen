@@ -1,5 +1,5 @@
-import { normalizePhone } from "@leadify/core";
-import { withOrg, type Job } from "@leadify/db";
+import { normalizePhone } from "@vendzen/core";
+import { withOrg, type Job } from "@vendzen/db";
 import { payloadOf, PermanentError } from "./shared";
 
 /**
@@ -46,7 +46,7 @@ export async function enrichCompany(job: Job): Promise<void> {
   if (!company?.cnpj) return; // apagada ou CNPJ removido: nada a fazer
 
   const res = await fetch(`${BASE_URL()}/cnpj/v1/${company.cnpj}`, {
-    headers: { Accept: "application/json", "User-Agent": "Leadify-CRM" },
+    headers: { Accept: "application/json", "User-Agent": "Vendzen-CRM" },
     signal: AbortSignal.timeout(10_000),
   });
 

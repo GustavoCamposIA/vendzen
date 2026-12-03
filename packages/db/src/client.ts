@@ -1,6 +1,6 @@
 import { Kysely, PostgresDialect, sql, type Transaction } from "kysely";
 import pg from "pg";
-import type { OrgRole } from "@leadify/core";
+import type { OrgRole } from "@vendzen/core";
 import type { ActorKind, Database } from "./schema";
 
 // timestamptz/date chegam como Date; bigint (int8) como string para não perder precisão.
@@ -21,12 +21,12 @@ function getDb(): Kysely<Database> {
     const pool = new pg.Pool({
       connectionString,
       max: Number(process.env.DATABASE_POOL_MAX ?? 10),
-      application_name: process.env.APP_NAME ?? "leadify",
+      application_name: process.env.APP_NAME ?? "vendzen",
     });
     // Conexão ociosa que cai (restart do Postgres, failover) emite "error" no pool; sem
     // ouvinte, o Node derruba o processo inteiro. O pool descarta o cliente e abre outro.
     pool.on("error", (err) => {
-      process.emitWarning(`conexão ociosa do Postgres caiu: ${err.message}`, { code: "LEADIFY_PG_IDLE_ERROR" });
+      process.emitWarning(`conexão ociosa do Postgres caiu: ${err.message}`, { code: "VENDZEN_PG_IDLE_ERROR" });
     });
     instance = new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });
   }
@@ -44,9 +44,9 @@ type AuditContext = {
 export type UserContext = AuditContext & {
   /** Usuário validado no servidor (auth.getUser / dono do API token). Nunca vindo do body. */
   userId: string;
-  /** Organização ativa: restringe a RLS a ela (claim lfy_org). */
+  /** Organização ativa: restringe a RLS a ela (claim vzn_org). */
   orgId?: string | null;
-  /** Teto de papel (API tokens): claim lfy_max_role. */
+  /** Teto de papel (API tokens): claim vzn_max_role. */
   maxRole?: OrgRole | null;
 };
 
@@ -68,8 +68,8 @@ async function setAuditContext(trx: Tx, ctx: AuditContext, fallbackActorId: stri
  */
 export async function withUser<T>(ctx: UserContext, fn: (trx: Tx) => Promise<T>): Promise<T> {
   const claims: Record<string, string> = { sub: ctx.userId, role: "authenticated" };
-  if (ctx.orgId) claims.lfy_org = ctx.orgId;
-  if (ctx.maxRole) claims.lfy_max_role = ctx.maxRole;
+  if (ctx.orgId) claims.vzn_org = ctx.orgId;
+  if (ctx.maxRole) claims.vzn_max_role = ctx.maxRole;
 
   return getDb()
     .transaction()
@@ -132,7 +132,7 @@ export async function listen(
   if (!/^[a-z_]+$/.test(channel)) throw new Error("Canal inválido");
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error("DATABASE_URL não definida");
-  const client = new pg.Client({ connectionString, application_name: `${process.env.APP_NAME ?? "leadify"}:listen` });
+  const client = new pg.Client({ connectionString, application_name: `${process.env.APP_NAME ?? "vendzen"}:listen` });
   client.on("notification", (m) => {
     if (m.channel === channel) onMessage(m.payload ?? "");
   });

@@ -1,4 +1,4 @@
-import { LGPD_CHANNELS, LGPD_KINDS, type LgpdKind, type LgpdStatus } from "@leadify/core";
+import { LGPD_CHANNELS, LGPD_KINDS, type LgpdKind, type LgpdStatus } from "@vendzen/core";
 import { SelectField, TextareaField } from "@/components/form";
 
 export const STATUS_TONE: Record<LgpdStatus, "ok" | "warn" | "error" | "muted"> = {

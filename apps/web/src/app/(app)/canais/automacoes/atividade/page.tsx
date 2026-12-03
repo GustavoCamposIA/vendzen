@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AUTOMATION_ACTIONS, AUTOMATION_RUN_STATUS_LABELS, AUTOMATION_STEP_STATUS_LABELS, AUTOMATION_TRIGGERS, type AutomationTrigger } from "@leadify/core";
+import { AUTOMATION_ACTIONS, AUTOMATION_RUN_STATUS_LABELS, AUTOMATION_STEP_STATUS_LABELS, AUTOMATION_TRIGGERS, type AutomationTrigger } from "@vendzen/core";
 import { CaptureTable } from "@/components/automations/capture-table";
 import { StatusDot } from "@/components/automations/shared";
 import { ActionForm, SubmitButton } from "@/components/form";

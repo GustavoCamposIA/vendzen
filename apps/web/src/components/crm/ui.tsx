@@ -1,4 +1,4 @@
-import { formatMoney } from "@leadify/core";
+import { formatMoney } from "@vendzen/core";
 import { Badge } from "@/components/ui/badge";
 import { Field, SelectField } from "@/components/form";
 import { Label } from "@/components/ui/label";

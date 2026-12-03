@@ -1,7 +1,7 @@
-# Leadify — Especificação original (fonte da verdade)
+# Vendzen — Especificação original (fonte da verdade)
 
 > Texto entregue pelo dono do produto em 2026-12-02. Não editar; mudanças de escopo vão em ADRs (`docs/adr/`).
-> Nome do produto: **Leadify**.
+> Nome do produto: **Vendzen**.
 
 ---
 

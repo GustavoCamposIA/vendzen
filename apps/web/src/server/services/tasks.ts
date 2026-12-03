@@ -1,6 +1,6 @@
 import "server-only";
-import { AppError, createTaskSchema, nextOccurrence, taskFiltersSchema, updateTaskSchema, uuidSchema } from "@leadify/core";
-import { sql } from "@leadify/db";
+import { AppError, createTaskSchema, nextOccurrence, taskFiltersSchema, updateTaskSchema, uuidSchema } from "@vendzen/core";
+import { sql } from "@vendzen/db";
 import { assertCan, db, type RequestCtx } from "../context";
 import { notFound, pg } from "./crm-common";
 

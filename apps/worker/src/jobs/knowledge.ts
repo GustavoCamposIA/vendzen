@@ -8,7 +8,7 @@ import {
   providerFor,
   type AiProviderName,
   type MediaToRead,
-} from "@leadify/ai";
+} from "@vendzen/ai";
 import {
   DEFAULT_MEDIA_READING_MODEL,
   KNOWLEDGE_MAX_CHARS,
@@ -24,9 +24,9 @@ import {
   normalizeExtractedText,
   toVectorLiteral,
   type KnowledgeHit,
-} from "@leadify/core";
-import { decryptPii } from "@leadify/core/pii";
-import { sql, withOrg, type Job, type Tx } from "@leadify/db";
+} from "@vendzen/core";
+import { decryptPii } from "@vendzen/core/pii";
+import { sql, withOrg, type Job, type Tx } from "@vendzen/db";
 import { integrationSecretKeys, knowledgeBucket, mediaBucket } from "../integrations";
 import { safeRequest } from "../safe-fetch";
 import { logger } from "../logger";
@@ -372,7 +372,7 @@ export async function fetchPublicPage(url: string): Promise<{ body: Buffer; cont
     url,
     timeoutMs: KNOWLEDGE_URL_TIMEOUT_MS,
     maxBytes: KNOWLEDGE_URL_MAX_BYTES,
-    headers: { "user-agent": "LeadifyBot/1.0 (+base de conhecimento)", accept: "text/html,text/plain;q=0.9,*/*;q=0.1" },
+    headers: { "user-agent": "VendzenBot/1.0 (+base de conhecimento)", accept: "text/html,text/plain;q=0.9,*/*;q=0.1" },
     fail: (m) => new SourceError(m),
   });
   if (res.status >= 400) {

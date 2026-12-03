@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AlertTriangleIcon } from "lucide-react";
-import { AUTOMATION_STATUS_LABELS, type AutomationTrigger } from "@leadify/core";
+import { AUTOMATION_STATUS_LABELS, type AutomationTrigger } from "@vendzen/core";
 import { RevealAction, StatusDot } from "@/components/automations/shared";
 import { RuleEditor, type RuleDraft } from "@/components/automations/rule-editor";
 import { ActionForm, SubmitButton } from "@/components/form";

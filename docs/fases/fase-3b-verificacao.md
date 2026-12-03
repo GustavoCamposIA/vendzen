@@ -1,7 +1,7 @@
 # Fase 3b — Operação do atendimento · Roteiro de verificação manual
 
 > Pré-requisito: o da [Fase 3a](fase-3a-verificacao.md) (Docker, `pnpm db:reset`, `pnpm env:local`, `pnpm waha:start`, `pnpm dev`) e um número pareado em Conexões.
-> Senha de todos os usuários de teste: `Leadify-dev-123`. Para os testes de setor e rodízio, use **duas janelas** (uma anônima): uma com `atendente@sorriso.test`, outra com `gerente@sorriso.test`.
+> Senha de todos os usuários de teste: `Vendzen-dev-123`. Para os testes de setor e rodízio, use **duas janelas** (uma anônima): uma com `atendente@sorriso.test`, outra com `gerente@sorriso.test`.
 > Atenção: `pnpm db:reset` apaga do banco local o número pareado. Depois do reset, pareie de novo (ou restaure a linha de `channel_sessions`).
 
 ## 0. Testes automáticos (antes de tudo)

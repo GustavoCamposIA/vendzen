@@ -1,7 +1,7 @@
 # WAHA (WhatsApp HTTP API, motor GOWS) para desenvolvimento — ADR 0012.
 # Sobe com `pnpm waha:start` (lê WAHA_API_KEY de apps/web/.env.local; gere com `pnpm env:local`).
 # API em http://127.0.0.1:3100. Sessões pareadas ficam no volume `waha-sessions`.
-name: leadify-dev
+name: vendzen-dev
 
 services:
   waha:

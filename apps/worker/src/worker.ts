@@ -1,5 +1,5 @@
 import { hostname } from "node:os";
-import { sql, withService, type Job } from "@leadify/db";
+import { sql, withService, type Job } from "@vendzen/db";
 import { logger, scrub } from "./logger";
 import { HANDLERS, PermanentError, RescheduleError } from "./jobs";
 

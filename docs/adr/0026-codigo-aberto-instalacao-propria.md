@@ -3,8 +3,8 @@
 - Status: aceito (2026-12-03), Fase 5d. Revê a [ADR 0006](0006-saas-hospedado.md).
 
 ## Contexto
-A ADR 0006 fez do Leadify um SaaS que só o dono hospeda. Em 2026-12-03 o dono decidiu abrir o código
-com licença MIT e permitir que qualquer pessoa instale o Leadify na própria VPS. Isso volta ao
+A ADR 0006 fez do Vendzen um SaaS que só o dono hospeda. Em 2026-12-03 o dono decidiu abrir o código
+com licença MIT e permitir que qualquer pessoa instale o Vendzen na própria VPS. Isso volta ao
 princípio 5 da spec ("seus dados na sua VPS: instalação e atualização com 1 comando").
 
 O público não é técnico. O `install.sh` da Fase 5c já instalava tudo, mas pressupunha alguém
@@ -35,9 +35,9 @@ Code** na VPS, pedir ajuda e ser guiada do começo ao fim.
    - O `install.sh` desliga as duas chaves numa instalação nova, a menos que receba `--open-signup`.
 3. **Instalação guiada pelo Claude Code**:
    - `infra/bootstrap.sh` é o comando único do README (`curl … | sudo bash`). Ele clona o repositório
-     em `/opt/leadify/app`, cria a swap e instala o Claude Code pelo instalador oficial. Não instala o
-     Leadify em si.
-   - As skills do repositório `.claude/skills/instalar-leadify` e `.claude/skills/operar-leadify`
+     em `/opt/vendzen/app`, cria a swap e instala o Claude Code pelo instalador oficial. Não instala o
+     Vendzen em si.
+   - As skills do repositório `.claude/skills/instalar-vendzen` e `.claude/skills/operar-vendzen`
      levam o roteiro, o tom (leigo, uma pergunta por vez), a tabela de erros comuns e as regras de
      segurança. O `CLAUDE.md` abre com um aviso para o Claude da VPS não seguir os comandos de
      desenvolvimento.
@@ -63,12 +63,12 @@ Code** na VPS, pedir ajuda e ser guiada do começo ao fim.
 5. O **CI** passa a rodar `shellcheck` nos scripts.
    - Ele estava vermelho desde a Fase 4a: o E2E roda a build de produção, que recusava o provedor de
      IA falso. Na máquina do dono o teste passava porque usava a chave AIsa real.
-   - Agora o provedor falso aceita `LEADIFY_ALLOW_FAKE_AI=1`, definido **só** no
+   - Agora o provedor falso aceita `VENDZEN_ALLOW_FAKE_AI=1`, definido **só** no
      `playwright.config.ts`.
 
 ## Consequências
 - Quem instala precisa de uma conta paga do Claude (Pro ou superior) ou de uma chave da Console, mas
-  só durante a instalação e a manutenção. O Leadify não depende do Claude Code para rodar.
+  só durante a instalação e a manutenção. O Vendzen não depende do Claude Code para rodar.
 - O código fica público, então a segurança não pode depender de segredo do código. Isso já era a
   regra: RLS, segredos no `.env` e chaves por empresa.
 - O `SECURITY.md` define como reportar uma falha sem issue pública.
@@ -79,4 +79,4 @@ Code** na VPS, pedir ajuda e ser guiada do começo ao fim.
 - O e-mail de autor dos commits antigos fica visível quando o repositório abrir. Reescrever o histórico
   (para o e-mail anônimo do GitHub) exige `push --force` e só faz sentido antes de abrir: fica a
   critério do dono.
-- O nome "Leadify" já é usado por outras empresas de software. Fica registrado o risco de marca.
+- O nome "Vendzen" já é usado por outras empresas de software. Fica registrado o risco de marca.

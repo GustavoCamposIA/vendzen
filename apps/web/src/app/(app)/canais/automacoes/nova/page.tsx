@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AUTOMATION_TEMPLATES } from "@leadify/core";
+import { AUTOMATION_TEMPLATES } from "@vendzen/core";
 import { RuleEditor, type RuleDraft } from "@/components/automations/rule-editor";
 import { requireOrg } from "@/server/session";
 import { automationEditorOptions } from "@/server/services/automations";

@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "Leadify",
+    "name": "Vendzen",
     "tagline": "Vendas com pessoas e agentes de IA, no WhatsApp.",
     "headline": "Venda mais pelo WhatsApp",
     "benefits": {
@@ -69,7 +69,7 @@
     "errorTitle": "Algo deu errado",
     "errorBody": "Tivemos um problema ao carregar esta página. Tente de novo; se continuar, informe o código abaixo ao suporte.",
     "unavailableTitle": "Em manutenção",
-    "unavailableBody": "O Leadify está passando por uma atualização e volta em instantes.",
+    "unavailableBody": "O Vendzen está passando por uma atualização e volta em instantes.",
     "retry": "Tentar de novo",
     "goHome": "Ir para o início"
   }

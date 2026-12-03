@@ -3,8 +3,8 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { AppError, totpCodeSchema } from "@leadify/core";
-import { withService } from "@leadify/db";
+import { AppError, totpCodeSchema } from "@vendzen/core";
+import { withService } from "@vendzen/db";
 import { safeNext, type ActionState } from "@/lib/action-state";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { formToObject, runAction } from "@/server/actions";

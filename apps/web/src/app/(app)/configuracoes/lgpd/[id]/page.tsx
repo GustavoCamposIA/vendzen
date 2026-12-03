@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeftIcon } from "lucide-react";
-import { LGPD_CHANNELS, LGPD_KINDS, LGPD_RECEIPT_LABELS, LGPD_STATUSES, isAppError, lgpdDaysLeft, uuidSchema } from "@leadify/core";
+import { LGPD_CHANNELS, LGPD_KINDS, LGPD_RECEIPT_LABELS, LGPD_STATUSES, isAppError, lgpdDaysLeft, uuidSchema } from "@vendzen/core";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { StatusDot } from "@/components/automations/shared";
 import { ActionForm, ConfirmSubmit, SubmitButton, TextareaField } from "@/components/form";

@@ -22,7 +22,7 @@ import {
   Trash2Icon,
   XIcon,
 } from "lucide-react";
-import { canRevokeMessage, MESSAGE_MAX_CHARS, QUICK_REACTIONS, renderQuickReply, SNOOZE_OPTIONS } from "@leadify/core";
+import { canRevokeMessage, MESSAGE_MAX_CHARS, QUICK_REACTIONS, renderQuickReply, SNOOZE_OPTIONS } from "@vendzen/core";
 import { FormDialog, SelectField, TextareaField } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";

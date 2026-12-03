@@ -1,5 +1,5 @@
 {
-  "name": "@leadify/db",
+  "name": "@vendzen/db",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -16,7 +16,7 @@
     "lint": "eslint src"
   },
   "dependencies": {
-    "@leadify/core": "workspace:*",
+    "@vendzen/core": "workspace:*",
     "kysely": "^0.29.9",
     "pg": "^8.23.1"
   },

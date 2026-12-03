@@ -16,7 +16,7 @@ export default async function AccountLayout({ children }: { children: React.Reac
     <div className="min-h-screen">
       <header className="flex items-center justify-between border-b px-6 py-3">
         <Link href="/inicio" className="text-primary text-lg font-bold tracking-tight">
-          Leadify
+          Vendzen
         </Link>
         <nav aria-label="Conta" className="flex items-center gap-1 text-sm">
           <Button asChild variant="ghost" size="sm">

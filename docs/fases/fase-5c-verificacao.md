@@ -2,12 +2,12 @@
 
 > Parte A (LGPD) roda no dev: o pré-requisito é o da [Fase 3a](fase-3a-verificacao.md) (`pnpm db:start`,
 > `pnpm env:local`, `pnpm waha:start`, `pnpm dev` e um número pareado em **Canais → Conexões**).
-> Senha de todos os usuários de teste: `Leadify-dev-123`.
+> Senha de todos os usuários de teste: `Vendzen-dev-123`.
 > Parte B (produção) roda na **sua VPS**, seguindo [docs/operacao.md](../operacao.md).
 > Decisões: [ADR 0024](../adr/0024-lgpd-titulares.md) (LGPD) e [ADR 0025](../adr/0025-producao-vps.md) (produção).
 
 ## 0. Testes automáticos (antes de tudo)
-- [ ] `pnpm lint && pnpm typecheck && pnpm test` passam. Em `@leadify/core`: esquemas da solicitação, prazo em dias.
+- [ ] `pnpm lint && pnpm typecheck && pnpm test` passam. Em `@vendzen/core`: esquemas da solicitação, prazo em dias.
 - [ ] `pnpm test:db` passa.
   - **Banco** (`packages/db/test/lgpd.test.ts`):
     - gerente lê e registra, atendente e leitor não, sem cruzar empresas;
@@ -58,10 +58,10 @@ Como `gerente@sorriso.test`:
 - [x] `admin-grant.sh`; `backup.sh` com rotação; `restore.sh` volta contagens, arquivos e grants exatamente como estavam.
 
 Para repetir no seu PC (precisa das portas livres ou de um override com outra porta):
-1. Rode `bash infra/gen-env.sh <pasta>/.env leadify.localhost internal`.
+1. Rode `bash infra/gen-env.sh <pasta>/.env vendzen.localhost internal`.
 2. Acrescente ao `.env` gerado:
-   - `LEADIFY_AUTOCONFIRM=true`;
-   - `LEADIFY_EXTRA_CA=/smoke-ca.crt`;
+   - `VENDZEN_AUTOCONFIRM=true`;
+   - `VENDZEN_EXTRA_CA=/smoke-ca.crt`;
    - um `SMTP_HOST` qualquer.
 3. Suba o compose.
 4. Copie o `root.crt` da CA do Caddy (`docker cp <caddy>:/data/caddy/pki/authorities/local/root.crt .`).
@@ -69,11 +69,11 @@ Para repetir no seu PC (precisa das portas livres ou de um override com outra po
 
 ### Na VPS (você roda; eu acompanho)
 1. [ ] DNS: registro **A** do domínio para o IP da VPS.
-2. [ ] `bash /opt/leadify/app/infra/install.sh`:
+2. [ ] `bash /opt/vendzen/app/infra/install.sh`:
    - responda domínio, e-mail e SMTP;
-   - termina com "Leadify no ar" e `https://SEU-DOMINIO` abre com **cadeado válido**.
-3. [ ] Guarde o `/opt/leadify/.env` no gerenciador de senhas.
-4. [ ] Cadastro com o seu e-mail real: chega o e-mail de confirmação (no layout do Leadify), o link confirma e leva a criar a organização.
+   - termina com "Vendzen no ar" e `https://SEU-DOMINIO` abre com **cadeado válido**.
+3. [ ] Guarde o `/opt/vendzen/.env` no gerenciador de senhas.
+4. [ ] Cadastro com o seu e-mail real: chega o e-mail de confirmação (no layout do Vendzen), o link confirma e leva a criar a organização.
 5. [ ] `bash infra/admin-grant.sh voce@…`, ative o MFA e abra `/admin`.
 6. [ ] **Canais → Conexões → Conectar número**: leia o QR com o celular e troque mensagens nos dois sentidos (com mídia).
 7. [ ] Captação: gere a URL de uma fonte, mande um `curl` pela internet e confira o lead.
@@ -81,10 +81,10 @@ Para repetir no seu PC (precisa das portas livres ou de um override com outra po
 9. [ ] De fora da VPS:
    - `curl -I http://SEU-DOMINIO` redireciona para HTTPS;
    - as portas 5432, 3000, 9999 e 5000 **não** respondem (`nc -zv SEU-IP 5432`).
-10. [ ] `bash infra/backup.sh`, depois `ls /opt/leadify/backups/daily`. Baixe a pasta com `scp` (operacao.md §4).
+10. [ ] `bash infra/backup.sh`, depois `ls /opt/vendzen/backups/daily`. Baixe a pasta com `scp` (operacao.md §4).
 11. [ ] `bash infra/update.sh` (sem mudanças: deve terminar "Atualizado").
 12. [ ] `bash infra/restore.sh <pasta do backup do passo 10>` → digite `RESTAURAR` → o app volta, o login funciona e o WhatsApp continua pareado.
-13. [ ] Dia seguinte: `/var/log/leadify-backup.log` mostra o backup das 03:30 com "ok".
+13. [ ] Dia seguinte: `/var/log/vendzen-backup.log` mostra o backup das 03:30 com "ok".
 
 ## Pronto quando
 - Os itens de A passam com o seu número.

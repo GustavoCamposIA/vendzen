@@ -1,6 +1,6 @@
 import { strToU8, zipSync, type Zippable } from "fflate";
-import { decryptPii } from "@leadify/core/pii";
-import { sql, withOrg, withService, type Job, type Tx } from "@leadify/db";
+import { decryptPii } from "@vendzen/core/pii";
+import { sql, withOrg, withService, type Job, type Tx } from "@vendzen/db";
 import { attachmentsBucket, extensionFor, lgpdExportsBucket, mediaBucket, piiKeys } from "../integrations";
 import { logger } from "../logger";
 import { payloadOf, PermanentError } from "./shared";
@@ -311,7 +311,7 @@ async function collect(trx: Tx, org: string, contactId: string) {
     gerado_em: new Date().toISOString(),
     empresa: organization.name,
     observacao:
-      "Cópia dos dados pessoais guardados por esta empresa no Leadify (LGPD, art. 18, II). Datas em UTC; valores em centavos.",
+      "Cópia dos dados pessoais guardados por esta empresa no Vendzen (LGPD, art. 18, II). Datas em UTC; valores em centavos.",
     contato: contacts.map((c) => ({
       nome: c.name,
       telefone: c.phone_e164,

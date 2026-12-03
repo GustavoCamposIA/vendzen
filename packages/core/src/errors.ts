@@ -56,7 +56,7 @@ const PG_HINTS: Record<string, { code: ErrorCode; message: string }> = {
   org_limit: { code: "forbidden", message: "Você atingiu o limite de organizações." },
   org_creation_closed: {
     code: "forbidden",
-    message: "Nesta instalação só o administrador cria empresas. Peça um convite a quem já usa o Leadify.",
+    message: "Nesta instalação só o administrador cria empresas. Peça um convite a quem já usa o Vendzen.",
   },
   invitation_invalid: { code: "not_found", message: "Convite inválido ou expirado." },
   invitation_email_mismatch: {

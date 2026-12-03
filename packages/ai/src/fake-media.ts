@@ -11,7 +11,7 @@ import { ProviderError, type EmbeddingProvider, type TranscriptionProvider } fro
 export const FAKE_EMBEDDING_DIMENSIONS = 1536;
 
 function guard() {
-  if (process.env.NODE_ENV === "production" && process.env.LEADIFY_ALLOW_FAKE_AI !== "1") {
+  if (process.env.NODE_ENV === "production" && process.env.VENDZEN_ALLOW_FAKE_AI !== "1") {
     throw new ProviderError("auth", "O provedor de teste não roda em produção.", false);
   }
 }

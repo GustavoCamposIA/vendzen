@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeftIcon, PlusIcon, XIcon } from "lucide-react";
-import { LGPD_KINDS, LGPD_STATUSES, can, formatPhone, isAppError, uuidSchema } from "@leadify/core";
+import { LGPD_KINDS, LGPD_STATUSES, can, formatPhone, isAppError, uuidSchema } from "@vendzen/core";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";

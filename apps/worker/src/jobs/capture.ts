@@ -9,8 +9,8 @@ import {
   stripFormMeta,
   type CaptureTemplate,
   type CapturedLead,
-} from "@leadify/core";
-import { sql, withOrg, type Job, type Tx } from "@leadify/db";
+} from "@vendzen/core";
+import { sql, withOrg, type Job, type Tx } from "@vendzen/db";
 import { logger } from "../logger";
 import { payloadOf, PermanentError } from "./shared";
 

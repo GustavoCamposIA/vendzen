@@ -20,7 +20,7 @@ const schema = z.object({
   SMTP_PORT: z.coerce.number().int().default(54325),
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
-  SMTP_FROM: z.string().default("Leadify <nao-responda@leadify.local>"),
+  SMTP_FROM: z.string().default("Vendzen <nao-responda@vendzen.local>"),
   WAHA_URL: z.url().default("http://127.0.0.1:3100"),
   WAHA_API_KEY: z.string().default(""),
   WAHA_WEBHOOK_BASE_URL: z.url().default("http://host.docker.internal:3000"),

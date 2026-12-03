@@ -2,14 +2,14 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
 
 /** Usuários do supabase/seed.sql (senha de desenvolvimento). */
-export const PASSWORD = "Leadify-dev-123";
+export const PASSWORD = "Vendzen-dev-123";
 export const USERS = {
   adminA: "admin@sorriso.test",
   managerA: "gerente@sorriso.test",
   agentA: "atendente@sorriso.test",
   viewerA: "leitor@sorriso.test",
   adminB: "admin@horizonte.test",
-  platform: "plataforma@leadify.test",
+  platform: "plataforma@vendzen.test",
 } as const;
 
 export const ORG_A = "00000000-0000-4000-b000-00000000000a";

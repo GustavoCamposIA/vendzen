@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { PlusIcon, UploadIcon } from "lucide-react";
-import { can, formatPhone } from "@leadify/core";
+import { can, formatPhone } from "@vendzen/core";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PageHeader } from "@/components/app-shell/page-header";

@@ -1,4 +1,4 @@
-import { WEEKDAY_SHORT, type SendWindow, type WarmupStep } from "@leadify/core";
+import { WEEKDAY_SHORT, type SendWindow, type WarmupStep } from "@vendzen/core";
 import { Field } from "@/components/form";
 
 /**

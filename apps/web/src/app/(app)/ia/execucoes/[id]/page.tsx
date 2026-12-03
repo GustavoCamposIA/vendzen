@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeftIcon, CheckIcon, XIcon } from "lucide-react";
-import { AI_RUN_STATUS_LABELS, GUARDRAIL_LABELS, formatUsdMicros, isAppError, uuidSchema } from "@leadify/core";
+import { AI_RUN_STATUS_LABELS, GUARDRAIL_LABELS, formatUsdMicros, isAppError, uuidSchema } from "@vendzen/core";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";

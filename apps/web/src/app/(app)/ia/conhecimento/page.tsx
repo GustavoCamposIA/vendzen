@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { PlusIcon } from "lucide-react";
-import { KNOWLEDGE_KIND_LABELS, KNOWLEDGE_STATUS_LABELS, can } from "@leadify/core";
+import { KNOWLEDGE_KIND_LABELS, KNOWLEDGE_STATUS_LABELS, can } from "@vendzen/core";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { KnowledgeSearchBox, NewSourceFields } from "@/components/ai/knowledge-ui";
 import { EmptyState } from "@/components/crm/ui";

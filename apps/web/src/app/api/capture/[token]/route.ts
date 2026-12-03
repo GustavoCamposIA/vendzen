@@ -9,9 +9,9 @@ import {
   parseFormBody,
   safeEqual,
   sha256Hex,
-} from "@leadify/core";
-import { decryptPii } from "@leadify/core/pii";
-import { withOrg, withService } from "@leadify/db";
+} from "@vendzen/core";
+import { decryptPii } from "@vendzen/core/pii";
+import { withOrg, withService } from "@vendzen/db";
 import { logger } from "@/lib/logger";
 import { integrationSecretKeys } from "@/server/integrations";
 import { hit } from "@/server/rate-limit";
@@ -30,7 +30,7 @@ export const dynamic = "force-dynamic";
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "content-type, idempotency-key, x-leadify-signature",
+  "Access-Control-Allow-Headers": "content-type, idempotency-key, x-vendzen-signature",
   "Access-Control-Max-Age": "86400",
 };
 
@@ -124,10 +124,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
       logger.error({ requestId, sourceId: source.id }, "segredo da fonte de captação ilegível (DATA_ENCRYPTION_KEY trocada?)");
       return error(500, "internal", "Erro interno.", requestId);
     }
-    const sig = (req.headers.get("x-leadify-signature") ?? "").replace(/^sha256=/i, "").trim().toLowerCase();
+    const sig = (req.headers.get("x-vendzen-signature") ?? "").replace(/^sha256=/i, "").trim().toLowerCase();
     if (!sig || !safeEqual(sig, hmacHex(secret, raw))) {
       logger.warn({ requestId, sourceId: source.id }, "captação com assinatura inválida");
-      return error(401, "unauthenticated", "Assinatura inválida (X-Leadify-Signature).", requestId);
+      return error(401, "unauthenticated", "Assinatura inválida (X-Vendzen-Signature).", requestId);
     }
   }
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Leadify — instalação numa VPS Ubuntu limpa (ADR 0025/0026). Rode como root, de dentro do clone:
+# Vendzen — instalação numa VPS Ubuntu limpa (ADR 0025/0026). Rode como root, de dentro do clone:
 #   bash infra/install.sh                      # pergunta o que precisa
 #   bash infra/install.sh --check [--domain D] # só confere a máquina (não muda nada)
 #   bash infra/install.sh --domain app.empresa.com.br --acme-email voce@empresa.com.br \
-#        --smtp-host smtp.brevo.com --smtp-port 587 --smtp-user login --smtp-from 'Leadify <nao-responda@empresa.com.br>'
+#        --smtp-host smtp.brevo.com --smtp-port 587 --smtp-user login --smtp-from 'Vendzen <nao-responda@empresa.com.br>'
 # Sem perguntas, a senha do SMTP nunca vai por parâmetro: o script grava o resto, para com o código 3
 # e pede `bash infra/set-env.sh --secret SMTP_PASS` numa outra janela; depois, rode de novo.
 # Pode rodar quantas vezes precisar: o .env existente é mantido (segredos nunca são trocados).
@@ -25,7 +25,7 @@ while [ $# -gt 0 ]; do
     --smtp-user) smtp_user="${2:?}"; shift ;;
     --smtp-from) smtp_from="${2:?}"; shift ;;
     --open-signup) open_signup=1 ;;
-    --build) export LEADIFY_BUILD=1 ;;
+    --build) export VENDZEN_BUILD=1 ;;
     -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     *) die "opção desconhecida: $1 (veja --help)" ;;
   esac
@@ -34,7 +34,7 @@ done
 
 TOTAL=8
 step() { say "[$1/$TOTAL] $2"; }
-[ -f "$ENV_FILE" ] && [ -z "$domain" ] && domain="$(grep -E '^LEADIFY_DOMAIN=' "$ENV_FILE" | cut -d= -f2- || true)"
+[ -f "$ENV_FILE" ] && [ -z "$domain" ] && domain="$(grep -E '^VENDZEN_DOMAIN=' "$ENV_FILE" | cut -d= -f2- || true)"
 
 # ---------------------------------------------------------------------------------------------
 # Conferência da máquina. Não muda nada; é o --check e a etapa 1.
@@ -79,7 +79,7 @@ check_machine() {
   for port in 80 443; do
     users="$({ ss -ltnpH "sport = :$port" 2>/dev/null | grep -o 'users:(("[^"]*"' | cut -d'"' -f2 | sort -u | tr '\n' ' '; } || true)"
     if [ -z "$users" ]; then ok "porta $port livre"
-    elif [[ "$users" == *docker-proxy* ]] && [ -n "$("${COMPOSE[@]}" ps -q caddy 2>/dev/null)" ]; then ok "porta $port já é do Leadify"
+    elif [[ "$users" == *docker-proxy* ]] && [ -n "$("${COMPOSE[@]}" ps -q caddy 2>/dev/null)" ]; then ok "porta $port já é do Vendzen"
     else falha "porta $port ocupada por: ${users}(pare/remova esse serviço; ex.: systemctl disable --now apache2 nginx)"; fi
   done
 
@@ -145,7 +145,7 @@ echo "firewall: só SSH (22), HTTP (80) e HTTPS (443). O Docker publica por fora
 step 4 "Configuração (segredos em $ENV_FILE)"
 mkdir -p "$BASE_DIR/backups"
 chmod 700 "$BASE_DIR" "$BASE_DIR/backups"
-if [ -f "$ENV_FILE" ] && grep -q '^LEADIFY_DOMAIN=' "$ENV_FILE"; then
+if [ -f "$ENV_FILE" ] && grep -q '^VENDZEN_DOMAIN=' "$ENV_FILE"; then
   echo "usando o ambiente que já existe (os segredos nunca são trocados)"
 else
   # Sem --domain e com terminal: pergunta como antes. Sem terminal: precisa dos parâmetros.
@@ -161,13 +161,13 @@ else
     read -rp "  servidor SMTP: " smtp_host
     read -rp "  porta [587]: " smtp_port
     read -rp "  usuário: " smtp_user
-    read -rp "  remetente [Leadify <nao-responda@${domain#*.}>]: " smtp_from
+    read -rp "  remetente [Vendzen <nao-responda@${domain#*.}>]: " smtp_from
     read -rsp "  senha (não aparece): " SMTP_PASS; echo
     export SMTP_PASS
   fi
   [ -n "$smtp_host" ] || die "informe o servidor SMTP (--smtp-host)."
   export SMTP_HOST="$smtp_host" SMTP_PORT="${smtp_port:-587}" SMTP_USER="$smtp_user"
-  export SMTP_FROM="${smtp_from:-Leadify <nao-responda@${domain#*.}>}"
+  export SMTP_FROM="${smtp_from:-Vendzen <nao-responda@${domain#*.}>}"
   SMTP_ADMIN_EMAIL="$(sed -E 's/.*<([^>]+)>.*/\1/' <<<"$SMTP_FROM")"
   export SMTP_ADMIN_EMAIL
   bash "$APP_DIR/infra/gen-env.sh" "$ENV_FILE" "$domain" "$acme"
@@ -178,7 +178,7 @@ if ! bash "$APP_DIR/infra/set-env.sh" --check SMTP_PASS >/dev/null; then
   echo "e depois rode este instalador de novo."
   exit 3
 fi
-domain="$(grep -E '^LEADIFY_DOMAIN=' "$ENV_FILE" | cut -d= -f2-)"
+domain="$(grep -E '^VENDZEN_DOMAIN=' "$ENV_FILE" | cut -d= -f2-)"
 
 step 5 "DNS"
 ip="$(public_ip)"
@@ -189,7 +189,7 @@ else
   echo "$domain → ${resolved:-?}"
 fi
 
-step 6 "Imagens do app ($LEADIFY_IMAGE_TAG)"
+step 6 "Imagens do app ($VENDZEN_IMAGE_TAG)"
 ensure_images
 
 step 7 "Subindo e esperando o app responder"
@@ -215,15 +215,15 @@ if [ ! -f "$marker" ]; then
   fi
   touch "$marker"
 fi
-cat >/etc/cron.d/leadify-backup <<EOF
-30 3 * * * root bash $APP_DIR/infra/backup.sh >>/var/log/leadify-backup.log 2>&1
+cat >/etc/cron.d/vendzen-backup <<EOF
+30 3 * * * root bash $APP_DIR/infra/backup.sh >>/var/log/vendzen-backup.log 2>&1
 EOF
-chmod 644 /etc/cron.d/leadify-backup
+chmod 644 /etc/cron.d/vendzen-backup
 echo "backup diário às 03:30 (7 diários + 4 semanais em $BASE_DIR/backups)"
 
 cat <<EOF
 
-$(printf '\033[1;32m')Leadify no ar: https://$domain$(printf '\033[0m')
+$(printf '\033[1;32m')Vendzen no ar: https://$domain$(printf '\033[0m')
 
 1. Crie a sua conta em https://$domain/cadastrar e confirme o e-mail. A primeira conta cria a empresa.
 2. Torne-se administrador da plataforma:

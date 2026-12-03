@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { BotIcon, PlusIcon } from "lucide-react";
-import { AI_AGENT_STATUS_LABELS, can } from "@leadify/core";
+import { AI_AGENT_STATUS_LABELS, can } from "@vendzen/core";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { AgentSettingsFields, VersionFields } from "@/components/ai/agent-fields";
 import { EmptyState } from "@/components/crm/ui";

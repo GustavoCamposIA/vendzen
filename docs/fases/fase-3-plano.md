@@ -17,7 +17,7 @@ A fase é dividida em duas entregas. Cada uma tem migrations, testes, roteiro ma
 
 1. **ADR 0011 — Tempo real por SSE do nosso servidor, não pelo Supabase Realtime no navegador.**
    A sessão fica em cookie `HttpOnly` (ADR 0005), então o JavaScript do navegador não tem o token que o Supabase Realtime exige para aplicar a RLS. Em vez de emitir tokens só para isso:
-   - O banco dispara `NOTIFY leadify_events` por trigger (com org, tipo e id; **nunca conteúdo**).
+   - O banco dispara `NOTIFY vendzen_events` por trigger (com org, tipo e id; **nunca conteúdo**).
    - Cada processo do app mantém **uma** conexão em `LISTEN` e repassa os sinais por `GET /api/realtime` (Server-Sent Events) apenas aos usuários daquela organização.
    - A tela recarrega o que mudou pelas rotas normais, **com RLS**. O sinal só diz "a conversa X mudou", então mesmo um sinal entregue a mais não vaza dado.
    - O kanban troca o polling de 30 s por esse mesmo canal.

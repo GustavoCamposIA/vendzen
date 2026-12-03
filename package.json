@@ -1,5 +1,5 @@
 {
-  "name": "leadify",
+  "name": "vendzen",
   "private": true,
   "packageManager": "pnpm@12.25.1",
   "engines": {
@@ -11,15 +11,15 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "test:db": "pnpm --filter @leadify/db --filter worker --workspace-concurrency=1 test:db",
+    "test:db": "pnpm --filter @vendzen/db --filter worker --workspace-concurrency=1 test:db",
     "test:e2e": "pnpm --filter web test:e2e",
     "db:start": "supabase start",
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
-    "db:types": "pnpm --filter @leadify/db gen:types",
+    "db:types": "pnpm --filter @vendzen/db gen:types",
     "waha:start": "docker compose -f infra/docker-compose.dev.yml --env-file apps/web/.env.local up -d",
     "waha:stop": "docker compose -f infra/docker-compose.dev.yml --env-file apps/web/.env.local down",
-    "admin:grant": "pnpm --filter @leadify/db admin:grant",
+    "admin:grant": "pnpm --filter @vendzen/db admin:grant",
     "format": "prettier --write .",
     "env:local": "node scripts/env-local.mjs"
   },

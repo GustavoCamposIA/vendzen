@@ -12,13 +12,13 @@ Os leads chegam de formulário do site, Elementor, Typeform, RD Station, Zapier,
 2. **A rota só valida e grava.**
    - Limite de 64 KB (413); rate limit de 120/min por fonte e 30/min por IP com hash (429 + `Retry-After`).
    - Fonte desativada → 410. Token desconhecido → 404.
-   - HMAC opcional por fonte: `X-Leadify-Signature` = HMAC-SHA256 hex do corpo cru (aceita prefixo `sha256=`); sem ele, 401.
+   - HMAC opcional por fonte: `X-Vendzen-Signature` = HMAC-SHA256 hex do corpo cru (aceita prefixo `sha256=`); sem ele, 401.
    - Aceita JSON, `x-www-form-urlencoded` e multipart. Formulário do navegador recebe uma página de agradecimento; o resto, 202 `{ ok, data: { capture_id } }`.
    - Idempotência em `event_log` (`unique(organization_id, source, external_id)`): `Idempotency-Key`, senão o `id` do payload, senão o hash do corpo numa janela de 10 min. Repetido → 200 `{ ok, data: { duplicate: true } }`, sem novo recebimento.
    - O corpo cru vai para `event_log` (`source = 'capture'`), e o trigger cria o job `capture.process`, como no WAHA (ADR 0012). Nada de processar na rota.
 3. **Processamento no worker** (`capture.process`, uma transação com lock por evento; o rodízio trava a fonte):
    - Anti-spam do formulário: campo isca `_hp` e tempo mínimo `_t` (2,5 s) → `ignorado` com motivo.
-   - Extração por **mapeamento** (`caminho no payload → campo`), sobre modelos prontos (`TEMPLATE_MAPPINGS`: formulário do Leadify, Elementor, Typeform, RD Station, genérico). Campo em branco = o Leadify procura sozinho pelos nomes comuns.
+   - Extração por **mapeamento** (`caminho no payload → campo`), sobre modelos prontos (`TEMPLATE_MAPPINGS`: formulário do Vendzen, Elementor, Typeform, RD Station, genérico). Campo em branco = o Vendzen procura sozinho pelos nomes comuns.
    - Sem telefone válido nem e-mail → `ignorado`.
    - **Contato sem duplicar**: procura pelas variantes do telefone canônico (`contacts` e `contact_phones`), depois por e-mail. Achou → preenche só o que está vazio e soma tags. Não achou → cria com `source = formulario|webhook` e `source_meta` (fonte, UTM, página).
    - **Negócio** na etapa da fonte: "reaproveitar o aberto do mesmo funil" (padrão: soma tags e anota a mensagem) ou "sempre novo". Dono fixo, rodízio entre membros escolhidos (vai para quem recebeu lead desta fonte há mais tempo) ou o dono do contato.

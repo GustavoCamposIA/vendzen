@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeftIcon, PaperclipIcon, Trash2Icon } from "lucide-react";
-import { can, formatPhone, isAppError, uuidSchema } from "@leadify/core";
+import { can, formatPhone, isAppError, uuidSchema } from "@vendzen/core";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/app-shell/page-header";

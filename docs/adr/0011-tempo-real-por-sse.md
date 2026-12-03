@@ -14,7 +14,7 @@ As saídas seriam:
 - usar `postgres_changes`, que reavalia a RLS de cada mudança para cada assinante e escala mal com inbox movimentada.
 
 ## Decisão
-- **Sinais, não dados.** Os triggers chamam `app.emit_signal(org, kind, id)`, que faz `pg_notify('leadify_events', …)` com `{org, kind, id, conversation?}`. O sinal **nunca** carrega conteúdo (texto, nome, telefone).
+- **Sinais, não dados.** Os triggers chamam `app.emit_signal(org, kind, id)`, que faz `pg_notify('vendzen_events', …)` com `{org, kind, id, conversation?}`. O sinal **nunca** carrega conteúdo (texto, nome, telefone).
 - **Uma conexão de `LISTEN` por processo do app** (`src/server/realtime.ts`). Ela repassa os sinais para as conexões SSE abertas.
 - **`GET /api/realtime`** (Server-Sent Events, runtime Node):
   - exige sessão (`requireOrg`), igual a qualquer tela;

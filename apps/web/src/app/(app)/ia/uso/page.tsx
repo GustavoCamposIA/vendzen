@@ -1,4 +1,4 @@
-import { can, formatUsdMicros, CENTS_TO_MICROS } from "@leadify/core";
+import { can, formatUsdMicros, CENTS_TO_MICROS } from "@vendzen/core";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { ActionForm, ConfirmSubmit, Field, SubmitButton } from "@/components/form";
 import { RealtimeRefresh } from "@/components/realtime";

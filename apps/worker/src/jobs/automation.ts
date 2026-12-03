@@ -18,9 +18,9 @@ import {
   type AutomationAction,
   type AutomationSnapshot,
   type AutomationTrigger,
-} from "@leadify/core";
-import { decryptPii } from "@leadify/core/pii";
-import { sql, withOrg, withService, type Job, type Tx } from "@leadify/db";
+} from "@vendzen/core";
+import { decryptPii } from "@vendzen/core/pii";
+import { sql, withOrg, withService, type Job, type Tx } from "@vendzen/db";
 import { integrationSecretKeys } from "../integrations";
 import { logger } from "../logger";
 import { safeRequest } from "../safe-fetch";
@@ -974,16 +974,16 @@ class WebhookError extends Error {
   override name = "WebhookError";
 }
 
-/** POST assinado (X-Leadify-Signature: t=…,v1=HMAC-SHA256(`${t}.${corpo}`)). Devolve true para seguir para o próximo passo. */
+/** POST assinado (X-Vendzen-Signature: t=…,v1=HMAC-SHA256(`${t}.${corpo}`)). Devolve true para seguir para o próximo passo. */
 async function callWebhook(orgId: string, runId: string, out: Extract<StepOutcome, { kind: "webhook" }>): Promise<boolean> {
   const ts = Math.floor(Date.now() / 1000);
   const headers: Record<string, string> = {
     "content-type": "application/json",
-    "user-agent": "LeadifyBot/1.0 (+automacoes)",
-    "x-leadify-delivery": `${runId}:${out.position}`,
+    "user-agent": "VendzenBot/1.0 (+automacoes)",
+    "x-vendzen-delivery": `${runId}:${out.position}`,
     "idempotency-key": `${runId}:${out.position}`,
   };
-  if (out.secret) headers["x-leadify-signature"] = `t=${ts},v1=${hmacHex(out.secret, webhookSignatureBase(ts, out.payload))}`;
+  if (out.secret) headers["x-vendzen-signature"] = `t=${ts},v1=${hmacHex(out.secret, webhookSignatureBase(ts, out.payload))}`;
 
   let status = 0;
   let error: string | null = null;

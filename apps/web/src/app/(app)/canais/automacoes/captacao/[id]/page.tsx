@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowLeftIcon } from "lucide-react";
-import type { CaptureTemplate } from "@leadify/core";
+import type { CaptureTemplate } from "@vendzen/core";
 import { CaptureTable } from "@/components/automations/capture-table";
 import { MappingEditor } from "@/components/automations/mapping-editor";
 import { RevealAction, StatusDot } from "@/components/automations/shared";
@@ -138,7 +138,7 @@ export default async function SourcePage({ params }: { params: Promise<{ id: str
           {source.require_hmac ? (
             <div className="grid gap-2">
               <p>
-                Assinatura exigida: cabeçalho <code>X-Leadify-Signature</code> com o HMAC-SHA256 (hex) do corpo cru, usando o segredo. Sem ela, a URL responde 401.
+                Assinatura exigida: cabeçalho <code>X-Vendzen-Signature</code> com o HMAC-SHA256 (hex) do corpo cru, usando o segredo. Sem ela, a URL responde 401.
               </p>
               <RevealAction
                 action={rotateSourceSecretAction}

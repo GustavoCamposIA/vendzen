@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CAPTURE_TEMPLATES, type CaptureTemplate } from "@leadify/core";
+import { CAPTURE_TEMPLATES, type CaptureTemplate } from "@vendzen/core";
 import { CreateSourceDialog } from "@/components/automations/source-form";
 import { RevealAction, StatusDot } from "@/components/automations/shared";
 import { EmptyState } from "@/components/crm/ui";

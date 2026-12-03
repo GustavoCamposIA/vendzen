@@ -1,4 +1,4 @@
-import type { Job } from "@leadify/db";
+import type { Job } from "@vendzen/db";
 import { runAgentTurn } from "./agent";
 import { checkCredential, cleanupTraces } from "./ai-maintenance";
 import { cleanupAutomations, dispatchAutomation, resumeAutomation, sweepAutomations } from "./automation";

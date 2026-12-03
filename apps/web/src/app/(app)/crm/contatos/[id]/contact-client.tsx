@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { EyeIcon } from "lucide-react";
-import { formatCpf } from "@leadify/core";
+import { formatCpf } from "@vendzen/core";
 import { Button } from "@/components/ui/button";
 import { revealCpfAction } from "../../actions";
 

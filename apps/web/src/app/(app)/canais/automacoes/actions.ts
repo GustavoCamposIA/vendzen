@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { AppError } from "@leadify/core";
+import { AppError } from "@vendzen/core";
 import type { ActionState } from "@/lib/action-state";
 import { runAction, str } from "@/server/actions";
 import { requireOrg } from "@/server/session";

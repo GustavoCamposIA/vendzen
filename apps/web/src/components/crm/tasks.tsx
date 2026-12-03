@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CheckIcon, RepeatIcon, Trash2Icon } from "lucide-react";
-import { RECURRENCE_PRESETS, TASK_PRIORITY_LABELS, describeRecurrence } from "@leadify/core";
+import { RECURRENCE_PRESETS, TASK_PRIORITY_LABELS, describeRecurrence } from "@vendzen/core";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ActionForm, Field, SelectField, SubmitButton, TextareaField } from "@/components/form";

@@ -2,7 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { BotIcon, RotateCcwIcon, SendIcon, UserIcon, WrenchIcon } from "lucide-react";
-import { formatUsdMicros } from "@leadify/core";
+import { formatUsdMicros } from "@vendzen/core";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { testAgentAction } from "../../actions";

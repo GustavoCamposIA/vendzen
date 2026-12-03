@@ -1,5 +1,5 @@
 import "server-only";
-import { AppError, fromPgError, roleRank, updateMemberSchema, uuidSchema } from "@leadify/core";
+import { AppError, fromPgError, roleRank, updateMemberSchema, uuidSchema } from "@vendzen/core";
 import { assertCan, db, type RequestCtx } from "../context";
 
 export async function listMembers(ctx: RequestCtx) {

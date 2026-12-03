@@ -7,8 +7,8 @@ import {
   lgpdRequestSchema,
   uuidSchema,
   type LgpdStatus,
-} from "@leadify/core";
-import { sql } from "@leadify/db";
+} from "@vendzen/core";
+import { sql } from "@vendzen/db";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { assertCan, db, type RequestCtx } from "../context";
 import { auditEvent } from "./audit-events";

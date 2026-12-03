@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { normalizeWahaEnvelope, verifyWahaSignature } from "@leadify/channels";
-import { uuidSchema } from "@leadify/core";
-import { decryptPii } from "@leadify/core/pii";
-import { withOrg, withService } from "@leadify/db";
+import { normalizeWahaEnvelope, verifyWahaSignature } from "@vendzen/channels";
+import { uuidSchema } from "@vendzen/core";
+import { decryptPii } from "@vendzen/core/pii";
+import { withOrg, withService } from "@vendzen/db";
 import { logger } from "@/lib/logger";
 import { integrationSecretKeys } from "@/server/integrations";
 

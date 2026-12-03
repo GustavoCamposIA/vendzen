@@ -74,13 +74,13 @@ O botão **Anonimizar** (Fase 2) limpa o contato (nome, telefone, e-mail, CPF, e
      - **WAHA** (versão fixada, sessões em volume) com webhook pela rede interna (`http://web:3000`);
      - **Caddy** com HTTPS automático (Let's Encrypt): `app.<domínio>` para o app e `/auth/v1`, `/storage/v1` para o Kong. Postgres, WAHA e Kong não ficam expostos;
      - **migrate** (serviço de uma vez): aplica `supabase/migrations` com o Supabase CLI (`db push`) antes de o app subir. O seed de dev **nunca** roda em produção;
-     - **backup**: `pg_dump` diário + cópia do volume de arquivos em `/opt/leadify/backups`; guarda 7 diários e 4 semanais. Fica só na VPS (decisão 4).
+     - **backup**: `pg_dump` diário + cópia do volume de arquivos em `/opt/vendzen/backups`; guarda 7 diários e 4 semanais. Fica só na VPS (decisão 4).
    - Fora do compose: Realtime, Studio, PostgREST e Edge Functions (o app não usa).
    - `infra/install.sh` (Ubuntu 24.04 limpa):
      - instala Docker e firewall (só 22, 80 e 443);
      - pergunta domínio, e-mail do Let's Encrypt e o SMTP (para os e-mails de login);
      - gera os segredos: `APP_SECRET`, `DATA_ENCRYPTION_KEY`, senha do banco, segredo JWT e as chaves derivadas, `WAHA_API_KEY`;
-     - grava `/opt/leadify/.env` (permissão 600) e sobe tudo;
+     - grava `/opt/vendzen/.env` (permissão 600) e sobe tudo;
      - no fim mostra o que guardar fora do servidor (a `DATA_ENCRYPTION_KEY`: sem ela os CPFs e as chaves de IA se perdem) e o comando para o primeiro platform admin (`pnpm admin:grant` via `docker compose exec`).
    - `infra/update.sh`: backup → pull/build → migrate → restart, com rollback para a imagem anterior se o healthcheck falhar.
    - Healthchecks em todos os serviços (`/api/health` já existe; o worker ganha um arquivo de batimento), `restart: unless-stopped` e rotação de log do Docker.
@@ -122,7 +122,7 @@ O botão **Anonimizar** (Fase 2) limpa o contato (nome, telefone, e-mail, CPF, e
 - `docs/operacao.md`: instalar, atualizar, restaurar backup, girar segredos, primeiro admin, o que fazer se a VPS sumir.
 
 ### Testes
-- **CI/local**: `docker compose -f infra/docker-compose.prod.yml build` e um *smoke test* local com `tls internal` do Caddy (`https://leadify.localhost`):
+- **CI/local**: `docker compose -f infra/docker-compose.prod.yml build` e um *smoke test* local com `tls internal` do Caddy (`https://vendzen.localhost`):
   - login;
   - criar organização;
   - subir mídia;

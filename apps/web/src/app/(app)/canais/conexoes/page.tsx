@@ -1,4 +1,4 @@
-import { can, DEFAULT_WARMUP_STEPS, warmupStepsSchema } from "@leadify/core";
+import { can, DEFAULT_WARMUP_STEPS, warmupStepsSchema } from "@vendzen/core";
 import { AntiBanFields, describeWindow } from "@/components/channel-antiban";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { ChannelFields, ChannelQr, ChannelStatusBadge } from "@/components/channels";
@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/crm/ui";
 import { ActionForm, ConfirmSubmit, FormDialog, SubmitButton } from "@/components/form";
 import { RealtimeRefresh } from "@/components/realtime";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatPhone } from "@leadify/core";
+import { formatPhone } from "@vendzen/core";
 import { requireOrg } from "@/server/session";
 import {
   channelEntryOptions,

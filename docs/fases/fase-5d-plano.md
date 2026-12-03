@@ -4,17 +4,17 @@
 - ADR: **0026 — Código aberto (MIT) e instalação própria** (revê a ADR 0006).
 - Desvios na implementação:
   - o `set-secret.sh` virou `infra/set-env.sh`, que também muda valores sem segredo (SMTP, domínio);
-  - a skill `operar-leadify` saiu junto;
+  - a skill `operar-vendzen` saiu junto;
   - entrou a correção do CI, vermelho desde a 4a por causa do provedor de IA falso na build de
     produção;
   - o cadastro usa a chave `signup_enabled`, que já existia, mais a nova `org_creation_open`, em vez
-    de uma variável `LEADIFY_SIGNUP`.
+    de uma variável `VENDZEN_SIGNUP`.
 
 ## Objetivo
-Qualquer pessoa com uma VPS e um domínio instala o Leadify sem saber Docker, nesta ordem:
+Qualquer pessoa com uma VPS e um domínio instala o Vendzen sem saber Docker, nesta ordem:
 1. Entra na VPS por SSH.
 2. Roda **um comando** copiado do README.
-3. Faz login no Claude e escreve "quero instalar o Leadify".
+3. Faz login no Claude e escreve "quero instalar o Vendzen".
 
 A partir daí o Claude da VPS já sabe o roteiro. Ele confere a máquina, faz as perguntas, explica o DNS
 e o SMTP, instala, resolve os erros comuns e deixa o app pronto, com WhatsApp e IA configurados pela
@@ -28,7 +28,7 @@ tela.
 | Claude | conta **paga** do Claude (Pro ou superior) ou uma chave da Console. O plano grátis não inclui o Claude Code |
 | E-mail | um SMTP para os e-mails de login e convite (Brevo, Resend, Amazon SES…) |
 
-O Claude Code roda só durante a instalação e a manutenção. O Leadify não depende dele.
+O Claude Code roda só durante a instalação e a manutenção. O Vendzen não depende dele.
 
 ## Parte A — Código aberto
 1. **`LICENSE`** MIT ("Copyright (c) 2026 Gustavo"; ponha o nome completo, se quiser).
@@ -40,7 +40,7 @@ O Claude Code roda só durante a instalação e a manutenção. O Leadify não d
    - **instalação própria**: uma empresa (ou poucas) na VPS dela. É o padrão do instalador;
    - **SaaS**: como hoje, com cadastro aberto.
 
-   A diferença é uma variável, `LEADIFY_SIGNUP`:
+   A diferença é uma variável, `VENDZEN_SIGNUP`:
    - `fechado` (padrão do instalador): só a **primeira conta** cria uma empresa. As outras pessoas
      entram por convite, e o admin da plataforma pode criar empresas no `/admin`;
    - `aberto`: o que existe hoje.
@@ -52,7 +52,7 @@ O Claude Code roda só durante a instalação e a manutenção. O Leadify não d
    - O histórico (8 commits) não tem chave real. Os achados são chaves falsas dos testes
      (`sk-ant-teste-…`) e os telefones fictícios do seed. O `.env.local` nunca foi commitado.
    - O seu **e-mail pessoal aparece como autor** dos 8 commits e fica público junto. Ver a decisão 3.
-   - O nome "Leadify" já é usado por outras empresas de software. Num projeto aberto isso pesa mais;
+   - O nome "Vendzen" já é usado por outras empresas de software. Num projeto aberto isso pesa mais;
      só fica o aviso.
 6. **Tornar público:** você faz no GitHub (Settings → General → Danger Zone), no fim desta fase, depois
    de revisar o README.
@@ -60,21 +60,21 @@ O Claude Code roda só durante a instalação e a manutenção. O Leadify não d
 ## Parte B — Instalação guiada pelo Claude
 1. **`infra/bootstrap.sh`**: o comando único do README.
    ```
-   curl -fsSL https://raw.githubusercontent.com/gustavokeboy/leadify/main/infra/bootstrap.sh | sudo bash
+   curl -fsSL https://raw.githubusercontent.com/gustavokeboy/vendzen/main/infra/bootstrap.sh | sudo bash
    ```
    O script:
    - confere o Ubuntu e o root;
-   - instala o git e clona o repositório em `/opt/leadify/app`;
+   - instala o git e clona o repositório em `/opt/vendzen/app`;
    - cria a swap se faltar RAM;
    - instala o Claude Code (`curl -fsSL https://claude.ai/install.sh | bash`, o instalador oficial);
    - termina mostrando:
      ```
-     cd /opt/leadify/app && claude
+     cd /opt/vendzen/app && claude
      ```
-     e "escreva: quero instalar o Leadify".
+     e "escreva: quero instalar o Vendzen".
 
-   O script não instala o Leadify em si. Quem instala é o Claude, conversando com a pessoa.
-2. **Skill `.claude/skills/instalar-leadify/SKILL.md`**, o roteiro do Claude da VPS. Ela é carregada
+   O script não instala o Vendzen em si. Quem instala é o Claude, conversando com a pessoa.
+2. **Skill `.claude/skills/instalar-vendzen/SKILL.md`**, o roteiro do Claude da VPS. Ela é carregada
    sozinha quando a pessoa pede para instalar.
    - **Jeito de falar:** pt-BR simples, uma pergunta por vez. Explica cada passo antes de rodar e
      nunca assume que a pessoa conhece Docker ou DNS.
@@ -98,7 +98,7 @@ O Claude Code roda só durante a instalação e a manutenção. O Leadify não d
         para o sistema dela);
      6. o Claude roda um backup de teste;
      7. o Claude mostra um resumo final do que ficou configurado.
-3. **Skill `operar-leadify`**, para o dia a dia: atualizar, fazer e restaurar backup, ver logs, trocar
+3. **Skill `operar-vendzen`**, para o dia a dia: atualizar, fazer e restaurar backup, ver logs, trocar
    o SMTP, "o app caiu", espaço em disco e renovar o certificado. Ela embrulha os scripts que já
    existem e o `docs/operacao.md`.
 4. **Segredos nunca passam pelo chat do Claude.** Pelo que a documentação do Claude Code diz, até
@@ -115,7 +115,7 @@ O Claude Code roda só durante a instalação e a manutenção. O Leadify não d
    - pode rodar de novo sem estragar nada (já pode hoje);
    - o modo com perguntas continua para quem não usa o Claude.
 6. **`CLAUDE.md`**: uma linha no topo, "numa VPS, para instalar ou operar, use as skills
-   `instalar-leadify` / `operar-leadify`". O `CLAUDE.md` de desenvolvimento é carregado também na
+   `instalar-vendzen` / `operar-vendzen`". O `CLAUDE.md` de desenvolvimento é carregado também na
    VPS, e sem essa linha o Claude poderia seguir comandos de dev (`pnpm db:start`).
 
 ## Parte C — Imagens prontas (decisão 1)
@@ -133,7 +133,7 @@ lint, typecheck e testes unitários a cada push, o que um projeto aberto precisa
 
 ## Testes
 - `shellcheck` em todos os `.sh` (no CI).
-- Smoke local como na 5c (projeto `leadify-smoke`, porta 8443). Ele cobre:
+- Smoke local como na 5c (projeto `vendzen-smoke`, porta 8443). Ele cobre:
   - o `install.sh --check`;
   - o modo sem perguntas;
   - o `set-secret.sh`;

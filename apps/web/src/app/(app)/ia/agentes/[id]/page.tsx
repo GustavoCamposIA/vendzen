@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeftIcon } from "lucide-react";
-import { AI_AGENT_STATUS_LABELS, AI_MODELS, AI_TOOL_LABELS, KNOWLEDGE_KIND_LABELS, KNOWLEDGE_STATUS_LABELS, can, formatPhone, guardrailsOf, isAiToolName, isAppError, uuidSchema } from "@leadify/core";
+import { AI_AGENT_STATUS_LABELS, AI_MODELS, AI_TOOL_LABELS, KNOWLEDGE_KIND_LABELS, KNOWLEDGE_STATUS_LABELS, can, formatPhone, guardrailsOf, isAiToolName, isAppError, uuidSchema } from "@vendzen/core";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { AgentSettingsFields, VersionFields } from "@/components/ai/agent-fields";
 import { ActionForm, ConfirmSubmit, SubmitButton } from "@/components/form";

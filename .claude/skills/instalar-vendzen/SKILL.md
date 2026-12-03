@@ -1,12 +1,12 @@
 ---
-name: instalar-leadify
-description: Instala o Leadify numa VPS Ubuntu conversando com a pessoa, do zero até o app no ar com HTTPS, primeiro administrador, WhatsApp, IA e backup. Use quando, numa VPS, pedirem "quero instalar o Leadify", "me ajuda a instalar", "coloca o Leadify no ar", "configurar o servidor" ou parecido. Não use no computador de desenvolvimento (lá vale o CLAUDE.md) nem para manutenção de uma instalação que já existe (use operar-leadify).
+name: instalar-vendzen
+description: Instala o Vendzen numa VPS Ubuntu conversando com a pessoa, do zero até o app no ar com HTTPS, primeiro administrador, WhatsApp, IA e backup. Use quando, numa VPS, pedirem "quero instalar o Vendzen", "me ajuda a instalar", "coloca o Vendzen no ar", "configurar o servidor" ou parecido. Não use no computador de desenvolvimento (lá vale o CLAUDE.md) nem para manutenção de uma instalação que já existe (use operar-vendzen).
 ---
 
-# Instalar o Leadify numa VPS
+# Instalar o Vendzen numa VPS
 
-Você está numa VPS, dentro de `/opt/leadify/app` (o clone do repositório), aberto pelo `infra/bootstrap.sh`.
-A pessoa do outro lado **pode não saber nada de servidor**. O seu trabalho é levá-la do zero até o Leadify
+Você está numa VPS, dentro de `/opt/vendzen/app` (o clone do repositório), aberto pelo `infra/bootstrap.sh`.
+A pessoa do outro lado **pode não saber nada de servidor**. O seu trabalho é levá-la do zero até o Vendzen
 funcionando, fazendo você mesmo tudo o que dá para fazer e explicando o resto.
 
 Referências (leia quando precisar de detalhe): `docs/operacao.md` (manual), `infra/install.sh --help`,
@@ -25,18 +25,18 @@ Referências (leia quando precisar de detalhe): `docs/operacao.md` (manual), `in
 
 ## Regras de segurança (não negocie)
 
-1. **Nunca mostre nem leia o `/opt/leadify/.env`** (`cat`, `less`, `grep` sem filtro, `source`…). Ele tem
+1. **Nunca mostre nem leia o `/opt/vendzen/.env`** (`cat`, `less`, `grep` sem filtro, `source`…). Ele tem
    as chaves que protegem os dados. Para conferir valores use `bash infra/set-env.sh --show NOME` (só os
    que não são segredo) e `bash infra/set-env.sh --check SMTP_PASS`.
 2. **Nunca peça senha, chave de API ou token no chat.** Tudo o que você lê ou que a pessoa digita aqui vai
    para o modelo, inclusive comandos com `!`. Se a pessoa colar um segredo, não repita, diga que não
    precisava e recomende trocar esse segredo no provedor.
    - Senha do SMTP: a pessoa digita numa **segunda janela do terminal**, fora do Claude, com
-     `bash /opt/leadify/app/infra/set-env.sh --secret SMTP_PASS` (veja o passo 6).
-   - Chave de IA, WhatsApp, senhas de usuário: só na tela do Leadify, no navegador.
+     `bash /opt/vendzen/app/infra/set-env.sh --secret SMTP_PASS` (veja o passo 6).
+   - Chave de IA, WhatsApp, senhas de usuário: só na tela do Vendzen, no navegador.
 3. Não rode: `infra/gen-env.sh` (o `install.sh` cuida), `infra/restore.sh`, `docker compose down -v`,
    `docker volume rm`, nada que apague dados. Não mexa em `DATA_ENCRYPTION_KEY`, `JWT_SECRET`,
-   `POSTGRES_PASSWORD`. Nunca defina `LEADIFY_ALLOW_FAKE_AI`.
+   `POSTGRES_PASSWORD`. Nunca defina `VENDZEN_ALLOW_FAKE_AI`.
 4. Firewall: só as portas 22, 80 e 443. Não desligue o `ufw` e não publique outras portas.
 5. **Pergunte antes** de parar ou remover qualquer coisa que já estava na VPS (Apache, Nginx, outro
    site). Explique o que vai deixar de funcionar.
@@ -48,15 +48,15 @@ Referências (leia quando precisar de detalhe): `docs/operacao.md` (manual), `in
 Confira em silêncio e só fale se algo estiver errado:
 
 ```bash
-id -u; pwd; test -f infra/install.sh && echo ok; test -f /opt/leadify/.env && echo JA_TEM_ENV
+id -u; pwd; test -f infra/install.sh && echo ok; test -f /opt/vendzen/.env && echo JA_TEM_ENV
 ```
 
-- Não é root (`id -u` ≠ 0): peça para sair do Claude (`/exit`), rodar `sudo -i`, `cd /opt/leadify/app` e
+- Não é root (`id -u` ≠ 0): peça para sair do Claude (`/exit`), rodar `sudo -i`, `cd /opt/vendzen/app` e
   abrir o Claude de novo.
-- Fora de `/opt/leadify/app`: peça para sair e abrir o Claude lá (`cd /opt/leadify/app && ~/.local/bin/claude`).
-- Já existe `/opt/leadify/.env`: pode ser uma instalação pela metade ou pronta. Rode
-  `docker compose -f infra/docker-compose.prod.yml --env-file /opt/leadify/.env ps`. Se `web` estiver
-  `healthy`, já está instalado: ofereça a skill **operar-leadify**. Se não, continue de onde parou: o
+- Fora de `/opt/vendzen/app`: peça para sair e abrir o Claude lá (`cd /opt/vendzen/app && ~/.local/bin/claude`).
+- Já existe `/opt/vendzen/.env`: pode ser uma instalação pela metade ou pronta. Rode
+  `docker compose -f infra/docker-compose.prod.yml --env-file /opt/vendzen/.env ps`. Se `web` estiver
+  `healthy`, já está instalado: ofereça a skill **operar-vendzen**. Se não, continue de onde parou: o
   `install.sh` pode rodar de novo sem estragar nada e nunca troca os segredos.
 
 ## 1. Apresentação (curta)
@@ -64,7 +64,7 @@ id -u; pwd; test -f infra/install.sh && echo ok; test -f /opt/leadify/.env && ec
 Diga o que vai acontecer: conferir a VPS, apontar o domínio, configurar o e-mail, instalar (uns 10 a 20
 minutos), criar o primeiro acesso e conectar o WhatsApp e a IA. Pergunte se a pessoa já tem:
 
-- um **domínio** em que ela consegue mexer no DNS (ex.: `suaempresa.com.br`). O Leadify vai num
+- um **domínio** em que ela consegue mexer no DNS (ex.: `suaempresa.com.br`). O Vendzen vai num
   subdomínio, como `app.suaempresa.com.br`;
 - um **serviço de e-mail SMTP** (se não tiver, você ajuda a criar no passo 5).
 
@@ -78,8 +78,8 @@ Leia as linhas `OK` / `AVISO` / `FALHA` e explique só o que importa. Correçõe
 
 | FALHA | O que fazer |
 |---|---|
-| porta 80/443 ocupada por `apache2`/`nginx` | Muitas imagens de VPS vêm com um servidor web. Pergunte se há algum site ali. Se não houver: `systemctl disable --now apache2` (ou `nginx`). Se houver, explique que o Leadify precisa das portas 80 e 443 e que o ideal é uma VPS só para ele. |
-| outro processo nas portas (ex.: `docker-proxy` que não é do Leadify) | `docker ps` para ver qual contêiner; pergunte antes de parar. |
+| porta 80/443 ocupada por `apache2`/`nginx` | Muitas imagens de VPS vêm com um servidor web. Pergunte se há algum site ali. Se não houver: `systemctl disable --now apache2` (ou `nginx`). Se houver, explique que o Vendzen precisa das portas 80 e 443 e que o ideal é uma VPS só para ele. |
+| outro processo nas portas (ex.: `docker-proxy` que não é do Vendzen) | `docker ps` para ver qual contêiner; pergunte antes de parar. |
 | memória < 2 GB | A VPS é pequena demais. Recomende 4 GB (2 GB funciona com a swap, mas fica lento). |
 | disco < 12 GB | Recomende aumentar o disco no painel do provedor. |
 | sem acesso à internet | Firewall do provedor bloqueando saída; peça para conferir no painel. |
@@ -87,7 +87,7 @@ Leia as linhas `OK` / `AVISO` / `FALHA` e explique só o que importa. Correçõe
 
 ## 3. Domínio e DNS
 
-1. Pergunte o domínio. Sugira um subdomínio (`app.`, `crm.`, `leadify.`). Confira que é um nome válido,
+1. Pergunte o domínio. Sugira um subdomínio (`app.`, `crm.`, `vendzen.`). Confira que é um nome válido,
    em minúsculas.
 2. Explique: "Vamos dizer para a internet que `app.suaempresa.com.br` fica nesta VPS. Isso se faz no
    painel onde o domínio foi registrado, criando um **registro A**." Dê os dados exatos:
@@ -113,7 +113,7 @@ Pergunte um e-mail para avisos do certificado HTTPS (Let's Encrypt). Pode ser o 
 
 ## 5. E-mail (SMTP)
 
-O Leadify manda e-mail de confirmação de conta, convite e troca de senha. Pergunte se a pessoa já tem
+O Vendzen manda e-mail de confirmação de conta, convite e troca de senha. Pergunte se a pessoa já tem
 SMTP. Se não tiver, recomende o **Brevo** (grátis até 300 e-mails/dia) e guie:
 
 1. Criar conta em brevo.com.
@@ -124,7 +124,7 @@ SMTP. Se não tiver, recomende o **Brevo** (grátis até 300 e-mails/dia) e guie
 
 Outros servem igual (Resend: `smtp.resend.com`, usuário `resend`; Amazon SES; o SMTP do Google
 Workspace com senha de app). Pergunte e anote: **servidor, porta, usuário e remetente** (ex.:
-`Leadify <nao-responda@suaempresa.com.br>`, com o domínio verificado). **A senha não**: ela entra no
+`Vendzen <nao-responda@suaempresa.com.br>`, com o domínio verificado). **A senha não**: ela entra no
 passo 6, fora do chat.
 
 ## 6. Instalar
@@ -134,21 +134,21 @@ Com o DNS `OK` e os dados do SMTP, rode (troque os valores; aspas simples no rem
 ```bash
 bash infra/install.sh --domain app.suaempresa.com.br --acme-email voce@suaempresa.com.br \
   --smtp-host smtp-relay.brevo.com --smtp-port 587 --smtp-user LOGIN \
-  --smtp-from 'Leadify <nao-responda@suaempresa.com.br>' >>/var/log/leadify-install.log 2>&1; echo "código $?"
+  --smtp-from 'Vendzen <nao-responda@suaempresa.com.br>' >>/var/log/vendzen-install.log 2>&1; echo "código $?"
 ```
 
 - Pode demorar mais que o limite de um comando: rode em segundo plano e acompanhe o log
-  (`tail -n 30 /var/log/leadify-install.log`). As etapas aparecem como `==> [n/8] …`.
+  (`tail -n 30 /var/log/vendzen-install.log`). As etapas aparecem como `==> [n/8] …`.
 - Na primeira vez ele para com o **código 3** ("Falta a senha do SMTP"), depois de gravar o resto. Peça
   à pessoa:
   1. abrir **outra janela** de terminal e entrar na VPS de novo (`ssh root@IP` no PowerShell do
      Windows ou no Terminal do Mac; ou o "console web" do painel da VPS);
-  2. rodar `bash /opt/leadify/app/infra/set-env.sh --secret SMTP_PASS` e digitar a senha/chave SMTP
+  2. rodar `bash /opt/vendzen/app/infra/set-env.sh --secret SMTP_PASS` e digitar a senha/chave SMTP
      duas vezes (não aparece na tela);
   3. avisar aqui quando terminar.
 
   Confira com `bash infra/set-env.sh --check SMTP_PASS` e rode o `install.sh` de novo (agora basta
-  `bash infra/install.sh >>/var/log/leadify-install.log 2>&1; echo "código $?"`: o resto já está gravado).
+  `bash infra/install.sh >>/var/log/vendzen-install.log 2>&1; echo "código $?"`: o resto já está gravado).
 
 Códigos de saída: `0` pronto · `1` erro (leia o log) · `2` a VPS não passou na conferência ·
 `3` falta a senha do SMTP · `4` o app não ficou saudável.
@@ -156,7 +156,7 @@ Códigos de saída: `0` pronto · `1` erro (leia o log) · `2` a VPS não passou
 ### Quando algo dá errado
 
 Leia o log e os serviços antes de mexer: `docker compose -f infra/docker-compose.prod.yml --env-file
-/opt/leadify/.env ps` e `… logs --tail 80 <serviço>` (`migrate`, `web`, `worker`, `auth`, `caddy`,
+/opt/vendzen/.env ps` e `… logs --tail 80 <serviço>` (`migrate`, `web`, `worker`, `auth`, `caddy`,
 `storage`). Explique à pessoa o que achou, em uma ou duas frases, antes de corrigir.
 
 | Sintoma | Causa provável | Correção |
@@ -182,17 +182,17 @@ Leia o log e os serviços antes de mexer: `docker compose -f infra/docker-compos
 ## 8. Deixar pronto para usar (tudo na tela, guie passo a passo)
 
 - **WhatsApp**: Canais → Conexões → Conectar número. Aparece um QR code; no celular, WhatsApp →
-  Aparelhos conectados → Conectar um aparelho. Avise: número novo deve começar devagar (o Leadify
+  Aparelhos conectados → Conectar um aparelho. Avise: número novo deve começar devagar (o Vendzen
   segura os envios no aquecimento, para não ser bloqueado).
 - **IA**: Configurações → IA → cadastrar a chave. Da Anthropic (console.anthropic.com → API Keys) ou
-  do AIsa. A chave é colada **na tela do Leadify**, nunca aqui. Defina um orçamento mensal.
+  do AIsa. A chave é colada **na tela do Vendzen**, nunca aqui. Defina um orçamento mensal.
 - **Equipe**: Configurações → Equipe → convidar pelo e-mail.
 
 ## 9. Proteger o que não volta
 
 1. **Cópia do `.env`**: sem ele, um backup não abre. Dê o comando para o computador da pessoa
    (pergunte se é Windows ou Mac; no Windows, PowerShell):
-   `scp root@IP:/opt/leadify/.env leadify.env`. Ela guarda o arquivo num gerenciador de senhas
+   `scp root@IP:/opt/vendzen/.env vendzen.env`. Ela guarda o arquivo num gerenciador de senhas
    (Bitwarden, 1Password) ou num cofre e **apaga** a cópia solta do computador. Peça para confirmar.
 2. **Backup de teste**: `bash infra/backup.sh` e mostre o tamanho. O automático roda todo dia às 03:30.
    Explique que o backup fica só na VPS e que é bom baixar uma cópia por semana (`docs/operacao.md`,
@@ -201,5 +201,5 @@ Leia o log e os serviços antes de mexer: `docker compose -f infra/docker-compos
 ## 10. Resumo final
 
 Mostre: o endereço, quem é o administrador, o que foi configurado (WhatsApp, IA, e-mail, backup) e o
-que ficou pendente. Diga como pedir ajuda depois: "entre na VPS, `cd /opt/leadify/app`, abra o Claude
-(`~/.local/bin/claude`) e peça, por exemplo, *atualizar o Leadify* ou *o Leadify caiu*".
+que ficou pendente. Diga como pedir ajuda depois: "entre na VPS, `cd /opt/vendzen/app`, abra o Claude
+(`~/.local/bin/claude`) e peça, por exemplo, *atualizar o Vendzen* ou *o Vendzen caiu*".

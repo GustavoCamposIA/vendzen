@@ -1,4 +1,4 @@
-import { can } from "@leadify/core";
+import { can } from "@vendzen/core";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { ActionForm, SubmitButton } from "@/components/form";

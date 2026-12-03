@@ -16,7 +16,7 @@ export const CAPTURE_MIN_FILL_MS = 2500;
 export const CAPTURE_TOKEN_PREFIX = "cap_";
 
 export const CAPTURE_TEMPLATES = {
-  formulario_leadify: "Formulário pronto do Leadify",
+  formulario_vendzen: "Formulário pronto do Vendzen",
   generico: "Genérico (Zapier, Make, n8n, código próprio)",
   elementor: "Elementor (WordPress)",
   typeform: "Typeform",
@@ -31,7 +31,7 @@ export const CAPTURE_STATUS_LABELS = {
   erro: "Erro",
 } as const;
 
-/** Campos do Leadify que uma fonte preenche. `custom.<chave>` = campo personalizado do contato. */
+/** Campos do Vendzen que uma fonte preenche. `custom.<chave>` = campo personalizado do contato. */
 export const CAPTURE_FIELDS = {
   name: "Nome",
   phone: "Telefone / WhatsApp",
@@ -64,7 +64,7 @@ export type CapturedLead = {
 
 /** Caminhos prontos por modelo (o mapeamento da fonte sobrescreve). */
 export const TEMPLATE_MAPPINGS: Record<CaptureTemplate, Partial<Record<CaptureField, string>>> = {
-  formulario_leadify: { name: "nome", phone: "telefone", email: "email", note: "mensagem", page_url: "_pagina" },
+  formulario_vendzen: { name: "nome", phone: "telefone", email: "email", note: "mensagem", page_url: "_pagina" },
   generico: {},
   elementor: { name: "fields.name.value", phone: "fields.phone.value", email: "fields.email.value", note: "fields.message.value" },
   typeform: {},

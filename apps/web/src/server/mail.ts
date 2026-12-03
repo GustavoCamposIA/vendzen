@@ -30,7 +30,7 @@ export async function sendMail(mail: Mail): Promise<boolean> {
     .filter(Boolean)
     .join("\n\n");
   const html = `<div style="font-family:system-ui,sans-serif;max-width:520px">
-  <h2 style="margin:0 0 16px">Leadify</h2>
+  <h2 style="margin:0 0 16px">Vendzen</h2>
   ${mail.paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join("\n")}
   ${mail.action ? `<p><a href="${escapeHtml(mail.action.url)}" style="display:inline-block;padding:10px 16px;background:#111;color:#fff;border-radius:6px;text-decoration:none">${escapeHtml(mail.action.label)}</a></p>` : ""}
 </div>`;

@@ -1,4 +1,4 @@
-import { AI_EFFORT_LABELS, AI_EFFORTS, AI_MODELS, AI_TOGGLE_TOOLS, AI_TOOL_LABELS, DEFAULT_AI_MODEL, guardrailsOf } from "@leadify/core";
+import { AI_EFFORT_LABELS, AI_EFFORTS, AI_MODELS, AI_TOGGLE_TOOLS, AI_TOOL_LABELS, DEFAULT_AI_MODEL, guardrailsOf } from "@vendzen/core";
 import { Field, SelectField, TextareaField } from "@/components/form";
 
 /** Campos do agente (comportamento na conversa). */

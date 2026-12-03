@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Leadify — atualização (ADR 0025/0026): backup → código novo → imagens da versão → migrations → app.
+# Vendzen — atualização (ADR 0025/0026): backup → código novo → imagens da versão → migrations → app.
 # As imagens de cada commit vêm prontas do GHCR (ou são compiladas aqui, se não houver). Se o app
 # novo não ficar saudável, volta o código e as imagens anteriores. Migrations já aplicadas ficam:
 # por isso toda migration precisa ser compatível com o código anterior (docs/operacao.md).
@@ -28,7 +28,7 @@ echo "$before → $target"
 git -C "$APP_DIR" log --oneline "$before..$target"
 
 say "Imagens da versão nova"
-export LEADIFY_IMAGE_TAG="sha-$target"
+export VENDZEN_IMAGE_TAG="sha-$target"
 ensure_images
 
 say "Migrations e app"
@@ -38,7 +38,7 @@ if wait_healthy 36; then
   say "Atualizado ($target)"
   # Limpa imagens antigas do app (cada versão tem ~2,5 GB); fica a anterior, para voltar.
   docker images --format '{{.Repository}}:{{.Tag}}' |
-    grep -E "^$LEADIFY_IMAGES-(web|worker):sha-" |
+    grep -E "^$VENDZEN_IMAGES-(web|worker):sha-" |
     grep -v -e ":sha-$target\$" -e ":sha-$before\$" |
     xargs -r docker rmi >/dev/null 2>&1 || true
   exit 0
@@ -47,7 +47,7 @@ fi
 echo "O app novo não ficou saudável. Voltando para a versão anterior ($before)." >&2
 "${COMPOSE[@]}" logs --tail 80 web migrate >&2 || true
 git -C "$APP_DIR" reset -q --hard "$before"
-export LEADIFY_IMAGE_TAG="sha-$before"
+export VENDZEN_IMAGE_TAG="sha-$before"
 "${COMPOSE[@]}" up -d --no-build web worker
 wait_healthy 36 && echo "Voltou para $before. Investigue antes de tentar de novo." >&2
 exit 1

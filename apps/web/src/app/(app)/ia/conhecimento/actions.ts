@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import type { KnowledgeHit } from "@leadify/core";
+import type { KnowledgeHit } from "@vendzen/core";
 import type { ActionState } from "@/lib/action-state";
 import { runAction, str } from "@/server/actions";
 import { requireOrg } from "@/server/session";

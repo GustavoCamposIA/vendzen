@@ -1,6 +1,6 @@
 -- =============================================================================
 -- Seed de DESENVOLVIMENTO (supabase db reset). Nunca rodar em produção.
--- Senha de todos os usuários de teste: Leadify-dev-123
+-- Senha de todos os usuários de teste: Vendzen-dev-123
 -- Tenants: "Clínica Sorriso" (A) e "Imobiliária Horizonte" (B), com os 4 papéis cada.
 -- IDs fixos para os testes de isolamento (packages/db/test).
 -- =============================================================================
@@ -13,7 +13,7 @@ begin
                           confirmation_token, recovery_token, email_change_token_new, email_change,
                           email_change_token_current, phone_change, phone_change_token, reauthentication_token)
   values ('00000000-0000-0000-0000-000000000000', p_id, 'authenticated', 'authenticated', p_email,
-          extensions.crypt('Leadify-dev-123', extensions.gen_salt('bf')), now(),
+          extensions.crypt('Vendzen-dev-123', extensions.gen_salt('bf')), now(),
           '{"provider":"email","providers":["email"]}', jsonb_build_object('full_name', p_name), now(), now(),
           '', '', '', '', '', '', '', '');
   insert into auth.identities (id, user_id, provider_id, provider, identity_data, last_sign_in_at, created_at, updated_at)
@@ -21,7 +21,7 @@ begin
           jsonb_build_object('sub', p_id::text, 'email', p_email, 'email_verified', true), now(), now(), now());
 end $$;
 
-select pg_temp.seed_user('00000000-0000-4000-a000-000000000001', 'plataforma@leadify.test', 'Admin da Plataforma');
+select pg_temp.seed_user('00000000-0000-4000-a000-000000000001', 'plataforma@vendzen.test', 'Admin da Plataforma');
 select pg_temp.seed_user('00000000-0000-4000-a000-0000000000a1', 'admin@sorriso.test',   'Ana Admin (Sorriso)');
 select pg_temp.seed_user('00000000-0000-4000-a000-0000000000a2', 'gerente@sorriso.test', 'Gabriel Gerente (Sorriso)');
 select pg_temp.seed_user('00000000-0000-4000-a000-0000000000a3', 'atendente@sorriso.test','Alice Atendente (Sorriso)');
@@ -406,7 +406,7 @@ select v.id::uuid, v.org::uuid, v.name, v.kind, encode(extensions.digest(v.token
        v.template, s.pipeline_id, s.id, v.tags::text[], v.consent, v.creator::uuid
   from (values
     ('00000000-0000-4000-f900-0000000000a1', '00000000-0000-4000-b000-00000000000a', 'Formulário do site', 'formulario',
-     'cap_seed_sorriso', 'formulario_leadify', '{site}', 'Aceito receber contato da Clínica Sorriso pelo WhatsApp.',
+     'cap_seed_sorriso', 'formulario_vendzen', '{site}', 'Aceito receber contato da Clínica Sorriso pelo WhatsApp.',
      '00000000-0000-4000-a000-0000000000a2'),
     ('00000000-0000-4000-f900-0000000000b1', '00000000-0000-4000-b000-00000000000b', 'Portais (Zapier)', 'webhook',
      'cap_seed_horizonte', 'generico', '{portal}', '', '00000000-0000-4000-a000-0000000000b2')

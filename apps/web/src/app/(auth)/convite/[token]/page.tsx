@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ROLE_LABELS } from "@leadify/core";
+import { ROLE_LABELS } from "@vendzen/core";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getAuthUser } from "@/server/session";

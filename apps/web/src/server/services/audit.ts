@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { AppError } from "@leadify/core";
+import { AppError } from "@vendzen/core";
 import { assertCan, db, type RequestCtx } from "../context";
 
 const querySchema = z.object({

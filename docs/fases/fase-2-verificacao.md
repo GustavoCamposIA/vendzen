@@ -2,10 +2,10 @@
 
 > Pré-requisito: Docker Desktop rodando. Na raiz do projeto:
 > `pnpm install` → `pnpm db:reset` (aplica a migration da Fase 2 e o seed) → `pnpm env:local` (acrescenta a `DATA_ENCRYPTION_KEY` se o seu `.env.local` for da Fase 1) → `pnpm dev` (sobe **web e worker** juntos).
-> Senha de todos os usuários de teste: `Leadify-dev-123`.
+> Senha de todos os usuários de teste: `Vendzen-dev-123`.
 
 ## 0. Testes automáticos (antes de tudo)
-- [ ] `pnpm lint && pnpm typecheck && pnpm test` passam (inclui as regras de CRM do `@leadify/core` e os jobs do worker).
+- [ ] `pnpm lint && pnpm typecheck && pnpm test` passam (inclui as regras de CRM do `@vendzen/core` e os jobs do worker).
 - [ ] `pnpm test:db` passa: isolamento entre tenants nas tabelas novas, carteira por papel (ADR 0009), CPF ilegível para `authenticated`, mesclagem, fila de jobs.
 - [ ] `pnpm test:e2e` passa: kanban pelo teclado, perda com motivo, contatos, importação pelo worker, API `/v1` do CRM e axe nas telas novas.
 

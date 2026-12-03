@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { embeddingProviderFor } from "@leadify/ai";
+import { embeddingProviderFor } from "@vendzen/ai";
 import {
   AppError,
   KNOWLEDGE_BUCKET,
@@ -15,9 +15,9 @@ import {
   toVectorLiteral,
   uuidSchema,
   type KnowledgeHit,
-} from "@leadify/core";
-import { decryptPii } from "@leadify/core/pii";
-import { sql, type Tx } from "@leadify/db";
+} from "@vendzen/core";
+import { decryptPii } from "@vendzen/core/pii";
+import { sql, type Tx } from "@vendzen/db";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { assertCan, db, type RequestCtx } from "../context";
 import { integrationSecretKeys } from "../integrations";

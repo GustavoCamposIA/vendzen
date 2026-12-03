@@ -1,12 +1,12 @@
 # Fase 4a — Agente que conversa · Roteiro de verificação manual
 
 > Pré-requisito: o da [Fase 3b](fase-3b-verificacao.md) (Docker, `pnpm db:start`, `pnpm env:local`, `pnpm waha:start`, `pnpm dev`) e um número pareado em **Canais → Conexões**.
-> Senha de todos os usuários de teste: `Leadify-dev-123`.
+> Senha de todos os usuários de teste: `Vendzen-dev-123`.
 > **Chave da Anthropic:** você cola na tela (passo 1). Eu não digito chaves. Sem chave real, o seed usa o **provedor falso** (só fora de produção): ele responde "Olá! Sou o assistente de teste…" e serve para tudo, menos para conferir a qualidade das respostas e o custo real.
 > Decisões desta fase (ADR 0016/0018/0019): agente **autônomo** desde o início, **cada empresa cadastra a própria chave** (sem chave da plataforma), modelo padrão **Claude Sonnet 5.5**.
 
 ## 0. Testes automáticos (antes de tudo)
-- [ ] `pnpm lint && pnpm typecheck && pnpm test` passam. Isso inclui as regras puras da IA em `@leadify/core` (custo em micro-dólares, orçamento e mês no fuso, guardrails de CPF/cartão/links/termos/tamanho/limite por hora, quebra em balões, pedido de humano, ferramentas e esquemas).
+- [ ] `pnpm lint && pnpm typecheck && pnpm test` passam. Isso inclui as regras puras da IA em `@vendzen/core` (custo em micro-dólares, orçamento e mês no fuso, guardrails de CPF/cartão/links/termos/tamanho/limite por hora, quebra em balões, pedido de humano, ferramentas e esquemas).
 - [ ] `pnpm test:db` passa:
   - banco: chave cifrada (`api_key_enc`) ilegível até para o admin, credencial só do admin, prompt só para gerente, versão publicada imutável, execuções só leitura, orçamento só admin, assumir/devolver pela RPC com histórico, contato "IA nunca responde", casos;
   - worker: conversa nova com a IA, turno com debounce, ferramentas, passar para humano, guardrail de CPF, humano assumindo, agente pausado, orçamento estourado e aviso, chave recusada, falha do provedor, verificação da chave.

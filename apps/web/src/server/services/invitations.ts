@@ -8,8 +8,8 @@ import {
   ROLE_LABELS,
   sha256Hex,
   uuidSchema,
-} from "@leadify/core";
-import { sql, withService, withUser } from "@leadify/db";
+} from "@vendzen/core";
+import { sql, withService, withUser } from "@vendzen/db";
 import { env } from "@/lib/env";
 import { sendMail } from "../mail";
 import { assertCan, db, type RequestCtx } from "../context";
@@ -102,9 +102,9 @@ export async function createInvitation(ctx: RequestCtx, input: unknown, orgName:
     const link = invitationLink(token);
     const emailed = await sendMail({
       to: invitation.email,
-      subject: `Convite para ${orgName} no Leadify`,
+      subject: `Convite para ${orgName} no Vendzen`,
       paragraphs: [
-        `Você foi convidado(a) para entrar em ${orgName} no Leadify como ${ROLE_LABELS[invitation.role]}.`,
+        `Você foi convidado(a) para entrar em ${orgName} no Vendzen como ${ROLE_LABELS[invitation.role]}.`,
         "O convite vale por 7 dias. Entre (ou crie sua conta) com este mesmo e-mail para aceitar.",
       ],
       action: { label: "Aceitar convite", url: link },

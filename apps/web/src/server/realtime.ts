@@ -1,10 +1,10 @@
 import "server-only";
-import { listen } from "@leadify/db";
+import { listen } from "@vendzen/db";
 import { logger } from "@/lib/logger";
 
 /**
  * Sinais em tempo real (ADR 0011). Uma conexão de LISTEN por processo do app repassa os
- * sinais de `leadify_events` para as conexões SSE abertas, separadas por organização.
+ * sinais de `vendzen_events` para as conexões SSE abertas, separadas por organização.
  * O sinal só tem ids — quem recebe recarrega pelas rotas normais (RLS via withUser).
  */
 
@@ -23,8 +23,8 @@ type Bus = {
 };
 
 // Sobrevive ao recarregamento de módulos em dev (uma escuta só por processo).
-const globalBus = globalThis as unknown as { __leadifyRealtime?: Bus };
-const bus: Bus = (globalBus.__leadifyRealtime ??= { subscribers: new Map(), stop: null, starting: null });
+const globalBus = globalThis as unknown as { __vendzenRealtime?: Bus };
+const bus: Bus = (globalBus.__vendzenRealtime ??= { subscribers: new Map(), stop: null, starting: null });
 
 const KINDS = new Set(["lead", "conversation", "message", "channel", "availability", "ai_run", "ai_alert", "knowledge", "capture", "automation", "lgpd"]);
 
@@ -53,7 +53,7 @@ function resyncAll() {
 
 function ensureListening(): Promise<void> {
   if (bus.stop) return Promise.resolve();
-  bus.starting ??= listen("leadify_events", dispatch, (err) => {
+  bus.starting ??= listen("vendzen_events", dispatch, (err) => {
     logger.warn({ err: err.message }, "escuta de tempo real caiu; reconectando");
     bus.stop = null;
     bus.starting = null;

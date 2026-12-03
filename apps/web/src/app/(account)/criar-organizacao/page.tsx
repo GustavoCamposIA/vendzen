@@ -18,9 +18,9 @@ export default async function CreateOrganizationPage() {
         <h1 className="text-2xl font-semibold">Falta um convite</h1>
         <Card>
           <CardContent className="grid gap-2">
-            <p>Nesta instalação do Leadify, só o administrador cria empresas.</p>
+            <p>Nesta instalação do Vendzen, só o administrador cria empresas.</p>
             <p className="text-muted-foreground">
-              Peça a quem já usa o Leadify na sua empresa para convidar <strong>{user.email}</strong> em
+              Peça a quem já usa o Vendzen na sua empresa para convidar <strong>{user.email}</strong> em
               Configurações → Equipe. Depois é só abrir o link do convite.
             </p>
           </CardContent>
@@ -35,7 +35,7 @@ export default async function CreateOrganizationPage() {
         <p className="text-muted-foreground">
           {memberships.length
             ? "Você já participa de outras organizações; esta será criada à parte, com você como administrador."
-            : "A organização é o espaço da sua empresa no Leadify: equipe, funil, WhatsApp e IA ficam nela. Se você recebeu um convite, abra o link do e-mail em vez de criar uma nova."}
+            : "A organização é o espaço da sua empresa no Vendzen: equipe, funil, WhatsApp e IA ficam nela. Se você recebeu um convite, abra o link do e-mail em vez de criar uma nova."}
         </p>
       </div>
       <CreateOrgForm />

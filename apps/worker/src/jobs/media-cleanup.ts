@@ -1,4 +1,4 @@
-import { withOrg, withService, type Job } from "@leadify/db";
+import { withOrg, withService, type Job } from "@vendzen/db";
 import { mediaBucket } from "../integrations";
 import { logger } from "../logger";
 

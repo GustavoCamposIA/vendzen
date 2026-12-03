@@ -33,7 +33,7 @@ O dono quer regras "QUANDO acontece X, SE as condições batem, ENTÃO faça A, 
    - As ações rodam em `withOrg` com `actor_kind = 'automation'` e `actor_id` = regra. Assim ficam no `audit_log`, em `last_change_actor_kind` e na linha do tempo do lead como "Automação: {regra}".
    - Atribuir conversa grava o motivo "Automação: {regra}" no histórico de atribuição.
    - Tarefas criadas por automação, IA ou token ficam com `created_by = null` (`app.actor_user_id_now()`), porque `created_by` é FK de `auth.users`. O ator fica na auditoria.
-4. **Condições estruturadas**, sem código livre. `{ mode: all|any, items: [{ field, op, value }] }`, avaliadas por função pura (`evaluateConditions`, `@leadify/core`) sobre um retrato do contato, lead, conversa e evento.
+4. **Condições estruturadas**, sem código livre. `{ mode: all|any, items: [{ field, op, value }] }`, avaliadas por função pura (`evaluateConditions`, `@vendzen/core`) sobre um retrato do contato, lead, conversa e evento.
    - Campos: tags, origem, funil, etapa, valor, dono, setor, canal, texto da mensagem, dia e hora no fuso da org, UTM, campos personalizados.
 5. **Ações**:
    - adicionar ou remover tag;
@@ -51,7 +51,7 @@ O dono quer regras "QUANDO acontece X, SE as condições batem, ENTÃO faça A, 
    - Texto com variáveis (`{{contato.primeiro_nome}}`, `{{lead.etapa}}`, `{{empresa.nome}}`…), validadas ao salvar.
 7. **Esperar X** = execução `retida` com `resume_at`; o job `automation.run` continua de onde parou.
 8. **Webhook externo**:
-   - POST JSON assinado com o segredo da regra: `X-Leadify-Signature: t=<epoch>,v1=<HMAC-SHA256 de "t.corpo">`, mais `Idempotency-Key` estável por passo.
+   - POST JSON assinado com o segredo da regra: `X-Vendzen-Signature: t=<epoch>,v1=<HMAC-SHA256 de "t.corpo">`, mais `Idempotency-Key` estável por passo.
    - Busca segura comum do worker (`safeRequest`, que agora também atende o `fetchPublicPage` da ADR 0017): DNS e IP literal checados contra rede privada, 10 s, resposta lida até 64 KB, sem seguir redirecionamento em POST.
    - 5xx, 429 ou falha de rede → nova tentativa em 30 s e 2 min (3 no total), com o passo `aguardando`. 4xx → erro final.
 9. **Regra nasce pausada.** A RLS só aceita inserir `pausada`; ativar grava "revisada por/em" (trigger).

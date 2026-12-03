@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { closeTestDb } from "@leadify/db/testing";
+import { closeTestDb } from "@vendzen/db/testing";
 import { expectAccessible, signIn, USERS } from "./helpers";
 import { postWebhook, prepareChannel, resetChannel, startFakeWaha, workersListening } from "./waha";
 

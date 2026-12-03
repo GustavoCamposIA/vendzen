@@ -10,7 +10,7 @@ const inter = Inter({ variable: "--font-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: { default: "Leadify", template: "%s · Leadify" },
+  title: { default: "Vendzen", template: "%s · Vendzen" },
   description: "CRM de vendas com agentes de IA, nativo em WhatsApp.",
   robots: { index: false, follow: false },
 };

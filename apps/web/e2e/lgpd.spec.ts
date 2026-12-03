@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { closeTestDb, getTestDb } from "@leadify/db/testing";
+import { closeTestDb, getTestDb } from "@vendzen/db/testing";
 import { ORG_A, USERS, expectAccessible, signIn } from "./helpers";
 
 /**

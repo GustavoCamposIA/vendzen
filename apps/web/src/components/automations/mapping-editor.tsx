@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
-import { CAPTURE_FIELDS, extractCapture, flattenPayload, parseFormBody, type CaptureTemplate } from "@leadify/core";
+import { CAPTURE_FIELDS, extractCapture, flattenPayload, parseFormBody, type CaptureTemplate } from "@vendzen/core";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,7 +24,7 @@ function parseSample(text: string): { body: unknown; error: string | null } {
 }
 
 /**
- * Mapeamento caminho no payload → campo do Leadify, com prévia ao vivo do que seria extraído.
+ * Mapeamento caminho no payload → campo do Vendzen, com prévia ao vivo do que seria extraído.
  * O exemplo começa pelo último corpo recebido (se houver); dá para colar outro.
  */
 export function MappingEditor({
@@ -70,7 +70,7 @@ export function MappingEditor({
         <input type="hidden" name="template" value={template} />
         <input type="hidden" name="mapping" value={JSON.stringify(Object.fromEntries(Object.entries(map).filter(([, v]) => v.trim())))} />
         <p className="text-muted-foreground text-sm">
-          Em branco, o Leadify procura sozinho (nome, telefone, e-mail, utm_*…). Preencha só o que ele não achar: o caminho do campo no exemplo, como <code>dados.whatsapp</code> ou{" "}
+          Em branco, o Vendzen procura sozinho (nome, telefone, e-mail, utm_*…). Preencha só o que ele não achar: o caminho do campo no exemplo, como <code>dados.whatsapp</code> ou{" "}
           <code>leads[0].email</code>.
         </p>
         <div className="grid gap-2">

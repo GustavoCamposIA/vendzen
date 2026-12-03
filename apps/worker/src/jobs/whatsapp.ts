@@ -5,7 +5,7 @@ import {
   type InboundMessage,
   type NormalizedEnvelope,
   type OutboundMessage,
-} from "@leadify/channels";
+} from "@vendzen/channels";
 import {
   DEFAULT_WARMUP_STEPS,
   evaluateChannel,
@@ -21,9 +21,9 @@ import {
   warmupStepsSchema,
   type AntiBanConfig,
   type SendUsage,
-} from "@leadify/core";
-import { blindIndex } from "@leadify/core/pii";
-import { sql, withOrg, type ChannelSession, type Job, type MessageStatus, type Tx } from "@leadify/db";
+} from "@vendzen/core";
+import { blindIndex } from "@vendzen/core/pii";
+import { sql, withOrg, type ChannelSession, type Job, type MessageStatus, type Tx } from "@vendzen/db";
 import { extensionFor, mediaBucket, piiKeys, wahaClient } from "../integrations";
 import { logger } from "../logger";
 import { payloadOf, PermanentError, RescheduleError } from "./shared";

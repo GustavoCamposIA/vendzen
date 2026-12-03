@@ -1,11 +1,11 @@
-# Operação do Leadify em produção
+# Operação do Vendzen em produção
 
-Manual de quem instala e cuida do Leadify numa VPS: instalar, atualizar, fazer backup e recuperar.
+Manual de quem instala e cuida do Vendzen numa VPS: instalar, atualizar, fazer backup e recuperar.
 Decisões em [ADR 0025](adr/0025-producao-vps.md) e [ADR 0026](adr/0026-codigo-aberto-instalacao-propria.md).
 
-> **O jeito mais fácil é com o Claude.** Na VPS, `cd /opt/leadify/app && ~/.local/bin/claude` e peça o
-> que precisa ("quero instalar o Leadify", "atualizar o Leadify", "fazer backup", "o Leadify caiu"). Ele
-> segue este manual (skills `instalar-leadify` e `operar-leadify`). O resto desta página é a referência
+> **O jeito mais fácil é com o Claude.** Na VPS, `cd /opt/vendzen/app && ~/.local/bin/claude` e peça o
+> que precisa ("quero instalar o Vendzen", "atualizar o Vendzen", "fazer backup", "o Vendzen caiu"). Ele
+> segue este manual (skills `instalar-vendzen` e `operar-vendzen`). O resto desta página é a referência
 > dos comandos. Tudo roda com Docker Compose (`infra/docker-compose.prod.yml`):
 
 | Serviço  | O que é                                                                  | Porta pública |
@@ -21,16 +21,16 @@ Decisões em [ADR 0025](adr/0025-producao-vps.md) e [ADR 0026](adr/0026-codigo-a
 
 Arquivos importantes na VPS:
 
-- `/opt/leadify/app` — o código (clone do repositório).
-- `/opt/leadify/.env` — **os segredos** (permissão 600). Gerado uma vez; nunca regenere numa
+- `/opt/vendzen/app` — o código (clone do repositório).
+- `/opt/vendzen/.env` — **os segredos** (permissão 600). Gerado uma vez; nunca regenere numa
   instalação em uso.
-- `/opt/leadify/backups/{daily,weekly}` — backups locais.
-- `/var/log/leadify-backup.log` — log do backup diário.
+- `/opt/vendzen/backups/{daily,weekly}` — backups locais.
+- `/var/log/vendzen-backup.log` — log do backup diário.
 
 Atalho usado abaixo (cole no terminal da VPS):
 
 ```bash
-alias lfy='docker compose -f /opt/leadify/app/infra/docker-compose.prod.yml --env-file /opt/leadify/.env'
+alias vzn='docker compose -f /opt/vendzen/app/infra/docker-compose.prod.yml --env-file /opt/vendzen/.env'
 ```
 
 ## 1. Instalar
@@ -46,17 +46,17 @@ Com o Claude (recomendado), veja o [README](../README.md#instalar-com-a-ajuda-do
 
 ```bash
 ssh root@IP-DA-VPS
-curl -fsSL https://raw.githubusercontent.com/gustavokeboy/leadify/main/infra/bootstrap.sh | sudo bash
-cd /opt/leadify/app && ~/.local/bin/claude      # e peça: quero instalar o Leadify
+curl -fsSL https://raw.githubusercontent.com/gustavokeboy/vendzen/main/infra/bootstrap.sh | sudo bash
+cd /opt/vendzen/app && ~/.local/bin/claude      # e peça: quero instalar o Vendzen
 ```
 
 Sem o Claude:
 
 ```bash
 ssh root@IP-DA-VPS
-git clone https://github.com/gustavokeboy/leadify.git /opt/leadify/app
-bash /opt/leadify/app/infra/install.sh --check   # confere a VPS sem mudar nada
-bash /opt/leadify/app/infra/install.sh           # pergunta domínio, e-mail do certificado e SMTP
+git clone https://github.com/gustavokeboy/vendzen.git /opt/vendzen/app
+bash /opt/vendzen/app/infra/install.sh --check   # confere a VPS sem mudar nada
+bash /opt/vendzen/app/infra/install.sh           # pergunta domínio, e-mail do certificado e SMTP
 ```
 
 O `install.sh` (oito etapas, numeradas na saída):
@@ -64,7 +64,7 @@ O `install.sh` (oito etapas, numeradas na saída):
 1. Confere a máquina: sistema, RAM, disco, portas 80/443 livres, internet e o DNS do domínio.
 2. Instala o Docker.
 3. Cria 4 GB de swap se a VPS tiver pouca memória e liga o firewall (só 22, 80 e 443).
-4. Gera os segredos em `/opt/leadify/.env`.
+4. Gera os segredos em `/opt/vendzen/.env`.
 5. Confere o DNS.
 6. **Baixa as imagens prontas** da versão (GHCR) ou, se não houver, compila na VPS.
 7. Sobe tudo e espera o app ficar saudável.
@@ -75,9 +75,9 @@ Sem perguntas (é assim que o Claude roda), os dados vão por parâmetro e a sen
 `set-env.sh` numa outra janela (veja `install.sh --help`):
 
 ```bash
-bash infra/install.sh --domain app.suaempresa.com.br --acme-email voce@suaempresa.com.br   --smtp-host smtp-relay.brevo.com --smtp-port 587 --smtp-user LOGIN --smtp-from 'Leadify <nao-responda@suaempresa.com.br>'
+bash infra/install.sh --domain app.suaempresa.com.br --acme-email voce@suaempresa.com.br   --smtp-host smtp-relay.brevo.com --smtp-port 587 --smtp-user LOGIN --smtp-from 'Vendzen <nao-responda@suaempresa.com.br>'
 # para com o código 3 pedindo a senha: numa outra janela,
-bash /opt/leadify/app/infra/set-env.sh --secret SMTP_PASS
+bash /opt/vendzen/app/infra/set-env.sh --secret SMTP_PASS
 bash infra/install.sh   # de novo; o resto já está gravado
 ```
 
@@ -85,7 +85,7 @@ Códigos de saída: `0` pronto · `2` a VPS não passou na conferência · `3` f
 `4` o app não ficou saudável. Ele pode ser rodado de novo: o `.env` existente nunca é trocado.
 
 Se o HTTPS não sair, quase sempre é DNS: confira com `dig +short app.suaempresa.com.br` e veja
-`lfy logs caddy`.
+`vzn logs caddy`.
 
 ## 2. Primeiro administrador
 
@@ -95,20 +95,20 @@ Se o HTTPS não sair, quase sempre é DNS: confira com `dig +short app.suaempres
 2. Na VPS, torne a conta administradora da plataforma:
 
    ```bash
-   bash /opt/leadify/app/infra/admin-grant.sh voce@suaempresa.com.br
+   bash /opt/vendzen/app/infra/admin-grant.sh voce@suaempresa.com.br
    # para tirar: ... admin-grant.sh voce@suaempresa.com.br --revoke
    ```
 
 3. Entre de novo e ative o MFA (obrigatório para `/admin`).
 
-**Guarde uma cópia do `/opt/leadify/.env` fora da VPS** (gerenciador de senhas). Sem a
+**Guarde uma cópia do `/opt/vendzen/.env` fora da VPS** (gerenciador de senhas). Sem a
 `DATA_ENCRYPTION_KEY` os CPFs, os segredos de webhook e as chaves de IA ficam ilegíveis para sempre.
 
 ## 3. Atualizar
 
 ```bash
-bash /opt/leadify/app/infra/update.sh --check   # há versão nova? (lista o que mudou)
-bash /opt/leadify/app/infra/update.sh
+bash /opt/vendzen/app/infra/update.sh --check   # há versão nova? (lista o que mudou)
+bash /opt/vendzen/app/infra/update.sh
 ```
 
 Em ordem: backup → código novo (`main` do GitHub) → imagens daquela versão (baixadas do GHCR, ou
@@ -117,7 +117,7 @@ script volta para o código e as imagens anteriores e mostra os logs. Imagens de
 apagadas (fica só a anterior).
 
 Cada commit verde do `main` publica `ghcr.io/<dono>/<repo>-web` e `-worker` com a tag
-`sha-<commit>`. As variáveis `LEADIFY_IMAGES` (outro registro) e `LEADIFY_BUILD=1` (sempre compilar)
+`sha-<commit>`. As variáveis `VENDZEN_IMAGES` (outro registro) e `VENDZEN_BUILD=1` (sempre compilar)
 mudam isso.
 
 **As migrations não voltam.** Por isso toda migration tem de ser compatível com o código
@@ -130,11 +130,11 @@ anterior (regra para quem desenvolve):
 - Trocar o tipo de uma coluna: coluna nova + cópia + troca do código + remoção depois.
 
 Se uma migration falhar, nada daquele arquivo fica aplicado (cada arquivo roda numa transação) e o
-app antigo continua no ar. Veja `lfy logs migrate`.
+app antigo continua no ar. Veja `vzn logs migrate`.
 
 ## 4. Backup
 
-Automático todo dia às 03:30 (`/etc/cron.d/leadify-backup`). Cada backup é uma pasta com:
+Automático todo dia às 03:30 (`/etc/cron.d/vendzen-backup`). Cada backup é uma pasta com:
 
 | Arquivo             | Conteúdo                                                  |
 |---------------------|-----------------------------------------------------------|
@@ -149,8 +149,8 @@ vazamento completo. Guarde o `.env` no gerenciador de senhas (seção 2) e o bac
 Ficam os 7 últimos diários e os 4 últimos semanais (domingo). Backup na hora:
 
 ```bash
-bash /opt/leadify/app/infra/backup.sh
-tail -n 20 /var/log/leadify-backup.log    # o do cron
+bash /opt/vendzen/app/infra/backup.sh
+tail -n 20 /var/log/vendzen-backup.log    # o do cron
 ```
 
 ### Baixar uma cópia para o seu computador
@@ -163,9 +163,9 @@ No seu computador (PowerShell ou terminal):
 
 ```bash
 # lista os backups
-ssh root@IP-DA-VPS ls -1 /opt/leadify/backups/daily
+ssh root@IP-DA-VPS ls -1 /opt/vendzen/backups/daily
 # baixa o mais recente (troque o nome)
-scp -r root@IP-DA-VPS:/opt/leadify/backups/daily/leadify-20261203-033000 .
+scp -r root@IP-DA-VPS:/opt/vendzen/backups/daily/vendzen-20261203-033000 .
 ```
 
 ## 5. Restaurar
@@ -173,7 +173,7 @@ scp -r root@IP-DA-VPS:/opt/leadify/backups/daily/leadify-20261203-033000 .
 Para voltar a VPS para um backup (apaga os dados atuais):
 
 ```bash
-bash /opt/leadify/app/infra/restore.sh /opt/leadify/backups/daily/leadify-20261203-033000
+bash /opt/vendzen/app/infra/restore.sh /opt/vendzen/backups/daily/vendzen-20261203-033000
 ```
 
 O script:
@@ -189,7 +189,7 @@ O script:
 6. Sobe tudo de novo.
 
 Depois de restaurar, mensagens que chegaram no WhatsApp entre o backup e agora não estão no
-Leadify (ficam só no celular).
+Vendzen (ficam só no celular).
 
 ## 6. A VPS sumiu (recuperação do zero)
 
@@ -200,18 +200,18 @@ Você precisa de: um backup baixado (seção 4) e a cópia do `.env` do gerencia
    segredos novos):
 
    ```bash
-   git clone https://github.com/gustavokeboy/leadify.git /opt/leadify/app
-   mkdir -p /opt/leadify && chmod 700 /opt/leadify
-   # do seu computador: o .env guardado →  scp leadify.env root@IP-NOVO:/opt/leadify/.env
-   # e a pasta do backup               →  scp -r leadify-AAAAMMDD-HHMMSS root@IP-NOVO:/opt/leadify/
-   chmod 600 /opt/leadify/.env
-   bash /opt/leadify/app/infra/install.sh
+   git clone https://github.com/gustavokeboy/vendzen.git /opt/vendzen/app
+   mkdir -p /opt/vendzen && chmod 700 /opt/vendzen
+   # do seu computador: o .env guardado →  scp vendzen.env root@IP-NOVO:/opt/vendzen/.env
+   # e a pasta do backup               →  scp -r vendzen-AAAAMMDD-HHMMSS root@IP-NOVO:/opt/vendzen/
+   chmod 600 /opt/vendzen/.env
+   bash /opt/vendzen/app/infra/install.sh
    ```
 
 3. Restaure:
 
    ```bash
-   bash /opt/leadify/app/infra/restore.sh /opt/leadify/leadify-AAAAMMDD-HHMMSS
+   bash /opt/vendzen/app/infra/restore.sh /opt/vendzen/vendzen-AAAAMMDD-HHMMSS
    ```
 
 4. Entre no app, confira as conexões de WhatsApp (se alguma pedir QR, leia de novo) e mande uma
@@ -227,12 +227,12 @@ Faça um backup antes. Para o e-mail, o domínio e ajustes do worker use o `set-
 abrir o arquivo e recria os serviços:
 
 ```bash
-bash infra/set-env.sh SMTP_HOST smtp.novo.com     # valores comuns (LEADIFY_DOMAIN, SMTP_*, LOG_LEVEL, WORKER_CONCURRENCY)
+bash infra/set-env.sh SMTP_HOST smtp.novo.com     # valores comuns (VENDZEN_DOMAIN, SMTP_*, LOG_LEVEL, WORKER_CONCURRENCY)
 bash infra/set-env.sh --secret SMTP_PASS          # senha: digitada sem aparecer
 bash infra/set-env.sh --check SMTP_PASS           # está preenchida? (sem mostrar)
 ```
 
-Os outros segredos abaixo se trocam editando o `.env` à mão e rodando `lfy up -d` em seguida.
+Os outros segredos abaixo se trocam editando o `.env` à mão e rodando `vzn up -d` em seguida.
 
 | Segredo               | Pode trocar?                       | Efeito                                         |
 |-----------------------|------------------------------------|------------------------------------------------|
@@ -249,12 +249,12 @@ troca na tela de configurações da IA.
 ## 8. Dia a dia
 
 ```bash
-lfy ps                       # estado dos serviços (web e worker devem estar "healthy")
-lfy logs -f --tail 100 web   # logs do app
-lfy logs -f --tail 100 worker
-lfy restart worker           # reinicia só o worker
+vzn ps                       # estado dos serviços (web e worker devem estar "healthy")
+vzn logs -f --tail 100 web   # logs do app
+vzn logs -f --tail 100 worker
+vzn restart worker           # reinicia só o worker
 df -h /                      # disco (mídia e backups crescem)
-du -sh /opt/leadify/backups
+du -sh /opt/vendzen/backups
 ```
 
 - O worker grava um sinal de vida a cada volta; se travar, o Docker marca `unhealthy`.

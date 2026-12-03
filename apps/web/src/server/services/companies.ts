@@ -7,8 +7,8 @@ import {
   paginationSchema,
   updateCompanySchema,
   uuidSchema,
-} from "@leadify/core";
-import { sql } from "@leadify/db";
+} from "@vendzen/core";
+import { sql } from "@vendzen/db";
 import { z } from "zod";
 import { assertCan, db, type RequestCtx } from "../context";
 import { asOrg, checkCustomFields, customFieldDefs, decodeCursor, ensureTags, likeTerm, notFound, page, pg } from "./crm-common";

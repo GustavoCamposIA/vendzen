@@ -12,8 +12,8 @@ import {
   toSnake,
   uuidSchema,
   type Permission,
-} from "@leadify/core";
-import { withOrg } from "@leadify/db";
+} from "@vendzen/core";
+import { withOrg } from "@vendzen/db";
 import { logger, scrub } from "@/lib/logger";
 import type { RequestCtx } from "./context";
 import { getAuthUser, getMemberships, getMfaState } from "./session";

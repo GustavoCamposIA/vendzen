@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Leadify — backup (ADR 0025): banco inteiro (pg_dump, inclui Auth e Storage), arquivos do Storage
+# Vendzen — backup (ADR 0025): banco inteiro (pg_dump, inclui Auth e Storage), arquivos do Storage
 # e sessões do WhatsApp. O .env NÃO vai junto (guarde-o à parte, no gerenciador de senhas): o backup
-# leva só a impressão digital da DATA_ENCRYPTION_KEY para o restore conferir. Guarda 7 diários e 4 semanais em /opt/leadify/backups (só na VPS:
+# leva só a impressão digital da DATA_ENCRYPTION_KEY para o restore conferir. Guarda 7 diários e 4 semanais em /opt/vendzen/backups (só na VPS:
 # baixe uma cópia de vez em quando, docs/operacao.md). O cron do install.sh roda às 03:30.
 set -euo pipefail
 
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-DEST="${LEADIFY_BACKUPS:-$BASE_DIR/backups}"
+DEST="${VENDZEN_BACKUPS:-$BASE_DIR/backups}"
 
 stamp="$(date +%Y%m%d-%H%M%S)"
 umask 077
 mkdir -p "$DEST/daily" "$DEST/weekly"
-work="$DEST/daily/leadify-$stamp"
+work="$DEST/daily/vendzen-$stamp"
 mkdir "$work"
 trap 'rm -rf "$work"' ERR
 
@@ -35,12 +35,12 @@ du -sh "$work" | awk '{print "tamanho: " $1}'
 
 # Domingo também vira semanal.
 if [ "$(date +%u)" = "7" ]; then
-  cp -al "$work" "$DEST/weekly/leadify-$stamp"
+  cp -al "$work" "$DEST/weekly/vendzen-$stamp"
 fi
 
 # Rotação: 7 diários e 4 semanais (o nome tem a data, então a ordem alfabética é a cronológica).
 prune() {
-  find "$1" -mindepth 1 -maxdepth 1 -type d -name 'leadify-*' | sort -r | tail -n +"$(($2 + 1))" | xargs -r rm -rf
+  find "$1" -mindepth 1 -maxdepth 1 -type d -name 'vendzen-*' | sort -r | tail -n +"$(($2 + 1))" | xargs -r rm -rf
 }
 prune "$DEST/daily" 7
 prune "$DEST/weekly" 4

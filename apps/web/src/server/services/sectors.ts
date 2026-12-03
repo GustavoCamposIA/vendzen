@@ -6,8 +6,8 @@ import {
   sectorMemberSchema,
   sectorSchema,
   uuidSchema,
-} from "@leadify/core";
-import { sql } from "@leadify/db";
+} from "@vendzen/core";
+import { sql } from "@vendzen/db";
 import { assertCan, db, type RequestCtx } from "../context";
 import { notFound, pg } from "./crm-common";
 

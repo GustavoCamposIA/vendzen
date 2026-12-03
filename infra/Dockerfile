@@ -1,6 +1,6 @@
-# Imagens de produção do Leadify (ADR 0025). Contexto de build: a raiz do repositório.
-#   docker build -f infra/Dockerfile --target web    -t leadify-web .
-#   docker build -f infra/Dockerfile --target worker -t leadify-worker .
+# Imagens de produção do Vendzen (ADR 0025). Contexto de build: a raiz do repositório.
+#   docker build -f infra/Dockerfile --target web    -t vendzen-web .
+#   docker build -f infra/Dockerfile --target worker -t vendzen-worker .
 # A imagem não leva segredo nem domínio: tudo vem do ambiente em tempo de execução.
 
 ARG NODE_IMAGE=node:22-slim
@@ -22,7 +22,7 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 # --- código + build do Next em modo standalone --------------------------------
 FROM deps AS build
 COPY . .
-ENV LEADIFY_STANDALONE=1
+ENV VENDZEN_STANDALONE=1
 RUN pnpm --filter web build
 
 # --- web: só o servidor standalone ---------------------------------------------

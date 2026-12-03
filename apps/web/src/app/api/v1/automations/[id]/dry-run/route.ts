@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { uuidSchema } from "@leadify/core";
+import { uuidSchema } from "@vendzen/core";
 import { apiRoute } from "@/server/api";
 import { dryRunAutomation, getAutomationRule } from "@/server/services/automations";
 

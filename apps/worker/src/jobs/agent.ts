@@ -11,7 +11,7 @@ import {
   type LoopResult,
   type ToolExecution,
   type ToolUse,
-} from "@leadify/ai";
+} from "@vendzen/ai";
 import {
   AI_TOOL_DEFINITIONS,
   AppError,
@@ -36,9 +36,9 @@ import {
   type AiToolName,
   type CustomFieldDefLike,
   type ModelPricing,
-} from "@leadify/core";
-import { decryptPii } from "@leadify/core/pii";
-import { sql, withOrg, type Job, type Tx } from "@leadify/db";
+} from "@vendzen/core";
+import { decryptPii } from "@vendzen/core/pii";
+import { sql, withOrg, type Job, type Tx } from "@vendzen/db";
 import { integrationSecretKeys } from "../integrations";
 import { logger } from "../logger";
 import { readySources, searchKnowledge } from "./knowledge";

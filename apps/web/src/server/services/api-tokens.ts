@@ -9,8 +9,8 @@ import {
   sha256Hex,
   uuidSchema,
   type OrgRole,
-} from "@leadify/core";
-import { withService } from "@leadify/db";
+} from "@vendzen/core";
+import { withService } from "@vendzen/db";
 import { assertCan, db, type RequestCtx } from "../context";
 
 const TOKEN_COLUMNS = [

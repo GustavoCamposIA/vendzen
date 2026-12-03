@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { closeTestDb, getTestDb } from "@leadify/db/testing";
+import { closeTestDb, getTestDb } from "@vendzen/db/testing";
 import { ORG_A, PASSWORD, USERS, expectAccessible, signIn } from "./helpers";
 
 // Instalação própria (ADR 0026): cadastro só por convite e só o admin cria empresa.

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Loader2Icon } from "lucide-react";
-import { CHANNEL_STATUS_LABELS } from "@leadify/core";
+import { CHANNEL_STATUS_LABELS } from "@vendzen/core";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";

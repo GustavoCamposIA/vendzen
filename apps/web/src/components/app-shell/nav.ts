@@ -1,4 +1,4 @@
-import type { Permission } from "@leadify/core";
+import type { Permission } from "@vendzen/core";
 
 /**
  * Navegação lateral. TODA tela do app precisa de uma entrada aqui (spec §4: nenhuma

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PlusIcon, SettingsIcon } from "lucide-react";
-import { can } from "@leadify/core";
+import { can } from "@vendzen/core";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { Field, FormDialog, SELECT_CLASS, SelectField } from "@/components/form";

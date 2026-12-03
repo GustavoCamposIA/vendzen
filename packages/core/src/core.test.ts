@@ -100,7 +100,7 @@ describe("dinheiro", () => {
 describe("schemas", () => {
   it("exige senha forte", () => {
     expect(passwordSchema.safeParse("fraca").success).toBe(false);
-    expect(passwordSchema.safeParse("Leadify-dev-123").success).toBe(true);
+    expect(passwordSchema.safeParse("Vendzen-dev-123").success).toBe(true);
   });
 
   it("aplica defaults do token", () => {

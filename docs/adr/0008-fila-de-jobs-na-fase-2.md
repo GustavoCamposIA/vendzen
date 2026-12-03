@@ -11,7 +11,7 @@ O plano colocava a tabela `jobs` e o worker na Fase 3, junto com o WhatsApp. A F
 - A tabela `jobs` e o worker (ADR 0003) entram na Fase 2, em `apps/worker`.
 - Jobs são criados **por trigger** no mesmo commit da mudança que os origina: importação confirmada (`imports.status = 'queued'`) e empresa com CNPJ novo. O trigger só grava a linha e faz `pg_notify`; **nunca faz HTTP**.
 - `dedupe_key` com índice único parcial enquanto o job está `pending`/`running`.
-- O worker pega jobs com `FOR UPDATE SKIP LOCKED`, acorda por `LISTEN leadify_jobs` (com varredura de segurança a cada poucos segundos), reprocessa com backoff exponencial e, ao esgotar as tentativas, marca `status = 'dead'` (dead-letter visível).
+- O worker pega jobs com `FOR UPDATE SKIP LOCKED`, acorda por `LISTEN vendzen_jobs` (com varredura de segurança a cada poucos segundos), reprocessa com backoff exponencial e, ao esgotar as tentativas, marca `status = 'dead'` (dead-letter visível).
 - O job roda com `withOrg({ orgId: job.organization_id })`, com o criador da importação como ator na auditoria.
 
 ## Consequências

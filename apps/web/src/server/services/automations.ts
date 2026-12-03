@@ -17,9 +17,9 @@ import {
   type AutomationAction,
   type AutomationRuleInput,
   type AutomationSnapshot,
-} from "@leadify/core";
-import { encryptPii } from "@leadify/core/pii";
-import { sql, type Tx } from "@leadify/db";
+} from "@vendzen/core";
+import { encryptPii } from "@vendzen/core/pii";
+import { sql, type Tx } from "@vendzen/db";
 import { integrationSecretKeys } from "@/server/integrations";
 import { assertCan, db, type RequestCtx } from "../context";
 import { asOrg, listMemberOptions, notFound, pg } from "./crm-common";

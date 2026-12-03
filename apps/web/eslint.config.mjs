@@ -13,9 +13,9 @@ const eslintConfig = defineConfig([
         "error",
         {
           paths: [
-            { name: "@leadify/db/testing", message: "Utilitários de teste não entram no app." },
-            { name: "pg", message: "Acesse o banco só por withUser/withOrg/withService (@leadify/db)." },
-            { name: "kysely", importNames: ["Kysely"], message: "Não crie conexões no app; use @leadify/db." },
+            { name: "@vendzen/db/testing", message: "Utilitários de teste não entram no app." },
+            { name: "pg", message: "Acesse o banco só por withUser/withOrg/withService (@vendzen/db)." },
+            { name: "kysely", importNames: ["Kysely"], message: "Não crie conexões no app; use @vendzen/db." },
           ],
         },
       ],

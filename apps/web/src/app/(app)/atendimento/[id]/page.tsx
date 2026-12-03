@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PlusIcon } from "lucide-react";
-import { can, formatPhone, isAppError, uuidSchema } from "@leadify/core";
+import { can, formatPhone, isAppError, uuidSchema } from "@vendzen/core";
 import { Field, FormDialog, SelectField } from "@/components/form";
 import { ContactPicker } from "@/components/crm/pickers";
 import { LeadStatusBadge, money } from "@/components/crm/ui";

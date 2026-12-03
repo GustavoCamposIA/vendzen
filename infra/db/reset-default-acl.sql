@@ -1,4 +1,4 @@
--- Leadify (ADR 0025) — só para o restore.sh, num banco recém-criado, ANTES do pg_restore.
+-- Vendzen (ADR 0025) — só para o restore.sh, num banco recém-criado, ANTES do pg_restore.
 -- O pg_dump grava os grants de cada objeto e os "default privileges" em relação ao padrão embutido
 -- do Postgres (só o dono). Já a imagem do Supabase nasce com default privileges que dão tudo a
 -- anon/authenticated/service_role. Sem este reset, as tabelas recriadas pelo pg_restore herdariam

@@ -2,10 +2,10 @@
 
 > Pré-requisito: Docker Desktop rodando. Na raiz do projeto:
 > `pnpm install` → `pnpm db:reset` (aplica a migration da Fase 3a e o seed) → `pnpm env:local` (acrescenta `WAHA_URL`, `WAHA_API_KEY` e `WAHA_WEBHOOK_BASE_URL` ao seu `.env.local`) → `pnpm waha:start` (sobe o WAHA em http://127.0.0.1:3100) → `pnpm dev` (web e worker).
-> Senha de todos os usuários de teste: `Leadify-dev-123`. Você precisa de um celular com WhatsApp (o número que vai ser pareado) e de outro WhatsApp para fazer o papel do cliente.
+> Senha de todos os usuários de teste: `Vendzen-dev-123`. Você precisa de um celular com WhatsApp (o número que vai ser pareado) e de outro WhatsApp para fazer o papel do cliente.
 
 ## 0. Testes automáticos (antes de tudo)
-- [ ] `pnpm lint && pnpm typecheck && pnpm test` passam (inclui a normalização dos eventos do WAHA e o HMAC em `@leadify/channels`).
+- [ ] `pnpm lint && pnpm typecheck && pnpm test` passam (inclui a normalização dos eventos do WAHA e o HMAC em `@vendzen/channels`).
 - [ ] `pnpm test:db` passa:
   - banco: isolamento nas tabelas novas, visibilidade de conversa por papel, segredo do webhook ilegível, unicidade de `event_log` e de `external_id`;
   - worker com um WAHA falso: entrada de mensagem sem duplicar, `@lid`, acks, envio em ordem, erros legíveis, mídia no Storage.
@@ -39,7 +39,7 @@ Como `atendente@sorriso.test`:
 3. Escreva e pressione **Enter** → a mensagem aparece com o relógio (na fila), depois ✓ (enviada), ✓✓ (entregue) e ✓✓ azul quando o cliente lê. **Shift+Enter** quebra a linha.
 4. Passe o mouse numa mensagem do cliente → **Responder** → a resposta chega no celular citando a mensagem.
 5. Clique no clipe → anexe uma imagem e um PDF → chegam no celular.
-6. Mande uma mensagem pelo **celular pareado** (não pelo Leadify) → ela aparece na conversa como enviada.
+6. Mande uma mensagem pelo **celular pareado** (não pelo Vendzen) → ela aparece na conversa como enviada.
 7. **Resolver** → a conversa sai das "Abertas". O cliente escreve de novo → ela reabre sozinha.
 8. Com o leitor de tela ligado, uma mensagem nova do cliente é anunciada ("Nova mensagem de …").
 

@@ -31,7 +31,7 @@ function bridge(target: string): NextResponse {
   const safe = target.replace(/[<>"']/g, "");
   const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=${safe}">
-<title>Leadify</title></head><body style="font-family:system-ui,sans-serif;padding:2rem">
+<title>Vendzen</title></head><body style="font-family:system-ui,sans-serif;padding:2rem">
 <p>Redirecionando… <a href="${safe}">continuar</a></p></body></html>`;
   return new NextResponse(html, {
     status: 200,

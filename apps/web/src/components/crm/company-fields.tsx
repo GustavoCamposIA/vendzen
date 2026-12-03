@@ -1,4 +1,4 @@
-import { formatCnpj, formatPhone } from "@leadify/core";
+import { formatCnpj, formatPhone } from "@vendzen/core";
 import { Field } from "@/components/form";
 
 type Company = {

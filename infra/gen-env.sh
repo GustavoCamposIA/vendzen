@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Leadify (ADR 0025): gera o arquivo de ambiente de produção com segredos novos.
+# Vendzen (ADR 0025): gera o arquivo de ambiente de produção com segredos novos.
 #   infra/gen-env.sh <arquivo> <domínio> <tls: e-mail do Let's Encrypt | internal>
 # As variáveis SMTP_* vêm do ambiente (o install.sh pergunta). Nunca sobrescreve um arquivo que
 # já existe: trocar DATA_ENCRYPTION_KEY ou JWT_SECRET de uma instalação em uso perde dados/sessões.
@@ -34,12 +34,12 @@ jwt() {
 jwt_secret="$(hex 32)"
 umask 077
 cat >"$out" <<EOF
-# Leadify — ambiente de produção. Gerado em $(date -u +%Y-%m-%dT%H:%M:%SZ) por infra/gen-env.sh.
+# Vendzen — ambiente de produção. Gerado em $(date -u +%Y-%m-%dT%H:%M:%SZ) por infra/gen-env.sh.
 # GUARDE UMA CÓPIA FORA DO SERVIDOR (gerenciador de senhas). Sem a DATA_ENCRYPTION_KEY os CPFs e
 # as chaves de IA cadastradas ficam ilegíveis para sempre.
 
-LEADIFY_DOMAIN=${domain}
-LEADIFY_TLS=${tls}
+VENDZEN_DOMAIN=${domain}
+VENDZEN_TLS=${tls}
 
 # Banco e Supabase (Auth/Storage)
 POSTGRES_PASSWORD=$(hex 24)
@@ -57,7 +57,7 @@ SMTP_HOST=${SMTP_HOST:-}
 SMTP_PORT=${SMTP_PORT:-587}
 SMTP_USER=${SMTP_USER:-}
 SMTP_PASS='${SMTP_PASS:-}'
-SMTP_FROM=${SMTP_FROM:-Leadify <nao-responda@${domain}>}
+SMTP_FROM=${SMTP_FROM:-Vendzen <nao-responda@${domain}>}
 SMTP_ADMIN_EMAIL=${SMTP_ADMIN_EMAIL:-nao-responda@${domain}}
 
 LOG_LEVEL=info

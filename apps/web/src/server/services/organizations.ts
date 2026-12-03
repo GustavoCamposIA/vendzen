@@ -6,8 +6,8 @@ import {
   createOrganizationSchema,
   fromPgError,
   updateOrganizationSchema,
-} from "@leadify/core";
-import { sql, withUser } from "@leadify/db";
+} from "@vendzen/core";
+import { sql, withUser } from "@vendzen/db";
 import { isProd } from "@/lib/env";
 import { ACTIVE_ORG_COOKIE } from "@/lib/supabase/cookies";
 import { CURRENT_PHASE } from "@/components/app-shell/nav";

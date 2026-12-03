@@ -1,6 +1,6 @@
 import "server-only";
-import { AppError, can, type OrgRole, type Permission } from "@leadify/core";
-import { withUser, type Tx } from "@leadify/db";
+import { AppError, can, type OrgRole, type Permission } from "@vendzen/core";
+import { withUser, type Tx } from "@vendzen/db";
 
 /**
  * Contexto de uma requisição autenticada dentro de uma organização.

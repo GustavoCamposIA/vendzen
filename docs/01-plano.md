@@ -1,4 +1,4 @@
-# Leadify — Plano técnico v0 (**aprovado em 2026-12-02**)
+# Vendzen — Plano técnico v0 (**aprovado em 2026-12-02**)
 
 > **Respostas do dono (2026-12-02):** ajustes da seção 5 aprovados · dev local com Docker Desktop · WAHA gratuito (≥ 2026.6.1) · distribuição: **SaaS hospedado pelo dono** (cadastro self-service de organizações; billing e `/admin` sobem de prioridade, instalador vira deploy interno) · `git init` local, GitHub depois.
 
@@ -166,7 +166,7 @@ Funções: `app.user_org_ids()`, `app.has_role(org, role)`, `app.is_platform_adm
 | LGPD × backups: o anonimizado continua nos backups antigos | Médio | Retenção de backup documentada e reaplicação das anonimizações após restore (tabela de marcas de apagamento) |
 | Escopo: 10 fases, cerca de 120 tabelas | Alto | Fases fechadas e demonstráveis; nada fora da fase atual sem ADR |
 | Ambiente local: esta máquina (Windows) não tem Docker nem Supabase CLI | Bloqueia a Fase 1 | Ver seção 8 |
-| O nome "Leadify" já é usado por outros produtos | Baixo/médio | Verificar marca no INPI e domínio antes de investir em identidade visual |
+| O nome "Vendzen" já é usado por outros produtos | Baixo/médio | Verificar marca no INPI e domínio antes de investir em identidade visual |
 
 ---
 

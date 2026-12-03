@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Field } from "@/components/form";
-import { formatPhone } from "@leadify/core";
+import { formatPhone } from "@vendzen/core";
 import { searchCompaniesAction, searchContactsAction } from "@/app/(app)/crm/actions";
 
 type Option = { id: string; name: string; phone_e164?: string | null; email?: string | null };

@@ -1,4 +1,4 @@
-import type { Job } from "@leadify/db";
+import type { Job } from "@vendzen/db";
 
 /** Erro que não adianta tentar de novo (dado inválido, recurso apagado): vai direto para "dead". */
 export class PermanentError extends Error {

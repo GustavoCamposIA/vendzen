@@ -1,8 +1,8 @@
-# Leadify em produção numa VPS (ADR 0025). Sobe com infra/install.sh; atualiza com infra/update.sh.
-#   docker compose -f infra/docker-compose.prod.yml --env-file /opt/leadify/.env up -d
+# Vendzen em produção numa VPS (ADR 0025). Sobe com infra/install.sh; atualiza com infra/update.sh.
+#   docker compose -f infra/docker-compose.prod.yml --env-file /opt/vendzen/.env up -d
 # Só o Caddy publica portas (80/443). Banco, Auth, Storage e WAHA ficam na rede interna.
 # Mesmas versões do Supabase local (supabase start) para dev e produção se comportarem igual.
-name: leadify
+name: vendzen
 
 x-logging: &logging
   driver: json-file
@@ -10,11 +10,11 @@ x-logging: &logging
 
 x-app-env: &app-env
   NODE_ENV: production
-  APP_URL: https://${LEADIFY_DOMAIN:?defina LEADIFY_DOMAIN}
+  APP_URL: https://${VENDZEN_DOMAIN:?defina VENDZEN_DOMAIN}
   APP_SECRET: ${APP_SECRET:?}
   DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?}
   # O app fala com o Auth/Storage pelo endereço público: dentro da rede o domínio aponta para o Caddy.
-  NEXT_PUBLIC_SUPABASE_URL: https://${LEADIFY_DOMAIN}
+  NEXT_PUBLIC_SUPABASE_URL: https://${VENDZEN_DOMAIN}
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${ANON_KEY:?}
   SUPABASE_SECRET_KEY: ${SERVICE_ROLE_KEY:?}
   DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?}@db:5432/postgres
@@ -29,7 +29,7 @@ x-app-env: &app-env
   LOG_LEVEL: ${LOG_LEVEL:-info}
   # Só no teste local com `tls internal`: certificado raiz da CA do Caddy montado por um override
   # (docs/fases/fase-5c-verificacao.md). Em produção fica vazio (Let's Encrypt é confiável).
-  NODE_EXTRA_CA_CERTS: ${LEADIFY_EXTRA_CA:-}
+  NODE_EXTRA_CA_CERTS: ${VENDZEN_EXTRA_CA:-}
 
 services:
   db:
@@ -48,7 +48,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?}
       JWT_EXP: 3600
     volumes:
-      - ./db/roles.sql:/docker-entrypoint-initdb.d/init-scripts/99-leadify-roles.sql:ro
+      - ./db/roles.sql:/docker-entrypoint-initdb.d/init-scripts/99-vendzen-roles.sql:ro
       - db-data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "postgres", "-h", "localhost"]
@@ -65,11 +65,11 @@ services:
     environment:
       GOTRUE_API_HOST: 0.0.0.0
       GOTRUE_API_PORT: 9999
-      API_EXTERNAL_URL: https://${LEADIFY_DOMAIN}/auth/v1
+      API_EXTERNAL_URL: https://${VENDZEN_DOMAIN}/auth/v1
       GOTRUE_DB_DRIVER: postgres
       GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${POSTGRES_PASSWORD}@db:5432/postgres
-      GOTRUE_SITE_URL: https://${LEADIFY_DOMAIN}
-      GOTRUE_URI_ALLOW_LIST: https://${LEADIFY_DOMAIN}/**
+      GOTRUE_SITE_URL: https://${VENDZEN_DOMAIN}
+      GOTRUE_URI_ALLOW_LIST: https://${VENDZEN_DOMAIN}/**
       GOTRUE_DISABLE_SIGNUP: "false"
       GOTRUE_JWT_ADMIN_ROLES: service_role
       GOTRUE_JWT_AUD: authenticated
@@ -81,17 +81,17 @@ services:
       GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: "false"
       GOTRUE_SECURITY_MANUAL_LINKING_ENABLED: "false"
       # Em produção o e-mail precisa ser confirmado (no dev não precisa).
-      GOTRUE_MAILER_AUTOCONFIRM: ${LEADIFY_AUTOCONFIRM:-false}
+      GOTRUE_MAILER_AUTOCONFIRM: ${VENDZEN_AUTOCONFIRM:-false}
       GOTRUE_MAILER_SECURE_EMAIL_CHANGE_ENABLED: "true"
       GOTRUE_MAILER_OTP_EXP: 3600
       GOTRUE_MAILER_OTP_LENGTH: 6
-      GOTRUE_MAILER_URLPATHS_CONFIRMATION: https://${LEADIFY_DOMAIN}/auth/v1/verify
-      GOTRUE_MAILER_URLPATHS_INVITE: https://${LEADIFY_DOMAIN}/auth/v1/verify
-      GOTRUE_MAILER_URLPATHS_RECOVERY: https://${LEADIFY_DOMAIN}/auth/v1/verify
-      GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: https://${LEADIFY_DOMAIN}/auth/v1/verify
-      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: Confirme seu e-mail no Leadify
-      GOTRUE_MAILER_SUBJECTS_RECOVERY: Redefinir sua senha do Leadify
-      GOTRUE_MAILER_SUBJECTS_EMAIL_CHANGE: Confirme seu novo e-mail no Leadify
+      GOTRUE_MAILER_URLPATHS_CONFIRMATION: https://${VENDZEN_DOMAIN}/auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_INVITE: https://${VENDZEN_DOMAIN}/auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_RECOVERY: https://${VENDZEN_DOMAIN}/auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: https://${VENDZEN_DOMAIN}/auth/v1/verify
+      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: Confirme seu e-mail no Vendzen
+      GOTRUE_MAILER_SUBJECTS_RECOVERY: Redefinir sua senha do Vendzen
+      GOTRUE_MAILER_SUBJECTS_EMAIL_CHANGE: Confirme seu novo e-mail no Vendzen
       # Modelos servidos pelo Caddy só na rede interna (supabase/templates).
       GOTRUE_MAILER_TEMPLATES_CONFIRMATION: http://caddy:8088/email/confirmation.html
       GOTRUE_MAILER_TEMPLATES_RECOVERY: http://caddy:8088/email/recovery.html
@@ -101,7 +101,7 @@ services:
       GOTRUE_SMTP_USER: ${SMTP_USER:-}
       GOTRUE_SMTP_PASS: ${SMTP_PASS:-}
       GOTRUE_SMTP_ADMIN_EMAIL: ${SMTP_ADMIN_EMAIL:?}
-      GOTRUE_SMTP_SENDER_NAME: Leadify
+      GOTRUE_SMTP_SENDER_NAME: Vendzen
       GOTRUE_SMTP_MAX_FREQUENCY: 1s
       GOTRUE_PASSWORD_MIN_LENGTH: 10
       GOTRUE_PASSWORD_REQUIRED_CHARACTERS: "abcdefghijklmnopqrstuvwxyz:ABCDEFGHIJKLMNOPQRSTUVWXYZ:0123456789"
@@ -179,7 +179,7 @@ services:
       - ../supabase/migrations:/migrations:ro
 
   web:
-    image: ${LEADIFY_IMAGES:-leadify}-web:${LEADIFY_IMAGE_TAG:-latest}
+    image: ${VENDZEN_IMAGES:-vendzen}-web:${VENDZEN_IMAGE_TAG:-latest}
     build: { context: .., dockerfile: infra/Dockerfile, target: web }
     restart: unless-stopped
     logging: *logging
@@ -188,7 +188,7 @@ services:
     environment: *app-env
 
   worker:
-    image: ${LEADIFY_IMAGES:-leadify}-worker:${LEADIFY_IMAGE_TAG:-latest}
+    image: ${VENDZEN_IMAGES:-vendzen}-worker:${VENDZEN_IMAGE_TAG:-latest}
     build: { context: .., dockerfile: infra/Dockerfile, target: worker }
     restart: unless-stopped
     logging: *logging
@@ -225,9 +225,9 @@ services:
       - "443:443"
       - "443:443/udp"
     environment:
-      LEADIFY_DOMAIN: ${LEADIFY_DOMAIN}
+      VENDZEN_DOMAIN: ${VENDZEN_DOMAIN}
       # E-mail do Let's Encrypt, ou "internal" para o teste local (certificado da CA do Caddy).
-      LEADIFY_TLS: ${LEADIFY_TLS:?defina LEADIFY_TLS (e-mail do Let's Encrypt ou internal)}
+      VENDZEN_TLS: ${VENDZEN_TLS:?defina VENDZEN_TLS (e-mail do Let's Encrypt ou internal)}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ../supabase/templates:/srv/email:ro
@@ -236,7 +236,7 @@ services:
     networks:
       default:
         # Dentro da rede o domínio público cai no Caddy (o app chama o Auth/Storage por ele).
-        aliases: ["${LEADIFY_DOMAIN}"]
+        aliases: ["${VENDZEN_DOMAIN}"]
 
 volumes:
   db-data:

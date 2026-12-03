@@ -1,6 +1,6 @@
 import "server-only";
-import { WahaClient } from "@leadify/channels";
-import { deriveSecretKeys, type PiiKeys } from "@leadify/core/pii";
+import { WahaClient } from "@vendzen/channels";
+import { deriveSecretKeys, type PiiKeys } from "@vendzen/core/pii";
 import { env } from "@/lib/env";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 

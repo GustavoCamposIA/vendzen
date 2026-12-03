@@ -1,12 +1,12 @@
 # Fase 5 — Captação e automações · Roteiro de verificação manual
 
 > Pré-requisito: o da [Fase 3a](fase-3a-verificacao.md) (`pnpm db:start`, `pnpm env:local`, `pnpm waha:start`, `pnpm dev` e um número pareado em **Canais → Conexões**).
-> Senha de todos os usuários de teste: `Leadify-dev-123`.
+> Senha de todos os usuários de teste: `Vendzen-dev-123`.
 > Decisões desta fase: [ADR 0022](../adr/0022-captacao-por-url-secreta.md) (captação) e [ADR 0023](../adr/0023-motor-de-automacoes.md) (automações).
 > Tudo fica em **Canais → Webhooks e automações**, com as abas **Automações**, **Receber dados** e **Atividade**. Só gerente e admin veem.
 
 ## 0. Testes automáticos (antes de tudo)
-- [ ] `pnpm lint && pnpm typecheck && pnpm test` passam. Em `@leadify/core` isso cobre:
+- [ ] `pnpm lint && pnpm typecheck && pnpm test` passam. Em `@vendzen/core` isso cobre:
   - extração por caminho, os modelos de mapeamento, a isca e o tempo mínimo do formulário;
   - o avaliador de condições (operadores, fuso, horário), as variáveis do texto e os esquemas das regras.
 - [ ] `pnpm test:db` passa.
@@ -53,8 +53,8 @@ Como `gerente@sorriso.test`, em **Canais → Webhooks e automações → Receber
 7. **Gerar nova URL** (confirma): a URL nova aparece uma vez, e a antiga responde **404** no `curl`.
 8. Desative a fonte (**Desativar**): a URL responde **410**.
 9. Exigir assinatura: em **Configuração**, marque **Exigir assinatura** e salve.
-   - O segredo aparece uma vez. Sem o cabeçalho `X-Leadify-Signature`, a URL responde **401**.
-   - n8n: nó HTTP Request com o cabeçalho `X-Leadify-Signature` = HMAC-SHA256 (hex) do corpo, usando o segredo.
+   - O segredo aparece uma vez. Sem o cabeçalho `X-Vendzen-Signature`, a URL responde **401**.
+   - n8n: nó HTTP Request com o cabeçalho `X-Vendzen-Signature` = HMAC-SHA256 (hex) do corpo, usando o segredo.
 
 ## 2. Formulário pronto no site (critério do MVP, com o seu celular)
 1. Em **Automações**, abra **Boas-vindas ao lead do site** (do seed).
@@ -87,7 +87,7 @@ Como `gerente@sorriso.test`, em **Canais → Webhooks e automações → Receber
    - Pôr `a` num contato gera a cadeia, que para na profundidade 3 com uma execução **Pulada** ("Cadeia de automações longa demais…").
 4. **Chamar webhook externo** com `https://webhook.site/<seu id>`:
    - o segredo aparece uma vez;
-   - a requisição chega com `X-Leadify-Signature: t=…,v1=…` e `Idempotency-Key`.
+   - a requisição chega com `X-Vendzen-Signature: t=…,v1=…` e `Idempotency-Key`.
    - Com `http://localhost:3000`, o passo dá **Erro** "Endereço interno ou reservado…".
 5. Regra que sempre falha (ex.: webhook para um domínio que não existe): depois de 20 falhas seguidas, fica **Pausada por erros**, e aparece a faixa vermelha na lista.
 

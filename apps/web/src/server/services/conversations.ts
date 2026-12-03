@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { MAX_OUTBOUND_MEDIA_BYTES, WahaError } from "@leadify/channels";
+import { MAX_OUTBOUND_MEDIA_BYTES, WahaError } from "@vendzen/channels";
 import {
   AppError,
   assignConversationSchema,
@@ -16,8 +16,8 @@ import {
   startConversationSchema,
   updateConversationSchema,
   uuidSchema,
-} from "@leadify/core";
-import { sql } from "@leadify/db";
+} from "@vendzen/core";
+import { sql } from "@vendzen/db";
 import { logger } from "@/lib/logger";
 import { assertCan, db, type RequestCtx } from "../context";
 import { mediaStorage, wahaClient } from "../integrations";

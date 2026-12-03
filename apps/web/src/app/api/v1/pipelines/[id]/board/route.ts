@@ -1,4 +1,4 @@
-import { AppError } from "@leadify/core";
+import { AppError } from "@vendzen/core";
 import { apiRoute } from "@/server/api";
 import { getBoard } from "@/server/services/pipelines";
 

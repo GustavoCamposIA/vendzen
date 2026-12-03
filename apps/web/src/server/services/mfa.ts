@@ -7,8 +7,8 @@ import {
   normalizeRecoveryCode,
   randomToken,
   sha256Hex,
-} from "@leadify/core";
-import { withService, sql } from "@leadify/db";
+} from "@vendzen/core";
+import { withService, sql } from "@vendzen/db";
 import { env, isProd } from "@/lib/env";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { TRUSTED_DEVICE_COOKIE } from "@/lib/supabase/cookies";

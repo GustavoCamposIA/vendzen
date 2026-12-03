@@ -1,6 +1,6 @@
 # Como contribuir
 
-Obrigado pelo interesse. O Leadify é escrito e documentado em **português do Brasil**: código,
+Obrigado pelo interesse. O Vendzen é escrito e documentado em **português do Brasil**: código,
 mensagens de commit, issues e documentação.
 
 ## Antes de começar

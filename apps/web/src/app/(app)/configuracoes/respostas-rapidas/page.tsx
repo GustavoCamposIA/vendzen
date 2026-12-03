@@ -1,5 +1,5 @@
 import { PlusIcon } from "lucide-react";
-import { QUICK_REPLY_VARIABLES } from "@leadify/core";
+import { QUICK_REPLY_VARIABLES } from "@vendzen/core";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { EmptyState } from "@/components/crm/ui";
 import { ActionForm, ConfirmSubmit, Field, FormDialog, SelectField, TextareaField } from "@/components/form";

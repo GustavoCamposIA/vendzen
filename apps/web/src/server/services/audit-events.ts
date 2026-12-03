@@ -1,5 +1,5 @@
 import "server-only";
-import type { Tx } from "@leadify/db";
+import type { Tx } from "@vendzen/db";
 
 type PlatformEvent = {
   action: string;

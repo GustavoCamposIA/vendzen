@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { AppError, passwordSchema, totpCodeSchema } from "@leadify/core";
-import { withUser } from "@leadify/db";
+import { AppError, passwordSchema, totpCodeSchema } from "@vendzen/core";
+import { withUser } from "@vendzen/db";
 import type { ActionState } from "@/lib/action-state";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { formToObject, runAction } from "@/server/actions";
@@ -100,7 +100,7 @@ export async function startMfaEnrollAction(): Promise<ActionState> {
     for (const f of factors?.all ?? []) {
       if (f.status !== "verified") await supabase.auth.mfa.unenroll({ factorId: f.id });
     }
-    const { data, error } = await supabase.auth.mfa.enroll({ factorType: "totp", friendlyName: `Leadify ${Date.now()}` });
+    const { data, error } = await supabase.auth.mfa.enroll({ factorType: "totp", friendlyName: `Vendzen ${Date.now()}` });
     if (error) throw new AppError("bad_request", "Não foi possível iniciar o cadastro do autenticador.");
     return { ok: true, data: { factorId: data.id, qrCode: data.totp.qr_code, secret: data.totp.secret } };
   });

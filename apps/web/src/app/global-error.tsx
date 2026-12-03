@@ -8,7 +8,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
         <main style={{ maxWidth: 420, textAlign: "center" }}>
           <p style={{ color: "#666", fontFamily: "monospace" }}>500{error.digest ? ` · ${error.digest}` : ""}</p>
           <h1>Algo deu errado</h1>
-          <p>Tivemos um problema ao carregar o Leadify. Tente de novo em instantes.</p>
+          <p>Tivemos um problema ao carregar o Vendzen. Tente de novo em instantes.</p>
           <button onClick={reset} style={{ padding: "8px 16px", cursor: "pointer" }}>
             Tentar de novo
           </button>

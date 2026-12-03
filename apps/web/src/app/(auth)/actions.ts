@@ -2,8 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { AppError, signInSchema, signUpSchema } from "@leadify/core";
-import { sql, withService } from "@leadify/db";
+import { AppError, signInSchema, signUpSchema } from "@vendzen/core";
+import { sql, withService } from "@vendzen/db";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { safeNext, type ActionState } from "@/lib/action-state";
@@ -54,7 +54,7 @@ export async function signUpAction(_prev: ActionState, form: FormData): Promise<
     const settings = await getPlatformSettings();
     const data = signUpSchema.parse(formToObject(form));
     if (!settings.signup_enabled && !(await signupAllowedWhenClosed(data.email))) {
-      throw new AppError("forbidden", "Novos cadastros estão fechados. Peça um convite a quem já usa o Leadify.");
+      throw new AppError("forbidden", "Novos cadastros estão fechados. Peça um convite a quem já usa o Vendzen.");
     }
     const supabase = await createSupabaseServer();
     const { data: auth, error } = await supabase.auth.signUp({

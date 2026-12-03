@@ -1,6 +1,6 @@
 # Desenvolvimento
 
-Como rodar o Leadify no seu computador para mexer no código. Para instalar numa VPS, veja o
+Como rodar o Vendzen no seu computador para mexer no código. Para instalar numa VPS, veja o
 [README](../README.md). As convenções que valem para qualquer mudança (humanos e agentes) estão no
 [CLAUDE.md](../CLAUDE.md).
 
@@ -20,9 +20,9 @@ pnpm dev           # web em http://localhost:3000 + worker da fila de jobs
 ```
 
 - E-mails de desenvolvimento: http://127.0.0.1:54324
-- Usuários de teste (senha `Leadify-dev-123`): `admin@sorriso.test`, `gerente@sorriso.test`,
+- Usuários de teste (senha `Vendzen-dev-123`): `admin@sorriso.test`, `gerente@sorriso.test`,
   `atendente@sorriso.test`, `leitor@sorriso.test` (e os mesmos em `@horizonte.test`); admin da
-  plataforma: `plataforma@leadify.test`.
+  plataforma: `plataforma@vendzen.test`.
 - O seed usa um provedor de IA **falso** (respostas determinísticas). Para conversar com o Claude de
   verdade, cadastre uma chave em Configurações → IA.
 

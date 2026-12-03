@@ -1,6 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { WahaError } from "@leadify/channels";
+import { WahaError } from "@vendzen/channels";
 import {
   AppError,
   antiBanSchema,
@@ -14,9 +14,9 @@ import {
   uuidSchema,
   warmupStatus,
   warmupStepsSchema,
-} from "@leadify/core";
-import { decryptPii, encryptPii } from "@leadify/core/pii";
-import { sql, type ChannelStatus } from "@leadify/db";
+} from "@vendzen/core";
+import { decryptPii, encryptPii } from "@vendzen/core/pii";
+import { sql, type ChannelStatus } from "@vendzen/db";
 import { logger } from "@/lib/logger";
 import { assertCan, db, type RequestCtx } from "../context";
 import { integrationSecretKeys, wahaClient, wahaWebhookUrl } from "../integrations";

@@ -10,9 +10,9 @@ import {
   phoneSchema,
   updateContactSchema,
   uuidSchema,
-} from "@leadify/core";
-import { blindIndex, decryptPii, encryptPii } from "@leadify/core/pii";
-import { sql } from "@leadify/db";
+} from "@vendzen/core";
+import { blindIndex, decryptPii, encryptPii } from "@vendzen/core/pii";
+import { sql } from "@vendzen/db";
 import { z } from "zod";
 import { assertCan, db, type RequestCtx } from "../context";
 import { auditEvent } from "./audit-events";

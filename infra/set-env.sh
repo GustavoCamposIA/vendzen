@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Leadify — muda uma configuração do /opt/leadify/.env sem abrir o arquivo (ADR 0026).
+# Vendzen — muda uma configuração do /opt/vendzen/.env sem abrir o arquivo (ADR 0026).
 #   bash infra/set-env.sh --secret SMTP_PASS        # pergunta sem mostrar (rode FORA do Claude)
 #   bash infra/set-env.sh --check SMTP_PASS         # diz se está preenchido, sem mostrar
 #   bash infra/set-env.sh SMTP_HOST smtp.brevo.com  # valores que não são segredo
 #   bash infra/set-env.sh --show SMTP_HOST          # mostra (só os que não são segredo)
-# Se o Leadify estiver no ar, reinicia o que usa a variável para ela valer.
+# Se o Vendzen estiver no ar, reinicia o que usa a variável para ela valer.
 # Os segredos gerados na instalação (chaves, senhas do banco) NÃO mudam por aqui: trocar a
 # DATA_ENCRYPTION_KEY perde os dados cifrados (docs/operacao.md, "Trocar segredos").
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-PLAIN="LEADIFY_DOMAIN LEADIFY_TLS SMTP_HOST SMTP_PORT SMTP_USER SMTP_FROM SMTP_ADMIN_EMAIL LOG_LEVEL WORKER_CONCURRENCY"
+PLAIN="VENDZEN_DOMAIN VENDZEN_TLS SMTP_HOST SMTP_PORT SMTP_USER SMTP_FROM SMTP_ADMIN_EMAIL LOG_LEVEL WORKER_CONCURRENCY"
 SECRET="SMTP_PASS"
 is_in() { [[ " $2 " == *" $1 "* ]]; }
 

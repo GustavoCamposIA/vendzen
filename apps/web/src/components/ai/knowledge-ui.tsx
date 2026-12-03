@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { PlusIcon, SearchIcon, Trash2Icon } from "lucide-react";
-import { KNOWLEDGE_KIND_LABELS, type KnowledgeHit, type KnowledgeKind } from "@leadify/core";
+import { KNOWLEDGE_KIND_LABELS, type KnowledgeHit, type KnowledgeKind } from "@vendzen/core";
 import { Field, TextareaField } from "@/components/form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -82,7 +82,7 @@ export function NewSourceFields() {
           inputMode="url"
           required
           placeholder="https://suaempresa.com.br/precos"
-          hint="Só páginas públicas (até 2 MB). O Leadify lê o texto da página agora e quando você pedir para ler de novo."
+          hint="Só páginas públicas (até 2 MB). O Vendzen lê o texto da página agora e quando você pedir para ler de novo."
         />
       ) : null}
       {kind === "arquivo" ? (

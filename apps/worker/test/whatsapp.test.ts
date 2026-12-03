@@ -6,10 +6,10 @@
  */
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { normalizeWahaEnvelope } from "@leadify/channels";
-import { closeDb, sql } from "@leadify/db";
-import { SEED, closeTestDb, getTestDb } from "@leadify/db/testing";
-import { zonedParts } from "@leadify/core";
+import { normalizeWahaEnvelope } from "@vendzen/channels";
+import { closeDb, sql } from "@vendzen/db";
+import { SEED, closeTestDb, getTestDb } from "@vendzen/db/testing";
+import { zonedParts } from "@vendzen/core";
 import { mediaBucket } from "../src/integrations";
 import { drain } from "../src/worker";
 import { phoneVariants } from "../src/jobs/whatsapp";
@@ -37,7 +37,7 @@ async function readBody(req: IncomingMessage): Promise<Record<string, unknown> |
 
 beforeAll(async () => {
   const r = await sql<{ n: number }>`
-    select count(*)::int as n from pg_stat_activity where query ilike 'listen leadify_jobs%'`.execute(getTestDb());
+    select count(*)::int as n from pg_stat_activity where query ilike 'listen vendzen_jobs%'`.execute(getTestDb());
   if (r.rows[0]!.n > 0) throw new Error("Há um worker escutando a fila (pnpm dev?). Pare o worker e rode de novo.");
 
   server = createServer((req, res) => {

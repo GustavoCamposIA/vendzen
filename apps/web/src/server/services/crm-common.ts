@@ -1,8 +1,8 @@
 import "server-only";
 import { cache } from "react";
-import { AppError, fromPgError, validateCustomFields, type CustomFieldDefLike } from "@leadify/core";
-import { derivePiiKeys, type PiiKeys } from "@leadify/core/pii";
-import { withOrg, type CustomFieldEntity, type Tx } from "@leadify/db";
+import { AppError, fromPgError, validateCustomFields, type CustomFieldDefLike } from "@vendzen/core";
+import { derivePiiKeys, type PiiKeys } from "@vendzen/core/pii";
+import { withOrg, type CustomFieldEntity, type Tx } from "@vendzen/db";
 import { env } from "@/lib/env";
 import { db, type RequestCtx } from "../context";
 

@@ -12,10 +12,10 @@
     "test:db": "vitest run --dir test"
   },
   "dependencies": {
-    "@leadify/ai": "workspace:*",
-    "@leadify/channels": "workspace:*",
-    "@leadify/core": "workspace:*",
-    "@leadify/db": "workspace:*",
+    "@vendzen/ai": "workspace:*",
+    "@vendzen/channels": "workspace:*",
+    "@vendzen/core": "workspace:*",
+    "@vendzen/db": "workspace:*",
     "@supabase/supabase-js": "^2.120.0",
     "fflate": "^0.8.3",
     "mammoth": "^1.13.0",

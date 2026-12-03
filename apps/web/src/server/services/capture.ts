@@ -9,9 +9,9 @@ import {
   uuidSchema,
   webhookSourceCreateSchema,
   webhookSourceUpdateSchema,
-} from "@leadify/core";
-import { encryptPii } from "@leadify/core/pii";
-import { sql } from "@leadify/db";
+} from "@vendzen/core";
+import { encryptPii } from "@vendzen/core/pii";
+import { sql } from "@vendzen/db";
 import { env } from "@/lib/env";
 import { integrationSecretKeys } from "@/server/integrations";
 import { assertCan, db, type RequestCtx } from "../context";

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { can } from "@leadify/core";
+import { can } from "@vendzen/core";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/app-shell/page-header";

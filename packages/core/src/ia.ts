@@ -550,7 +550,7 @@ export function enabledTools(tools: readonly string[], opts: { knowledge?: boole
 // Prompt fixo da plataforma (vem antes do prompt do cliente, para o cache)
 // ============================================================================
 
-export const PLATFORM_RULES = `Você é um agente de atendimento que conversa com clientes pelo WhatsApp em nome de uma empresa, dentro do Leadify (um CRM).
+export const PLATFORM_RULES = `Você é um agente de atendimento que conversa com clientes pelo WhatsApp em nome de uma empresa, dentro do Vendzen (um CRM).
 
 Como escrever:
 - Português do Brasil, tom cordial e direto, frases curtas, como numa conversa de WhatsApp.
@@ -686,7 +686,7 @@ function money(cents: number, currency: string): string {
 /** Texto do contexto do atendimento. Sem CPF nem telefone: o modelo não precisa deles. */
 export function buildTurnContext(i: TurnContextInput): string {
   const when = i.now.toLocaleString("pt-BR", { timeZone: i.timeZone, dateStyle: "full", timeStyle: "short" });
-  const lines: string[] = [`Contexto do atendimento (${i.isTest ? "TESTE: nada será gravado" : "dados do Leadify"}):`, `- Agora: ${when} (${i.timeZone}).`];
+  const lines: string[] = [`Contexto do atendimento (${i.isTest ? "TESTE: nada será gravado" : "dados do Vendzen"}):`, `- Agora: ${when} (${i.timeZone}).`];
   lines.push(`- Contato: ${i.contact.name || "sem nome"}${i.contact.email ? `, e-mail ${i.contact.email}` : ""}.`);
   if (i.enabledTools.includes("atualizar_contato") && i.customFieldDefs.length) {
     lines.push("- Campos personalizados do contato (chave: rótulo = valor atual):");

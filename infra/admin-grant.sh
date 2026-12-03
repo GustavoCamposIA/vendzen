@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Leadify — concede (ou revoga com --revoke) o papel de platform admin a um usuário que já se
+# Vendzen — concede (ou revoga com --revoke) o papel de platform admin a um usuário que já se
 # cadastrou. Platform admin nunca é concedido pela tela (ADR 0006).
 #   bash infra/admin-grant.sh voce@suaempresa.com.br [--revoke]
 set -euo pipefail

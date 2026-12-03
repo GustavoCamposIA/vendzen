@@ -12,7 +12,7 @@ import {
   toCsv,
   uuidSchema,
   type ParsedTable,
-} from "@leadify/core";
+} from "@vendzen/core";
 import { assertCan, db, type RequestCtx } from "../context";
 import { asOrg, customFieldDefs, notFound, pg } from "./crm-common";
 

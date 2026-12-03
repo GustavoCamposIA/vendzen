@@ -1,5 +1,5 @@
 import "server-only";
-import { providerFor, ProviderError, runToolLoop, toConversation, withTurnContext, type AiMessage, type AiProviderName, type ChatRequest } from "@leadify/ai";
+import { providerFor, ProviderError, runToolLoop, toConversation, withTurnContext, type AiMessage, type AiProviderName, type ChatRequest } from "@vendzen/ai";
 import {
   AI_TOOL_DEFINITIONS,
   AI_TOOL_LABELS,
@@ -31,9 +31,9 @@ import {
   updateAiAgentSchema,
   uuidSchema,
   type ModelPricing,
-} from "@leadify/core";
-import { decryptPii, encryptPii } from "@leadify/core/pii";
-import { sql, type Tx } from "@leadify/db";
+} from "@vendzen/core";
+import { decryptPii, encryptPii } from "@vendzen/core/pii";
+import { sql, type Tx } from "@vendzen/db";
 import { assertCan, db, type RequestCtx } from "../context";
 import { integrationSecretKeys } from "../integrations";
 import { asOrg, notFound, pg } from "./crm-common";

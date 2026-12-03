@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AI_CREDENTIAL_STATUS_LABELS, AI_PROVIDER_LABELS, DEFAULT_AI_MODEL } from "@leadify/core";
+import { AI_CREDENTIAL_STATUS_LABELS, AI_PROVIDER_LABELS, DEFAULT_AI_MODEL } from "@vendzen/core";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { ActionForm, ConfirmSubmit, Field, SelectField, SubmitButton } from "@/components/form";
@@ -39,7 +39,7 @@ export default async function AiProviderPage() {
       {checking ? <AutoRefresh ms={2000} /> : null}
       <PageHeader
         title="IA: chave e modelo"
-        description="O agente de IA usa a conta da sua empresa: a cobrança dos tokens vem direto para você, na Anthropic ou no AIsa. A chave fica cifrada e ninguém, nem a equipe do Leadify, consegue lê-la depois de salva."
+        description="O agente de IA usa a conta da sua empresa: a cobrança dos tokens vem direto para você, na Anthropic ou no AIsa. A chave fica cifrada e ninguém, nem a equipe do Vendzen, consegue lê-la depois de salva."
       />
 
       <Card>
@@ -107,7 +107,7 @@ export default async function AiProviderPage() {
         <CardHeader>
           <CardTitle>{inUse ? "Adicionar ou trocar chave" : "Cadastrar chave"}</CardTitle>
           <CardDescription>
-            A chave salva passa a ser usada na hora. Ao salvar, o Leadify confere se ela é aceita e se a conta tem crédito (uma chamada mínima, de
+            A chave salva passa a ser usada na hora. Ao salvar, o Vendzen confere se ela é aceita e se a conta tem crédito (uma chamada mínima, de
             frações de centavo). Cada provedor guarda uma chave: salvar de novo no mesmo provedor substitui a anterior.
           </CardDescription>
         </CardHeader>

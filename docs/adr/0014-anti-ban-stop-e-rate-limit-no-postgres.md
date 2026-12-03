@@ -6,7 +6,7 @@
 O WAHA é não oficial: o número pode ser banido se mandar muito, rápido demais ou para quem nunca falou com ele. A spec (§5) pede limites por número, janela de horário, aquecimento, intervalo com variação, descadastro por STOP e motivo visível quando uma mensagem não sai. A API precisa de rate limit por token e por usuário e do teto diário do token, pendente desde a Fase 1.
 
 ## Decisão
-1. **Anti-ban dentro do job `message.send`**, no mesmo ponto que já serializa o envio por número (ADR 0012). As regras são funções puras em `@leadify/core` (`evaluateChannel`, `warmupHold`), testadas sem banco. Ordem:
+1. **Anti-ban dentro do job `message.send`**, no mesmo ponto que já serializa o envio por número (ADR 0012). As regras são funções puras em `@vendzen/core` (`evaluateChannel`, `warmupHold`), testadas sem banco. Ordem:
    - regras do número, que valem para toda a fila dele:
      1. janela de horário (dias e início/fim no fuso da organização, inclusive atravessando a meia-noite);
      2. teto por hora (janela móvel de 60 min, contada em `messages.dispatched_at`);

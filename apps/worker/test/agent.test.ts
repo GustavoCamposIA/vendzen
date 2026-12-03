@@ -5,9 +5,9 @@
  * Cada teste usa uma organização temporária. Nenhum envio ao WhatsApp roda aqui.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { normalizeWahaEnvelope } from "@leadify/channels";
-import { closeDb, sql } from "@leadify/db";
-import { SEED, closeTestDb, getTestDb } from "@leadify/db/testing";
+import { normalizeWahaEnvelope } from "@vendzen/channels";
+import { closeDb, sql } from "@vendzen/db";
+import { SEED, closeTestDb, getTestDb } from "@vendzen/db/testing";
 import { drain } from "../src/worker";
 
 const db = () => getTestDb();
@@ -23,7 +23,7 @@ const CALL_COST = 2500;
 
 beforeAll(async () => {
   const r = await sql<{ n: number }>`
-    select count(*)::int as n from pg_stat_activity where query ilike 'listen leadify_jobs%'`.execute(db());
+    select count(*)::int as n from pg_stat_activity where query ilike 'listen vendzen_jobs%'`.execute(db());
   if (r.rows[0]!.n > 0) throw new Error("Há um worker escutando a fila (pnpm dev?). Pare o worker e rode de novo.");
 });
 

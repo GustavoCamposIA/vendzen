@@ -1,7 +1,7 @@
-# Leadify — convenções para agentes e devs
+# Vendzen — convenções para agentes e devs
 
-> **Numa VPS (Linux, em `/opt/leadify/app`) para instalar ou cuidar do Leadify em produção?** Este arquivo
-> é para quem desenvolve. Use a skill `instalar-leadify` (instalação do zero) ou `operar-leadify`
+> **Numa VPS (Linux, em `/opt/vendzen/app`) para instalar ou cuidar do Vendzen em produção?** Este arquivo
+> é para quem desenvolve. Use a skill `instalar-vendzen` (instalação do zero) ou `operar-vendzen`
 > (atualizar, backup, problemas) e **não** rode os comandos de desenvolvimento abaixo (`pnpm …`).
 
 CRM de vendas multi-tenant com agentes de IA, nativo em WhatsApp. SaaS hospedado pelo dono.
@@ -26,7 +26,7 @@ packages/ai         camada própria de LLM: provedor Anthropic/AIsa (SDK oficial
 infra/              docker-compose.dev.yml (WAHA local); produção (ADR 0025): docker-compose.prod.yml, Dockerfile, Caddyfile,
                     db/ (migrate.sh, privileges.sql, reset-default-acl.sql), install/update/backup/restore/admin-grant.sh — manual em docs/operacao.md
                     Fase 5d (ADR 0026): bootstrap.sh (1º comando na VPS), lib.sh (compose + imagens por commit), set-env.sh
-.claude/skills/     instalar-leadify e operar-leadify: o roteiro do Claude Code na VPS de quem instala
+.claude/skills/     instalar-vendzen e operar-vendzen: o roteiro do Claude Code na VPS de quem instala
 supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates de e-mail, config.jsonc
 ```
 
@@ -36,12 +36,12 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - Toda tabela de negócio tem `organization_id uuid not null` + **RLS habilitada** + políticas com `organization_id = any((select app.user_org_ids())::uuid[])` e `app.has_role(org, 'papel')`.
 - Toda tabela nova com `organization_id` precisa de **fixtures nos dois tenants** em `supabase/seed.sql` — o teste de isolamento falha sem isso (de propósito).
 - Grants explícitos (`auto_expose_new_tables = false`); colunas sensíveis (`*_hash`, `*_enc`) **nunca** recebem grant de SELECT para `authenticated`.
-- Banco só via `@leadify/db`:
+- Banco só via `@vendzen/db`:
   - `withUser(ctx, fn)` — padrão. Papel `authenticated`, a RLS vale. Em telas/actions use `db(ctx, fn)` de `src/server/context.ts`.
   - `withOrg({ orgId }, fn)` — service role para worker/webhooks. **Filtre `organization_id` em toda query** com o `orgId` recebido.
   - `withService(reason, fn)` — só operações de plataforma que precedem o tenant (resolver token, /admin, MFA).
 - `organization_id` vem de **fonte confiável** (sessão, token, segredo do webhook) — **nunca do body**.
-- Claims `lfy_org` / `lfy_max_role` só restringem acesso (ADR 0002).
+- Claims `vzn_org` / `vzn_max_role` só restringem acesso (ADR 0002).
 
 ### Autorização
 - Todo Server Component/Action começa com `requireOrg(permissão?)`, `requireUser()` ou `requirePlatformAdmin()` (`src/server/session.ts`). Toda rota REST usa `apiRoute({ permission })`.
@@ -77,13 +77,13 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - Enviar = inserir mensagem `out/queued` (RLS: `sent_by = auth.uid()`); o worker envia um por vez por número (`pg_advisory_xact_lock`), sempre a mais antiga da fila.
 - Reagir e apagar para todos (menu do botão direito) chamam o WAHA direto da action, sem fila (ADR 0021): RLS confirma o acesso, grava por `asOrg`. Apagar = só a nossa, até 60 h (`canRevokeMessage`), por quem enviou ou gerente; audita `messages.revoked`.
 - Status, telefone e segredo da conexão não são graváveis por `authenticated`: mudam por `asOrg` depois de a RLS confirmar o acesso.
-- Tempo real (ADR 0011): triggers fazem `pg_notify('leadify_events')` **só com ids**; telas usam `<RealtimeRefresh kinds={[...]}>` / `useRealtime` de `src/components/realtime.tsx` e recarregam pelo servidor. Nunca mande conteúdo no sinal.
+- Tempo real (ADR 0011): triggers fazem `pg_notify('vendzen_events')` **só com ids**; telas usam `<RealtimeRefresh kinds={[...]}>` / `useRealtime` de `src/components/realtime.tsx` e recarregam pelo servidor. Nunca mande conteúdo no sinal.
 
 ### Operação do atendimento (Fase 3b)
 - Setores (ADR 0013): a RLS de `conversations` usa `app.conversation_visible_v2` — atendente vê as dele, as sem responsável sem setor ou do setor dele, todas as do setor que supervisiona e as dos contatos da carteira. Gerente vê tudo.
 - Trocar responsável/setor **só** pela RPC `public.assign_conversation` (`assignConversation` no serviço): ela valida e grava `assignment_events` (append-only) com o motivo. Nunca `update conversations set assignee_*` direto.
 - Rodízio = job `conversation.distribute` (trigger enfileira; worker escolhe o Disponível com menos abertas abaixo da capacidade). Status de outra pessoa e capacidade só gerente muda (`availability_guard`).
-- Anti-ban (ADR 0014) roda no `message.send`, regras puras em `@leadify/core` (`evaluateChannel`, `warmupHold`). Retida = `status='held'` + `held_reason` legível; o job reagenda com `RescheduleError` (sem gastar tentativa). Um job por mensagem na fila/retida.
+- Anti-ban (ADR 0014) roda no `message.send`, regras puras em `@vendzen/core` (`evaluateChannel`, `warmupHold`). Retida = `status='held'` + `held_reason` legível; o job reagenda com `RescheduleError` (sem gastar tentativa). Um job por mensagem na fila/retida.
 - STOP/opt-out: `opt_outs.address_hash` = `blindIndex(piiKeys, 'whatsapp', telefone canônico ou chatId)` via `optOutAddresses()`. Nunca grave o telefone em claro. Reverter é do gerente.
 - Notas internas (`conversation_notes`) nunca vão ao cliente; o rascunho (`conversation_drafts`) é por pessoa e some ao enviar.
 - Rate limit da API em `api_rate_limits` (unlogged) via `app.hit_rate_limit` (só service role): 120/min por token, 300/min por usuário + `daily_request_limit` do token → 429 `rate_limited` com `Retry-After`.
@@ -91,7 +91,7 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 ### Agente de IA (Fase 4a)
 - Chave **por empresa** (ADR 0016): `ai_provider_credentials.api_key_enc` cifrada com `integrationSecretKeys`, nunca com grant de SELECT; só admin cadastra. Finalidade `conversa` em `ai_purpose_bindings`. Sem chave da plataforma. Modelo padrão `DEFAULT_AI_MODEL` (`claude-sonnet-5-5`).
 - Provedores: `anthropic` ou `aisa` (Claude via intermediário compatível, Bearer em `https://api.aisa.one`, custo estimado com o preço da Anthropic — ADR 0020). Várias chaves por empresa, uma em uso (`selectCredential`). Falta de crédito = erro `billing`: não tenta de novo, passa para humano e alerta.
-- Provedor só por `@leadify/ai` (`providerFor`, `runToolLoop`); nunca `new Anthropic()` fora do pacote. O provedor `fake` (seed, testes, E2E) é recusado em produção; só o E2E o libera, com `LEADIFY_ALLOW_FAKE_AI=1` no `playwright.config.ts` (nunca no compose).
+- Provedor só por `@vendzen/ai` (`providerFor`, `runToolLoop`); nunca `new Anthropic()` fora do pacote. O provedor `fake` (seed, testes, E2E) é recusado em produção; só o E2E o libera, com `VENDZEN_ALLOW_FAKE_AI=1` no `playwright.config.ts` (nunca no compose).
 - Turno = job `agent.turn` (debounce pelo `run_at`, um por conversa), nunca na rota do webhook (ADR 0018). Ações do agente rodam em `withOrg` com `actorKind: 'ai_agent'`. Comparar horários de mensagem **no SQL** (µs), não com `Date` do JS.
 - Versão publicada do agente é **imutável** (trigger); mudar prompt = novo rascunho + publicar. Toda resposta passa por `checkReply` (guardrails) e grava `before_send_traces`; reprovou → passa para humano, não envia.
 - Conversa com a IA = `assignee_kind='ai_agent'` + `assignee_agent_id`. Assumir/devolver **só** pelas RPCs `take_over_conversation` / `return_conversation_to_ai`; passar para humano = `handoff()` do worker (caso em `agent_cases`, bot silenciado). `contacts.force_human` = IA nunca responde.
@@ -100,9 +100,9 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 
 ### Conhecimento e mídia (Fase 4b)
 - Fontes em `ai_knowledge_sources` (texto/arquivo/url/faq), trechos em `ai_chunks` (`vector(1536)` + `tsv` português). Só o worker grava trechos e status; a tela muda conteúdo e o trigger sobe a `revision` e enfileira `knowledge.index` (ADR 0017).
-- Indexar troca os trechos **de uma vez** conferindo a `revision` (mudou no meio → `RescheduleError`); mesmo `content_hash` não reindexa. Cortar com `chunkText` de `@leadify/core`.
+- Indexar troca os trechos **de uma vez** conferindo a `revision` (mudou no meio → `RescheduleError`); mesmo `content_hash` não reindexa. Cortar com `chunkText` de `@vendzen/core`.
 - Busca **só** pela função `public.search_knowledge` (RRF vetor + texto). Sem chave de embedding a busca é só por texto (nunca falha por falta de chave). No worker filtre pela org recebida.
-- Embeddings e transcrição: provedor `openai` da **empresa** (finalidades `embedding`/`transcricao`), por `embeddingProviderFor`/`transcriptionProviderFor` de `@leadify/ai`. A OpenAI nunca conversa. Imagem/PDF do cliente: `readMedia` com Haiku pela finalidade `leitura_midia` ou `conversa`.
+- Embeddings e transcrição: provedor `openai` da **empresa** (finalidades `embedding`/`transcricao`), por `embeddingProviderFor`/`transcriptionProviderFor` de `@vendzen/ai`. A OpenAI nunca conversa. Imagem/PDF do cliente: `readMedia` com Haiku pela finalidade `leitura_midia` ou `conversa`.
 - Fontes do agente ficam em `ai_agent_versions.knowledge_source_ids` (imutável depois de publicada). A ferramenta `buscar_conhecimento` só entra com fonte pronta (`enabledTools`).
 - Mídia do cliente → `messages.derived_text` (job `media.derive` por trigger). O turno espera até 45 s da mensagem enquanto o download/leitura está na fila. Custo em `llm_calls` (áudio por minuto em `audio_seconds`) e no orçamento.
 - URL de fonte: só por `fetchPublicPage` do worker (DNS checado contra IP privado, 3 redirecionamentos, 2 MB, 15 s). Nunca `fetch()` direto de URL do usuário.
@@ -126,16 +126,17 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 
 ### Código aberto e instalação própria (Fase 5d)
 - Licença MIT, repositório público (ADR 0026): nada de segredo, chave real ou dado de cliente em commit, issue ou log de CI.
+- Nome antigo (ADR 0027): o produto era "Leadify". **Nunca troque** os rótulos HKDF `leadify:pii:*`/`leadify:secret:*` (perde todo dado cifrado) nem o prefixo `lfy_` da sessão WAHA (desconecta os números); migrations antigas também ficam como estão.
 - Cadastro: `platform_settings.signup_enabled` (desligado = só com convite pendente ou a 1ª conta) e `org_creation_open` (desligado = só platform admin, ou a 1ª conta sem nenhuma empresa). A regra da empresa é no banco (`create_organization`, hint `org_creation_closed`). O `install.sh` fecha os dois numa instalação nova.
 - Imagens: o CI publica `ghcr.io/<dono>/<repo>-{web,worker}:sha-<commit>` de cada commit verde do main; `infra/lib.sh` usa a do commit em uso e compila se não houver. Script de operação novo usa o `lib.sh` e passa no `shellcheck` (CI).
-- As skills `.claude/skills/*-leadify` são para o Claude **da VPS** de quem instala: tom leigo, uma pergunta por vez, nunca ler o `.env` nem pedir segredo no chat (senha do SMTP só por `set-env.sh --secret`, chave de IA só na tela). Mudou o instalador, os scripts ou um erro comum? Atualize a skill junto.
+- As skills `.claude/skills/*-vendzen` são para o Claude **da VPS** de quem instala: tom leigo, uma pergunta por vez, nunca ler o `.env` nem pedir segredo no chat (senha do SMTP só por `set-env.sh --secret`, chave de IA só na tela). Mudou o instalador, os scripts ou um erro comum? Atualize a skill junto.
 
 ### Idempotência e filas
 - Fila `jobs` + worker (`apps/worker`) desde a Fase 2: job criado por **trigger** no mesmo commit, `dedupe_key`, `SKIP LOCKED` + `NOTIFY`, backoff, `status='dead'` (ADR 0003/0008). **Trigger de banco nunca faz HTTP.**
 - Webhooks (Fase 3): HMAC + `event_log` com `unique(organization_id, external_id)`; capturar `23505`.
 
 ## Anti-padrões (não faça)
-- `console.log` (use `logger`); importar `pg`/`new Kysely` no app; importar `@leadify/db/testing` fora de testes.
+- `console.log` (use `logger`); importar `pg`/`new Kysely` no app; importar `@vendzen/db/testing` fora de testes.
 - Ler `organization_id`, `user_id` ou papel do body/query para decidir acesso.
 - Confiar no `proxy.ts` para autorização (é só checagem otimista).
 - `getSession()` do Supabase para identificar o usuário no servidor (use `getUser()`/`getClaims()`).
@@ -158,4 +159,4 @@ pnpm test:db           # invariantes de banco + isolamento entre tenants (gate)
 pnpm test:e2e          # Playwright + axe (sobe o app e o worker sozinho)
 pnpm admin:grant <email> [--revoke]
 ```
-Usuários do seed (senha `Leadify-dev-123`): `admin|gerente|atendente|leitor@sorriso.test`, `...@horizonte.test`, `plataforma@leadify.test`.
+Usuários do seed (senha `Vendzen-dev-123`): `admin|gerente|atendente|leitor@sorriso.test`, `...@horizonte.test`, `plataforma@vendzen.test`.

@@ -28,7 +28,7 @@ export default defineConfig({
           timeout: 180_000,
           // `pnpm start` roda com NODE_ENV=production, que recusa o provedor de IA falso do seed.
           // Só o E2E o libera, e de forma explícita (packages/ai/src/fake.ts).
-          env: { LEADIFY_ALLOW_FAKE_AI: "1" },
+          env: { VENDZEN_ALLOW_FAKE_AI: "1" },
         },
         {
           // Importação e enriquecimento rodam no worker (ADR 0008). Um segundo worker local
@@ -42,7 +42,7 @@ export default defineConfig({
             WAHA_URL: "http://127.0.0.1:3299",
             WAHA_API_KEY: "e2e-waha-key",
             WORKER_JOB_TYPES: process.env.E2E_WORKER_JOB_TYPES ?? "",
-            LEADIFY_ALLOW_FAKE_AI: "1",
+            VENDZEN_ALLOW_FAKE_AI: "1",
           },
           wait: { stdout: /worker iniciado/ },
           stdout: "ignore",

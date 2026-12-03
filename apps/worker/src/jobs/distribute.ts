@@ -1,4 +1,4 @@
-import { sql, withOrg, type Job } from "@leadify/db";
+import { sql, withOrg, type Job } from "@vendzen/db";
 import { PermanentError } from "./shared";
 
 /**

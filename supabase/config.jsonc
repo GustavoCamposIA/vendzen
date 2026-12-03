@@ -4,7 +4,7 @@
   // https://supabase.com/docs/guides/local-development/cli/config
   // A string used to distinguish different Supabase projects on the same host. Defaults to the
   // working directory name when running `supabase init`.
-  "project_id": "leadify",
+  "project_id": "vendzen",
 
   "api": {
     "enabled": true,
@@ -282,11 +282,11 @@
       //   "sender_name": "Admin"
       // },
 
-      // Leadify: links usam token_hash verificado no servidor (ver docs/adr/0005).
+      // Vendzen: links usam token_hash verificado no servidor (ver docs/adr/0005).
       "template": {
-        "confirmation": { "subject": "Confirme seu e-mail no Leadify", "content_path": "./supabase/templates/confirmation.html" },
-        "recovery": { "subject": "Redefinir sua senha do Leadify", "content_path": "./supabase/templates/recovery.html" },
-        "email_change": { "subject": "Confirme seu novo e-mail no Leadify", "content_path": "./supabase/templates/email_change.html" }
+        "confirmation": { "subject": "Confirme seu e-mail no Vendzen", "content_path": "./supabase/templates/confirmation.html" },
+        "recovery": { "subject": "Redefinir sua senha do Vendzen", "content_path": "./supabase/templates/recovery.html" },
+        "email_change": { "subject": "Confirme seu novo e-mail no Vendzen", "content_path": "./supabase/templates/email_change.html" }
       },
 
       // Uncomment to customize email template

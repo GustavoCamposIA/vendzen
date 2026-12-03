@@ -66,7 +66,7 @@ O modelo é escolhido **por versão do agente**: a org pode usar um no atendimen
 2. O worker reconfere as condições (decisão 3). Se alguma falhar, registra a execução como `skipped` com o motivo e para. Exemplo: o atendente respondeu no meio, ou seja, assumiu.
 3. Monta o contexto: últimas mensagens (com `derived_text` de mídia), contato, lead e etapa (com `agent_stage_hint`), dados da org e, na 4b, os trechos mais relevantes da base.
 4. Chama o modelo com as ferramentas, no máximo 5 voltas de ferramenta por turno.
-5. **Guardrails antes de enviar** (funções puras em `@leadify/core`, cada resultado em `before_send_traces`):
+5. **Guardrails antes de enviar** (funções puras em `@vendzen/core`, cada resultado em `before_send_traces`):
    - resposta vazia ou longa demais (no máximo 2 balões);
    - conversa mudou durante o turno (mensagem nova → refaz o turno; humano assumiu → descarta);
    - CPF ou cartão na resposta;
@@ -163,7 +163,7 @@ Todas validadas com Zod e executadas com `withOrg` + `actor_kind='ai_agent'`:
 - Chaves **não** têm rota de API: só tela de admin com MFA.
 
 ### Testes
-- **Unitários** (`@leadify/core` e `packages/ai`):
+- **Unitários** (`@vendzen/core` e `packages/ai`):
   - custo a partir do uso e do preço (inclusive cache);
   - avaliação do orçamento;
   - cada guardrail;

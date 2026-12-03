@@ -1,6 +1,6 @@
-import { ProviderError, verifyCredential } from "@leadify/ai";
-import { decryptPii } from "@leadify/core/pii";
-import { withOrg, withService, type Job } from "@leadify/db";
+import { ProviderError, verifyCredential } from "@vendzen/ai";
+import { decryptPii } from "@vendzen/core/pii";
+import { withOrg, withService, type Job } from "@vendzen/db";
 import { integrationSecretKeys } from "../integrations";
 import { logger } from "../logger";
 import { payloadOf, PermanentError } from "./shared";

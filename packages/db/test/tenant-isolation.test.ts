@@ -106,7 +106,7 @@ describe.each(ROLES)("usuário %s do tenant A", (role) => {
 });
 
 describe("claims que só restringem", () => {
-  it("lfy_org limita um usuário de duas organizações à organização ativa", async () => {
+  it("vzn_org limita um usuário de duas organizações à organização ativa", async () => {
     await inRollback(async (trx) => {
       await actAsService(trx);
       await trx
@@ -124,7 +124,7 @@ describe("claims que só restringem", () => {
     });
   });
 
-  it("lfy_org de uma organização da qual não é membro não dá acesso", async () => {
+  it("vzn_org de uma organização da qual não é membro não dá acesso", async () => {
     await inRollback(async (trx) => {
       await actAs(trx, { userId: SEED.a.admin, orgId: SEED.orgB });
       const orgs = await trx.selectFrom("organizations").select("id").execute();
@@ -132,7 +132,7 @@ describe("claims que só restringem", () => {
     });
   });
 
-  it("lfy_max_role rebaixa um admin (API token com teto agent)", async () => {
+  it("vzn_max_role rebaixa um admin (API token com teto agent)", async () => {
     await inRollback(async (trx) => {
       await actAs(trx, { userId: SEED.a.admin, orgId: SEED.orgA, maxRole: "agent" });
       const r = await trx

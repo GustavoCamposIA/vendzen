@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { requirePlatformAdmin } from "@/server/session";
 
-export const metadata = { title: { default: "Admin", template: "%s · Admin · Leadify" } };
+export const metadata = { title: { default: "Admin", template: "%s · Admin · Vendzen" } };
 
 const LINKS = [
   { href: "/admin", label: "Visão geral" },
@@ -17,7 +17,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   return (
     <div className="min-h-screen">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b px-6 py-3">
-        <span className="font-bold">Leadify · Admin da plataforma</span>
+        <span className="font-bold">Vendzen · Admin da plataforma</span>
         <nav aria-label="Admin" className="flex flex-wrap gap-1">
           {LINKS.map((l) => (
             <Button key={l.href} asChild variant="ghost" size="sm">

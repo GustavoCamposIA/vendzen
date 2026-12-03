@@ -1,4 +1,4 @@
-import { assignableRoles, can, ROLE_LABELS } from "@leadify/core";
+import { assignableRoles, can, ROLE_LABELS } from "@vendzen/core";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";

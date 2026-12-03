@@ -221,16 +221,16 @@ importers:
       '@dnd-kit/utilities':
         specifier: ^3.2.2
         version: 3.2.2(react@19.3.0)
-      '@leadify/ai':
+      '@vendzen/ai':
         specifier: workspace:*
         version: link:../../packages/ai
-      '@leadify/channels':
+      '@vendzen/channels':
         specifier: workspace:*
         version: link:../../packages/channels
-      '@leadify/core':
+      '@vendzen/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@leadify/db':
+      '@vendzen/db':
         specifier: workspace:*
         version: link:../../packages/db
       '@supabase/ssr':
@@ -330,16 +330,16 @@ importers:
 
   apps/worker:
     dependencies:
-      '@leadify/ai':
+      '@vendzen/ai':
         specifier: workspace:*
         version: link:../../packages/ai
-      '@leadify/channels':
+      '@vendzen/channels':
         specifier: workspace:*
         version: link:../../packages/channels
-      '@leadify/core':
+      '@vendzen/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@leadify/db':
+      '@vendzen/db':
         specifier: workspace:*
         version: link:../../packages/db
       '@supabase/supabase-js':
@@ -396,7 +396,7 @@ importers:
 
   packages/db:
     dependencies:
-      '@leadify/core':
+      '@vendzen/core':
         specifier: workspace:*
         version: link:../core
       kysely:

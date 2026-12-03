@@ -4,7 +4,7 @@
  */
 import { Kysely, PostgresDialect, sql, type Transaction } from "kysely";
 import pg from "pg";
-import type { OrgRole } from "@leadify/core";
+import type { OrgRole } from "@vendzen/core";
 import type { Database } from "./schema";
 
 export const LOCAL_DATABASE_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
@@ -26,7 +26,7 @@ export const SEED = {
     agent: "00000000-0000-4000-a000-0000000000b3",
     viewer: "00000000-0000-4000-a000-0000000000b4",
   },
-  password: "Leadify-dev-123",
+  password: "Vendzen-dev-123",
 } as const;
 
 export type TestTx = Transaction<Database>;
@@ -76,8 +76,8 @@ export async function actAs(
   who: { userId: string; orgId?: string; maxRole?: OrgRole },
 ): Promise<void> {
   const claims: Record<string, string> = { sub: who.userId, role: "authenticated" };
-  if (who.orgId) claims.lfy_org = who.orgId;
-  if (who.maxRole) claims.lfy_max_role = who.maxRole;
+  if (who.orgId) claims.vzn_org = who.orgId;
+  if (who.maxRole) claims.vzn_max_role = who.maxRole;
   await sql`reset role`.execute(trx);
   await sql`select set_config('request.jwt.claims', ${JSON.stringify(claims)}, true)`.execute(trx);
   await sql`set local role authenticated`.execute(trx);

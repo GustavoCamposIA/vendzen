@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { sql, withService } from "@leadify/db";
+import { sql, withService } from "@vendzen/db";
 
 /** Healthcheck do app (usado pelo Docker/Caddy). Não expõe detalhes internos. */
 export async function GET() {

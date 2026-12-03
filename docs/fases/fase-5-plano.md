@@ -36,15 +36,15 @@ Uma entrega só (decisão 1), construída em duas partes, nesta ordem. Uma migra
 1. **ADR 0022: captação por URL secreta, processada no worker.**
    - Cada fonte (`webhook_sources`) tem uma URL pública `/api/capture/{token}`, com um token aleatório de 32 bytes.
      - Guardamos só o hash do token. A URL aparece uma vez e pode ser girada.
-     - Opcionalmente, a fonte exige **HMAC** (`X-Leadify-Signature`) para quem consegue assinar (n8n, código próprio).
+     - Opcionalmente, a fonte exige **HMAC** (`X-Vendzen-Signature`) para quem consegue assinar (n8n, código próprio).
    - A rota só valida, grava em `event_log` (`source = 'capture'`) e responde **202**.
      - Idempotência: `Idempotency-Key` ou o id do evento no payload; sem eles, o hash do corpo dentro de 10 minutos.
      - Trigger cria o job `capture.process`, como o webhook do WAHA (nada de processar na rota).
    - Aceita JSON e `application/x-www-form-urlencoded`, este para o formulário HTML pronto.
      - Limite de 64 KB e rate limit por fonte e por IP (`api_rate_limits` da 3b).
      - Anti-spam no formulário: campo isca (*honeypot*) e tempo mínimo de preenchimento.
-   - **Mapeamento** por fonte, de caminho no payload (`lead.phone`, `data.fields[0].value`) → campo do Leadify: nome, telefone, e-mail, empresa, campos personalizados, tags, valor, observação, UTM.
-     - Modelos prontos para os formatos comuns: formulário HTML do Leadify, Elementor, Typeform, RD Station (webhook), genérico.
+   - **Mapeamento** por fonte, de caminho no payload (`lead.phone`, `data.fields[0].value`) → campo do Vendzen: nome, telefone, e-mail, empresa, campos personalizados, tags, valor, observação, UTM.
+     - Modelos prontos para os formatos comuns: formulário HTML do Vendzen, Elementor, Typeform, RD Station (webhook), genérico.
    - **Sem duplicar contato**:
      - procura por telefone canônico (`normalizePhone` + `phoneVariants`) e depois por e-mail;
      - achou → completa só os campos vazios e soma as tags; não achou → cria com `source = 'webhook'` e `source_meta` (fonte, UTM, página).
@@ -62,7 +62,7 @@ Uma entrega só (decisão 1), construída em duas partes, nesta ordem. Uma migra
      - executa as ações **em ordem**, cada uma com resultado em `automation_run_steps` (ok, pulada com motivo ou erro). Esse é o recibo por execução.
    - As ações rodam em `withOrg` com `actorKind: 'automation'` e `actorId` = regra. Ficam no `audit_log`, no `last_change_actor_kind` e na timeline do lead como "Automação: {nome}".
    - **Condições estruturadas**, sem código livre:
-     - JSON `{ all|any: [{ campo, operador, valor }] }`, avaliado por função pura em `@leadify/core`;
+     - JSON `{ all|any: [{ campo, operador, valor }] }`, avaliado por função pura em `@vendzen/core`;
      - campos: tags, origem, funil, etapa, valor, dono, setor, canal, texto da mensagem (contém), dia/horário no fuso da org, campos personalizados.
    - **Gatilhos de tempo** ("lead parado há X na etapa", "X dias antes ou depois de uma data do lead/contato", "conversa sem resposta há X"):
      - o job `automation.sweep` roda a cada 5 min e gera o evento sintético;
@@ -80,7 +80,7 @@ Uma entrega só (decisão 1), construída em duas partes, nesta ordem. Uma migra
    - A conversa **não muda de dono** por causa da mensagem automática.
    - Vale para qualquer contato com telefone (decisão 2). O editor da regra mostra o aviso de risco de banimento e de base legal sempre que a ação de envio está na lista.
 4. **Chamar webhook externo com proteção SSRF.**
-   - A ação POSTa um JSON (evento, contato, lead) para uma URL https, assinado com o segredo da regra (`X-Leadify-Signature`).
+   - A ação POSTa um JSON (evento, contato, lead) para uma URL https, assinado com o segredo da regra (`X-Vendzen-Signature`).
    - O código de busca segura do worker vira utilitário comum (`safeFetch`, ver ADR 0017):
      - DNS checado contra IP privado e recusa de IP literal privado;
      - até 3 redirecionamentos, 10 s e resposta lida até 64 KB.

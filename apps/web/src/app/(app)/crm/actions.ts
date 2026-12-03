@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { parseMoneyToCents } from "@leadify/core";
+import { parseMoneyToCents } from "@vendzen/core";
 import type { ActionState } from "@/lib/action-state";
 import { zonedLocalToIso } from "@/lib/datetime";
 import { customFieldsFromForm, formToObject, runAction, str } from "@/server/actions";

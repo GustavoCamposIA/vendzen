@@ -2,7 +2,7 @@ import { lookup } from "node:dns/promises";
 import http from "node:http";
 import https from "node:https";
 import type { LookupFunction } from "node:net";
-import { isPrivateAddress } from "@leadify/core";
+import { isPrivateAddress } from "@vendzen/core";
 
 /**
  * HTTP para endereço dado pelo usuário, sem SSRF: só IP público (conferido na conexão, não

@@ -10,6 +10,6 @@ export const SESSION_COOKIE_OPTIONS = {
 };
 
 /** Organização ativa (o servidor valida a associação a cada requisição). */
-export const ACTIVE_ORG_COOKIE = "lfy_org";
+export const ACTIVE_ORG_COOKIE = "vzn_org";
 /** Dispositivo confiável para MFA (token opaco; hash guardado no banco). */
-export const TRUSTED_DEVICE_COOKIE = "lfy_td";
+export const TRUSTED_DEVICE_COOKIE = "vzn_td";

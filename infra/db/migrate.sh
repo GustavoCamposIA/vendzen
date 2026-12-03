@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Leadify (ADR 0025): aplica as migrations de supabase/migrations que ainda não rodaram.
+# Vendzen (ADR 0025): aplica as migrations de supabase/migrations que ainda não rodaram.
 # Mesmo controle do Supabase CLI (supabase_migrations.schema_migrations). Cada arquivo roda numa
 # transação junto com o registro: falhou, nada fica pela metade. O seed de dev nunca roda aqui.
 set -euo pipefail

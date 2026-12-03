@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CAPTURE_STATUS_LABELS, formatPhone } from "@leadify/core";
+import { CAPTURE_STATUS_LABELS, formatPhone } from "@vendzen/core";
 import { StatusDot } from "@/components/automations/shared";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";

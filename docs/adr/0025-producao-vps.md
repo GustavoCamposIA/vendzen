@@ -3,7 +3,7 @@
 - Status: aceito (2026-12-03), Fase 5c.
 
 ## Contexto
-O Leadify é SaaS hospedado pelo dono (ADR 0006). O critério do MVP (spec §9) é "`docker compose up`
+O Vendzen é SaaS hospedado pelo dono (ADR 0006). O critério do MVP (spec §9) é "`docker compose up`
 (ou instalador) sobe tudo com HTTPS numa VPS limpa".
 
 No dev, o Supabase local (CLI) sobe uns 12 contêineres. O app usa só:
@@ -17,7 +17,7 @@ O app **não usa** Realtime, PostgREST, Studio, Edge Functions nem Kong. O tempo
 O dono tem uma VPS e um domínio. Ele roda os comandos, e o backup fica na própria VPS.
 
 ## Decisão
-1. **Um compose** (`infra/docker-compose.prod.yml`, projeto `leadify`) com:
+1. **Um compose** (`infra/docker-compose.prod.yml`, projeto `vendzen`) com:
 
    | Serviço | O que roda |
    |---|---|
@@ -50,11 +50,11 @@ O dono tem uma VPS e um domínio. Ele roda os comandos, e o backup fica na próp
      migrations criam triggers em `auth.users`. `web` e `worker` esperam o `migrate` terminar com
      sucesso.
 4. **Uma imagem multi-stage** (`infra/Dockerfile`, alvos `web` e `worker`):
-   - `web`: Next em `output: "standalone"` (ligado por `LEADIFY_STANDALONE`), `node:22-slim`, usuário
+   - `web`: Next em `output: "standalone"` (ligado por `VENDZEN_STANDALONE`), `node:22-slim`, usuário
      sem root;
    - `worker`: roda o TypeScript com `tsx`, como no dev;
    - o worker grava um arquivo de batimento a cada volta, e o healthcheck confere esse arquivo.
-5. **Segredos** gerados uma vez por `infra/gen-env.sh` em `/opt/leadify/.env` (permissão 600):
+5. **Segredos** gerados uma vez por `infra/gen-env.sh` em `/opt/vendzen/.env` (permissão 600):
    `POSTGRES_PASSWORD`, `JWT_SECRET` + as duas JWT, `APP_SECRET`, `DATA_ENCRYPTION_KEY`,
    `WAHA_API_KEY` e o SMTP.
    - O script nunca sobrescreve um arquivo existente.
@@ -83,7 +83,7 @@ O dono tem uma VPS e um domínio. Ele roda os comandos, e o backup fica na próp
 - **Um Dockerfile** com dois alvos, em vez de `apps/web/Dockerfile` + `apps/worker/Dockerfile`.
 - **`migrate.sh` próprio** em vez do `supabase db push`. O CLI precisa de Docker dentro do contêiner ou
   de mais uma imagem grande. O script usa a mesma tabela de controle, então dá para trocar depois.
-- **Backup pelo cron do host** (`/etc/cron.d/leadify-backup`) em vez de um serviço no compose. Ele
+- **Backup pelo cron do host** (`/etc/cron.d/vendzen-backup`) em vez de um serviço no compose. Ele
   precisa do `docker` do host para copiar volumes, e o cron já existe na VPS.
 - **`restore.sh` e `admin-grant.sh`** a mais.
 - **O backup não leva o `.env`** (como dizia a tabela de riscos do plano): leva só a impressão digital

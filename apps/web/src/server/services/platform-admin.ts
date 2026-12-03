@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
-import { AppError, uuidSchema } from "@leadify/core";
-import { sql, withService } from "@leadify/db";
+import { AppError, uuidSchema } from "@vendzen/core";
+import { sql, withService } from "@vendzen/db";
 import { auditEvent } from "./audit-events";
 
 /**

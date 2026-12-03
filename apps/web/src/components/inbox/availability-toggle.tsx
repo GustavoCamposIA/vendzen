@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { toast } from "sonner";
-import { AVAILABILITY_LABELS, AVAILABILITY_STATUSES } from "@leadify/core";
+import { AVAILABILITY_LABELS, AVAILABILITY_STATUSES } from "@vendzen/core";
 import { setAvailabilityAction } from "@/app/(app)/atendimento/actions";
 
 const DOT: Record<string, string> = {

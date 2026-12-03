@@ -1,7 +1,7 @@
 import "server-only";
 import { unstable_rethrow } from "next/navigation";
 import { ZodError } from "zod";
-import { fromPgError, isAppError } from "@leadify/core";
+import { fromPgError, isAppError } from "@vendzen/core";
 import { logger, scrub } from "@/lib/logger";
 import type { ActionState } from "@/lib/action-state";
 

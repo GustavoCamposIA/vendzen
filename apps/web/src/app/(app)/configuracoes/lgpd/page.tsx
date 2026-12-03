@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { PlusIcon } from "lucide-react";
-import { LGPD_CHANNELS, LGPD_KINDS, LGPD_STATUSES, lgpdDaysLeft } from "@leadify/core";
+import { LGPD_CHANNELS, LGPD_KINDS, LGPD_STATUSES, lgpdDaysLeft } from "@vendzen/core";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { StatusDot } from "@/components/automations/shared";
 import { ContactSearch } from "@/components/crm/pickers";

@@ -94,7 +94,7 @@ export class WahaClient {
   /** Cria a sessão (ou atualiza a configuração) com o webhook assinado e inicia. */
   async upsertSession(name: string, cfg: { webhookUrl: string; hmacKey: string; channelId: string }): Promise<void> {
     const config = {
-      metadata: { "leadify.channel": cfg.channelId },
+      metadata: { "vendzen.channel": cfg.channelId },
       ignore: { status: true, groups: true, channels: true, broadcast: true },
       webhooks: [
         {

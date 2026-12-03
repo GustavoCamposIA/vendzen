@@ -10,8 +10,8 @@ import {
   stageTaskPlanInputSchema,
   uuidSchema,
   vocabularyOf,
-} from "@leadify/core";
-import { sql, type Tx } from "@leadify/db";
+} from "@vendzen/core";
+import { sql, type Tx } from "@vendzen/db";
 import { assertCan, db, type RequestCtx } from "../context";
 import { likeTerm, notFound, pg, slugify } from "./crm-common";
 

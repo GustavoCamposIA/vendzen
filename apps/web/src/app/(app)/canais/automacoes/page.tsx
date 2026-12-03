@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AlertTriangleIcon, PlusIcon } from "lucide-react";
-import { AUTOMATION_ACTIONS, AUTOMATION_STATUS_LABELS, AUTOMATION_TEMPLATES, AUTOMATION_TRIGGERS, type AutomationTrigger } from "@leadify/core";
+import { AUTOMATION_ACTIONS, AUTOMATION_STATUS_LABELS, AUTOMATION_TEMPLATES, AUTOMATION_TRIGGERS, type AutomationTrigger } from "@vendzen/core";
 import { StatusDot } from "@/components/automations/shared";
 import { EmptyState } from "@/components/crm/ui";
 import { ActionForm, ConfirmSubmit, SubmitButton } from "@/components/form";

@@ -13,9 +13,9 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   // Cache Components fica desligado: quase toda tela é por usuário/tenant e cache de servidor
   // mal chaveado vaza dados entre tenants. Ver docs/adr/0007.
-  transpilePackages: ["@leadify/core", "@leadify/db"],
+  transpilePackages: ["@vendzen/core", "@vendzen/db"],
   // Imagem Docker de produção (infra/Dockerfile, ADR 0025): servidor enxuto com só o necessário.
-  ...(process.env.LEADIFY_STANDALONE ? { output: "standalone" as const, outputFileTracingRoot: path.join(import.meta.dirname, "../..") } : {}),
+  ...(process.env.VENDZEN_STANDALONE ? { output: "standalone" as const, outputFileTracingRoot: path.join(import.meta.dirname, "../..") } : {}),
   serverExternalPackages: ["pg", "pino", "nodemailer"],
   experimental: {
     authInterrupts: true,

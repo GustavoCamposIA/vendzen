@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Leadify — o que os scripts de operação têm em comum (ADR 0025/0026). Use com:
+# Vendzen — o que os scripts de operação têm em comum (ADR 0025/0026). Use com:
 #   . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 #
 # Imagens: cada commit do main tem as suas no GHCR (`<repo>-web:sha-<commit>` e `-worker`), publicadas
@@ -7,9 +7,9 @@
 # imagens andam sempre juntos. Sem imagem publicada (fork, CI ainda rodando) o script compila aqui.
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BASE_DIR="${LEADIFY_BASE:-/opt/leadify}"
-ENV_FILE="${LEADIFY_ENV:-$BASE_DIR/.env}"
-export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-leadify}"
+BASE_DIR="${VENDZEN_BASE:-/opt/vendzen}"
+ENV_FILE="${VENDZEN_ENV:-$BASE_DIR/.env}"
+export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-vendzen}"
 # shellcheck disable=SC2034 # usado por backup.sh e restore.sh (nome dos volumes)
 PROJECT="$COMPOSE_PROJECT_NAME"
 
@@ -24,7 +24,7 @@ default_images() {
   if [[ "$url" =~ github\.com[:/]([^/]+)/([^/.]+)(\.git)?$ ]]; then
     printf 'ghcr.io/%s/%s' "${BASH_REMATCH[1],,}" "${BASH_REMATCH[2],,}"
   else
-    printf 'leadify'
+    printf 'vendzen'
   fi
 }
 
@@ -34,23 +34,23 @@ commit_tag() {
   if [ -n "$sha" ]; then printf 'sha-%s' "$sha"; else printf 'latest'; fi
 }
 
-export LEADIFY_IMAGES="${LEADIFY_IMAGES:-$(default_images)}"
-export LEADIFY_IMAGE_TAG="${LEADIFY_IMAGE_TAG:-$(commit_tag)}"
+export VENDZEN_IMAGES="${VENDZEN_IMAGES:-$(default_images)}"
+export VENDZEN_IMAGE_TAG="${VENDZEN_IMAGE_TAG:-$(commit_tag)}"
 
 COMPOSE=(docker compose -f "$APP_DIR/infra/docker-compose.prod.yml" --env-file "$ENV_FILE")
 # Override local (smoke test com `tls internal`); em produção não existe.
-[ -n "${LEADIFY_COMPOSE_OVERRIDE:-}" ] && COMPOSE+=(-f "$LEADIFY_COMPOSE_OVERRIDE")
+[ -n "${VENDZEN_COMPOSE_OVERRIDE:-}" ] && COMPOSE+=(-f "$VENDZEN_COMPOSE_OVERRIDE")
 
-# Baixa as imagens da versão; se não houver (ou com LEADIFY_BUILD=1), compila aqui.
+# Baixa as imagens da versão; se não houver (ou com VENDZEN_BUILD=1), compila aqui.
 ensure_images() {
   # docker pull direto: o `compose pull` de um serviço que também tem `build` pode só avisar e sair 0.
-  if [ "${LEADIFY_BUILD:-}" != "1" ] &&
-    docker pull -q "$LEADIFY_IMAGES-web:$LEADIFY_IMAGE_TAG" >/dev/null &&
-    docker pull -q "$LEADIFY_IMAGES-worker:$LEADIFY_IMAGE_TAG" >/dev/null; then
-    echo "imagens $LEADIFY_IMAGES-{web,worker}:$LEADIFY_IMAGE_TAG baixadas"
+  if [ "${VENDZEN_BUILD:-}" != "1" ] &&
+    docker pull -q "$VENDZEN_IMAGES-web:$VENDZEN_IMAGE_TAG" >/dev/null &&
+    docker pull -q "$VENDZEN_IMAGES-worker:$VENDZEN_IMAGE_TAG" >/dev/null; then
+    echo "imagens $VENDZEN_IMAGES-{web,worker}:$VENDZEN_IMAGE_TAG baixadas"
     return 0
   fi
-  [ "${LEADIFY_BUILD:-}" = "1" ] || warn "não achei as imagens prontas desta versão ($LEADIFY_IMAGE_TAG). Compilando aqui (10–20 min)."
+  [ "${VENDZEN_BUILD:-}" = "1" ] || warn "não achei as imagens prontas desta versão ($VENDZEN_IMAGE_TAG). Compilando aqui (10–20 min)."
   "${COMPOSE[@]}" build web worker
 }
 
