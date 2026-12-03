@@ -13,11 +13,14 @@
 - [ ] `pnpm test:e2e` passa: testar o agente na tela; a IA responde no WhatsApp (WAHA falso), passa para a equipe com caso aberto, volta para a IA e é assumida; Execuções e Uso com axe.
   - O mais estável é parar o `pnpm dev` antes (o E2E sobe o próprio worker e precisa ser o único ouvindo a fila).
 
-## 1. Chave da Anthropic (admin)
+## 1. Chave de IA: Anthropic ou AIsa (admin)
 Como `admin@sorriso.test`, em **Organização → IA (chave e modelo)**:
-1. A tela mostra a credencial do seed "Provedor de teste (falso)".
-2. Em **Trocar a chave**, cole a sua chave `sk-ant-…` e **Trocar chave**.
-   - O status fica "Verificando…" e, em alguns segundos, **Válida** (o worker testa a chave com uma chamada barata).
+1. A tela mostra, em **Chaves**, a credencial do seed "Provedor de teste (falso)", marcada **Em uso**.
+2. Em **Adicionar ou trocar chave**, escolha o **Provedor** (Anthropic `sk-ant-…` ou AIsa `sk-aisa-…`, ADR 0020), cole a chave e **Salvar e usar**.
+   - O status fica "Verificando…" e, em alguns segundos, **Válida** (o worker lista os modelos e faz uma chamada mínima ao Haiku).
+   - Conta sem crédito → **Recusada** com "Sem crédito na conta da …". Uma conversa que chegar assim vai para a equipe, sem tentar de novo, com a faixa do aviso.
+   - A chave nova fica **Em uso**; a anterior continua na lista com **Usar esta** para voltar a ela.
+   - Com o AIsa, confira num turno real que a ferramenta (ex.: Salvar lead) roda e que o "cache lido" aparece na execução a partir do 2º turno.
    - Só os 4 últimos caracteres aparecem. A chave nunca volta para a tela nem para a API.
 3. Cole uma chave inválida (ex.: `sk-ant-errada`) → **Recusada**, com o motivo. Se uma conversa chegar com a chave recusada, ela vai para a equipe e gerente/admin veem a faixa amarela no topo ("A chave de IA foi recusada… Trocar a chave"). Cole a certa de novo → ao ficar **Válida**, a faixa some sozinha.
 4. Como `gerente@sorriso.test`, a tela IA (chave e modelo) responde 403 e não aparece no menu.

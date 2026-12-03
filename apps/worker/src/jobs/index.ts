@@ -3,6 +3,7 @@ import { runAgentTurn } from "./agent";
 import { checkCredential, cleanupTraces } from "./ai-maintenance";
 import { enrichCompany } from "./company-enrich";
 import { importContacts } from "./contacts-import";
+import { deriveMedia, indexKnowledgeSource } from "./knowledge";
 import { distributeConversations } from "./distribute";
 import { cleanupMedia } from "./media-cleanup";
 import { fetchMedia, processChannelEvent, sendMessage } from "./whatsapp";
@@ -23,4 +24,6 @@ export const HANDLERS: Record<string, JobHandler> = {
   "agent.turn": runAgentTurn,
   "ai.credential_check": checkCredential,
   "ai.trace_cleanup": cleanupTraces,
+  "knowledge.index": indexKnowledgeSource,
+  "media.derive": deriveMedia,
 };

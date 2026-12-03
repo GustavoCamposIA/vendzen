@@ -27,6 +27,37 @@ export const messagePageSchema = z.object({
   before: z.string().max(200).optional(),
 });
 
+/** Reações rápidas do menu da mensagem (as mesmas do WhatsApp). */
+export const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"] as const;
+
+export const reactionSchema = z.object({
+  /** `null` tira a reação. Um emoji só (até 16 caracteres, por causa dos modificadores). */
+  emoji: z
+    .string()
+    .trim()
+    .max(16)
+    .nullable()
+    .transform((v) => (v ? v : null)),
+});
+
+/** O WhatsApp só deixa apagar para todos até ~2 dias e meio depois do envio. */
+export const REVOKE_WINDOW_HOURS = 60;
+
+/**
+ * Pode apagar para todos? Só mensagem enviada pelo número (já entregue ao WhatsApp), ainda
+ * não apagada, dentro do prazo, por quem a enviou ou por gerente/admin.
+ */
+export function canRevokeMessage(
+  m: { direction: string; status: string; sent_by: string | null; revoked_at: Date | string | null; sent_at: Date | string },
+  who: { userId: string; isManager: boolean },
+  now: Date = new Date(),
+): boolean {
+  if (m.direction !== "out" || m.revoked_at) return false;
+  if (!["sent", "delivered", "read"].includes(m.status)) return false;
+  if (now.getTime() - new Date(m.sent_at).getTime() > REVOKE_WINDOW_HOURS * 3600_000) return false;
+  return m.sent_by === who.userId || who.isManager;
+}
+
 /** Texto que vai ao WhatsApp (o WhatsApp aceita até 65 536 caracteres; seguramos 4 096). */
 export const MESSAGE_MAX_CHARS = 4096;
 

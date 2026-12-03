@@ -17,7 +17,9 @@
     "@leadify/core": "workspace:*",
     "@leadify/db": "workspace:*",
     "@supabase/supabase-js": "^2.120.0",
+    "mammoth": "^1.13.0",
     "pino": "^10.4.0",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.15",
+    "unpdf": "^2.2.3"
   }
 }

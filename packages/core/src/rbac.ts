@@ -77,6 +77,8 @@ export const PERMISSIONS = {
   "ai.runs.view": "manager",
   "ai.credentials": "admin",
   "ai.budget": "admin",
+  // Base de conhecimento (Fase 4b).
+  "ai.knowledge": "manager",
   "conversation.ai_toggle": "agent",
 } as const satisfies Record<string, OrgRole>;
 

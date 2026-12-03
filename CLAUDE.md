@@ -14,11 +14,11 @@ Idioma do produto, dos commits e da documentação: **pt-BR**.
 ```
 apps/web            Next.js: telas, /api/v1, server actions, proxy.ts
   src/server/       DAL: session.ts (requireOrg/requireUser), context.ts, api.ts (wrapper REST + rate limit), services/*
-apps/worker         processo contínuo da fila `jobs` (importação, CNPJ, WhatsApp: channel.event, message.send, message.fetch_media; rodízio conversation.distribute; media.cleanup; IA: agent.turn, ai.credential_check, ai.trace_cleanup) — ADR 0003/0008/0014/0018
+apps/worker         processo contínuo da fila `jobs` (importação, CNPJ, WhatsApp: channel.event, message.send, message.fetch_media; rodízio conversation.distribute; media.cleanup; IA: agent.turn, ai.credential_check, ai.trace_cleanup; conhecimento: knowledge.index, media.derive) — ADR 0003/0008/0014/0017/0018
 packages/core       domínio puro: RBAC (can/PERMISSIONS), erros, envelope, crypto, dinheiro, schemas Zod
 packages/db         Kysely: withUser / withOrg / withService, tipos (schema.ts), testes de RLS (test/)
 packages/channels   adaptadores de canal: WAHA (cliente HTTP, normalização dos eventos, HMAC do webhook) — ADR 0012
-packages/ai         camada própria de LLM: provedor Anthropic (SDK oficial) e falso, loop de ferramentas — ADR 0016
+packages/ai         camada própria de LLM: provedor Anthropic/AIsa (SDK oficial) e falso, loop de ferramentas; OpenAI só para embeddings e transcrição — ADR 0016/0017
 infra/              docker-compose.dev.yml (WAHA local)
 supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates de e-mail, config.jsonc
 ```
@@ -68,6 +68,7 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - Webhook `/api/webhooks/waha/[channelSessionId]`: valida o HMAC do corpo cru, confere a sessão, grava no `event_log` e responde. **Nada de processamento na rota**: o trigger cria o job `channel.event`.
 - O worker nunca segue a URL de mídia do evento: usa só o caminho `/api/files/…` sobre o `WAHA_URL` (anti-SSRF).
 - Enviar = inserir mensagem `out/queued` (RLS: `sent_by = auth.uid()`); o worker envia um por vez por número (`pg_advisory_xact_lock`), sempre a mais antiga da fila.
+- Reagir e apagar para todos (menu do botão direito) chamam o WAHA direto da action, sem fila (ADR 0021): RLS confirma o acesso, grava por `asOrg`. Apagar = só a nossa, até 60 h (`canRevokeMessage`), por quem enviou ou gerente; audita `messages.revoked`.
 - Status, telefone e segredo da conexão não são graváveis por `authenticated`: mudam por `asOrg` depois de a RLS confirmar o acesso.
 - Tempo real (ADR 0011): triggers fazem `pg_notify('leadify_events')` **só com ids**; telas usam `<RealtimeRefresh kinds={[...]}>` / `useRealtime` de `src/components/realtime.tsx` e recarregam pelo servidor. Nunca mande conteúdo no sinal.
 
@@ -82,12 +83,23 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 
 ### Agente de IA (Fase 4a)
 - Chave **por empresa** (ADR 0016): `ai_provider_credentials.api_key_enc` cifrada com `integrationSecretKeys`, nunca com grant de SELECT; só admin cadastra. Finalidade `conversa` em `ai_purpose_bindings`. Sem chave da plataforma. Modelo padrão `DEFAULT_AI_MODEL` (`claude-sonnet-5-5`).
+- Provedores: `anthropic` ou `aisa` (Claude via intermediário compatível, Bearer em `https://api.aisa.one`, custo estimado com o preço da Anthropic — ADR 0020). Várias chaves por empresa, uma em uso (`selectCredential`). Falta de crédito = erro `billing`: não tenta de novo, passa para humano e alerta.
 - Provedor só por `@leadify/ai` (`providerFor`, `runToolLoop`); nunca `new Anthropic()` fora do pacote. O provedor `fake` (seed, testes, E2E) é recusado em produção.
 - Turno = job `agent.turn` (debounce pelo `run_at`, um por conversa), nunca na rota do webhook (ADR 0018). Ações do agente rodam em `withOrg` com `actorKind: 'ai_agent'`. Comparar horários de mensagem **no SQL** (µs), não com `Date` do JS.
 - Versão publicada do agente é **imutável** (trigger); mudar prompt = novo rascunho + publicar. Toda resposta passa por `checkReply` (guardrails) e grava `before_send_traces`; reprovou → passa para humano, não envia.
 - Conversa com a IA = `assignee_kind='ai_agent'` + `assignee_agent_id`. Assumir/devolver **só** pelas RPCs `take_over_conversation` / `return_conversation_to_ai`; passar para humano = `handoff()` do worker (caso em `agent_cases`, bot silenciado). `contacts.force_human` = IA nunca responde.
 - Custo em **micro-dólares** inteiros (`*_usd_micros`, `costMicros` com BigInt) por `llm_calls`; orçamento em `ai_budgets` (centavos de dólar), mês no fuso da organização (`monthPeriod`); estouro com parada → `budget_blocked` + handoff + `ai_alerts` (ADR 0019). Traces somem em 90 dias.
 - Recusa (`refusal`) ou `max_tokens` → passa para humano (sem fallback de modelo).
+
+### Conhecimento e mídia (Fase 4b)
+- Fontes em `ai_knowledge_sources` (texto/arquivo/url/faq), trechos em `ai_chunks` (`vector(1536)` + `tsv` português). Só o worker grava trechos e status; a tela muda conteúdo e o trigger sobe a `revision` e enfileira `knowledge.index` (ADR 0017).
+- Indexar troca os trechos **de uma vez** conferindo a `revision` (mudou no meio → `RescheduleError`); mesmo `content_hash` não reindexa. Cortar com `chunkText` de `@leadify/core`.
+- Busca **só** pela função `public.search_knowledge` (RRF vetor + texto). Sem chave de embedding a busca é só por texto (nunca falha por falta de chave). No worker filtre pela org recebida.
+- Embeddings e transcrição: provedor `openai` da **empresa** (finalidades `embedding`/`transcricao`), por `embeddingProviderFor`/`transcriptionProviderFor` de `@leadify/ai`. A OpenAI nunca conversa. Imagem/PDF do cliente: `readMedia` com Haiku pela finalidade `leitura_midia` ou `conversa`.
+- Fontes do agente ficam em `ai_agent_versions.knowledge_source_ids` (imutável depois de publicada). A ferramenta `buscar_conhecimento` só entra com fonte pronta (`enabledTools`).
+- Mídia do cliente → `messages.derived_text` (job `media.derive` por trigger). O turno espera até 45 s da mensagem enquanto o download/leitura está na fila. Custo em `llm_calls` (áudio por minuto em `audio_seconds`) e no orçamento.
+- URL de fonte: só por `fetchPublicPage` do worker (DNS checado contra IP privado, 3 redirecionamentos, 2 MB, 15 s). Nunca `fetch()` direto de URL do usuário.
+- Anonimizar contato apaga `derived_text`, `knowledge_searches` e traces dele.
 
 ### Idempotência e filas
 - Fila `jobs` + worker (`apps/worker`) desde a Fase 2: job criado por **trigger** no mesmo commit, `dedupe_key`, `SKIP LOCKED` + `NOTIFY`, backoff, `status='dead'` (ADR 0003/0008). **Trigger de banco nunca faz HTTP.**

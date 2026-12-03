@@ -3,7 +3,7 @@
  * provedor tem um adaptador que traduz para a API dele.
  */
 
-export type AiProviderName = "anthropic" | "openai" | "fake";
+export type AiProviderName = "anthropic" | "aisa" | "openai" | "fake";
 export type Effort = "low" | "medium" | "high";
 
 /** Bloco de conteúdo normalizado. "provider" guarda, sem tocar, o que não traduzimos (ex.: raciocínio). */
@@ -11,11 +11,15 @@ export type AiBlock =
   | { type: "text"; text: string }
   | { type: "tool_use"; id: string; name: string; input: unknown }
   | { type: "tool_result"; tool_use_id: string; content: string; is_error?: boolean }
+  /** Imagem ou PDF em base64 (leitura de mídia do cliente, Fase 4b). */
+  | { type: "image"; mediaType: "image/jpeg" | "image/png" | "image/gif" | "image/webp"; data: string }
+  | { type: "document"; mediaType: "application/pdf"; data: string }
   | { type: "provider"; data: unknown };
 
 /**
- * Mensagem da conversa. `system` no meio da conversa (depois de uma mensagem do cliente)
- * carrega o contexto que muda a cada turno, sem invalidar o cache do prompt fixo.
+ * Mensagem da conversa. `system` no meio da conversa (logo depois da última mensagem do
+ * cliente, ver `withTurnContext`) carrega o contexto que muda a cada turno, sem invalidar o
+ * cache do prompt fixo.
  */
 export type AiMessage = { role: "user" | "assistant" | "system"; content: string | AiBlock[] };
 
@@ -54,7 +58,8 @@ export type ChatResponse = {
   model: string;
 };
 
-export type ProviderErrorKind = "auth" | "rate_limit" | "overloaded" | "bad_request" | "network" | "other";
+/** `billing`: a conta do provedor está sem crédito (não adianta tentar de novo). */
+export type ProviderErrorKind = "auth" | "billing" | "rate_limit" | "overloaded" | "bad_request" | "network" | "other";
 
 /** Erro do provedor, já classificado: `retryable` diz se vale tentar de novo. */
 export class ProviderError extends Error {
@@ -87,4 +92,33 @@ export function textOf(content: AiBlock[]): string {
 
 export function toolUsesOf(content: AiBlock[]): Extract<AiBlock, { type: "tool_use" }>[] {
   return content.filter((b): b is Extract<AiBlock, { type: "tool_use" }> => b.type === "tool_use");
+}
+
+// ============================================================================
+// Embeddings e transcrição (Fase 4b, ADR 0017)
+// ============================================================================
+
+export type EmbeddingResult = { vectors: number[][]; inputTokens: number; requestId: string | null; model: string };
+
+export interface EmbeddingProvider {
+  readonly name: AiProviderName;
+  readonly model: string;
+  /** Um vetor por texto, na mesma ordem. Lotes grandes são divididos pelo chamador. */
+  embed(texts: string[]): Promise<EmbeddingResult>;
+  verify(): Promise<void>;
+}
+
+export type TranscriptionInput = { data: Uint8Array; fileName: string; mimeType: string };
+export type TranscriptionResult = {
+  text: string;
+  /** Duração cobrada, quando o provedor informa. */
+  seconds: number | null;
+  requestId: string | null;
+  model: string;
+};
+
+export interface TranscriptionProvider {
+  readonly name: AiProviderName;
+  readonly model: string;
+  transcribe(input: TranscriptionInput): Promise<TranscriptionResult>;
 }

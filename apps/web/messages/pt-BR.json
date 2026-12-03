@@ -26,6 +26,7 @@
     "companies": "Empresas",
     "tasks": "Tarefas",
     "agents": "Agentes",
+    "knowledge": "Base de conhecimento",
     "aiRuns": "Execuções",
     "aiUsage": "Uso e orçamento",
     "aiProvider": "IA (chave e modelo)",

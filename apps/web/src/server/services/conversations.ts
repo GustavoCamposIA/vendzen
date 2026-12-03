@@ -1,14 +1,17 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { MAX_OUTBOUND_MEDIA_BYTES } from "@leadify/channels";
+import { MAX_OUTBOUND_MEDIA_BYTES, WahaError } from "@leadify/channels";
 import {
   AppError,
   assignConversationSchema,
+  can,
+  canRevokeMessage,
   conversationFiltersSchema,
   conversationNoteSchema,
   draftSchema,
   messagePageSchema,
   outboundTypeForMime,
+  reactionSchema,
   sendMessageSchema,
   startConversationSchema,
   updateConversationSchema,
@@ -18,6 +21,7 @@ import { sql } from "@leadify/db";
 import { logger } from "@/lib/logger";
 import { assertCan, db, type RequestCtx } from "../context";
 import { mediaStorage, wahaClient } from "../integrations";
+import { auditEvent } from "./audit-events";
 import { asOrg, notFound, pg } from "./crm-common";
 
 /**
@@ -241,6 +245,7 @@ export async function listMessages(ctx: RequestCtx, conversationId: string, inpu
         "m.media_mime",
         "m.media_filename",
         "m.media_size",
+        "m.derived_text",
         "m.sent_via",
         "m.sent_by",
         "u.full_name as sender_name",
@@ -561,6 +566,97 @@ export async function retryMessage(ctx: RequestCtx, messageId: string) {
       .where("status", "=", "failed")
       .execute(),
   );
+}
+
+// ----------------------------------------------------------------------------
+// Reagir e apagar (menu da mensagem). Vão direto ao WAHA: são leves e a pessoa espera
+// a resposta na hora; o webhook que volta do WhatsApp só confirma o mesmo estado.
+// ----------------------------------------------------------------------------
+
+/** Mensagem que a pessoa vê (RLS) + chat e sessão do WhatsApp dela. */
+async function messageTarget(ctx: RequestCtx, messageId: string) {
+  const id = uuidSchema.parse(messageId);
+  const m = await db(ctx, (trx) =>
+    trx
+      .selectFrom("messages")
+      .select(["id", "conversation_id", "direction", "status", "external_id", "sent_by", "sent_at", "revoked_at"])
+      .where("organization_id", "=", ctx.orgId)
+      .where("id", "=", id)
+      .executeTakeFirst(),
+  );
+  if (!m) notFound("Mensagem");
+  if (!m.external_id) throw new AppError("conflict", "A mensagem ainda não chegou ao WhatsApp.");
+  if (m.revoked_at) throw new AppError("conflict", "A mensagem já foi apagada.");
+  const chat = await asOrg(ctx, (trx, org) =>
+    trx
+      .selectFrom("conversations as c")
+      .innerJoin("channel_sessions as s", "s.id", "c.channel_session_id")
+      .select(["c.external_chat_id", "s.external_name", "s.status"])
+      .where("c.organization_id", "=", org)
+      .where("c.id", "=", m.conversation_id)
+      .executeTakeFirst(),
+  );
+  if (!chat?.external_chat_id) notFound("Conversa");
+  if (chat.status !== "working") throw new AppError("conflict", "O número está desconectado. Reconecte para reagir ou apagar mensagens.");
+  return { ...m, externalId: m.external_id, chatId: chat.external_chat_id, session: chat.external_name };
+}
+
+async function callWhatsApp(what: string, fn: () => Promise<void>) {
+  try {
+    await fn();
+  } catch (e) {
+    logger.warn({ err: e instanceof Error ? e.message : String(e) }, `falha ao ${what} no WAHA`);
+    if (e instanceof WahaError && e.status === 0) throw new AppError("unavailable", "O servidor do WhatsApp não respondeu. Tente de novo em instantes.");
+    throw new AppError("unavailable", `O WhatsApp não deixou ${what}.`);
+  }
+}
+
+/** Reage a uma mensagem (do contato ou nossa) em nome do número; `null` tira a reação. */
+export async function reactToMessage(ctx: RequestCtx, messageId: string, input: unknown) {
+  assertCan(ctx, "inbox.reply");
+  const { emoji } = reactionSchema.parse(input);
+  const t = await messageTarget(ctx, messageId);
+  await callWhatsApp("reagir", () => wahaClient().react(t.session, t.externalId, emoji));
+  await asOrg(ctx, (trx, org) =>
+    trx
+      .updateTable("messages")
+      .set({ reactions: emoji ? sql`reactions || jsonb_build_object('me', ${emoji}::text)` : sql`reactions - 'me'` })
+      .where("organization_id", "=", org)
+      .where("id", "=", t.id)
+      .execute(),
+  );
+}
+
+/** Apaga para todos (no celular do contato também). Só a nossa, no prazo, por quem enviou ou gerente. */
+export async function revokeMessage(ctx: RequestCtx, messageId: string) {
+  assertCan(ctx, "inbox.reply");
+  const t = await messageTarget(ctx, messageId);
+  if (!canRevokeMessage(t, { userId: ctx.userId, isManager: can(ctx.role, "inbox.assign") })) {
+    throw new AppError(
+      "forbidden",
+      t.direction !== "out"
+        ? "Só dá para apagar mensagem enviada pelo número."
+        : "Só quem enviou (ou gerente) apaga, e até 60 horas depois do envio.",
+    );
+  }
+  await callWhatsApp("apagar a mensagem", () => wahaClient().revoke(t.session, t.chatId, t.externalId));
+  await asOrg(ctx, async (trx, org) => {
+    await trx
+      .updateTable("messages")
+      .set({ revoked_at: new Date() })
+      .where("organization_id", "=", org)
+      .where("id", "=", t.id)
+      .where("revoked_at", "is", null)
+      .execute();
+    await auditEvent(trx, {
+      action: "messages.revoked",
+      entity: "messages",
+      entityId: t.id,
+      actorId: ctx.actorKind === "user" ? ctx.userId : null,
+      orgId: org,
+      requestId: ctx.requestId,
+    });
+  });
 }
 
 /** URL assinada (5 min) da mídia de uma mensagem que a pessoa vê. */

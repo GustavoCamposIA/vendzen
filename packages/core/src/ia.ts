@@ -29,10 +29,11 @@ export const AI_EFFORT_LABELS: Record<AiEffort, string> = {
   high: "Pensa mais (mais lento e caro)",
 };
 
-export const AI_PROVIDERS = ["anthropic", "openai", "fake"] as const;
+export const AI_PROVIDERS = ["anthropic", "aisa", "openai", "fake"] as const;
 export type AiProviderKind = (typeof AI_PROVIDERS)[number];
 export const AI_PROVIDER_LABELS: Record<AiProviderKind, string> = {
   anthropic: "Anthropic (Claude)",
+  aisa: "AIsa (Claude via AIsa)",
   openai: "OpenAI",
   fake: "Provedor de teste",
 };
@@ -323,7 +324,7 @@ export function wantsHuman(text: string | null | undefined): boolean {
   return HUMAN_PATTERNS.some((re) => re.test(n));
 }
 
-export type TurnInbound = { body: string | null; type: string; createdAt: Date | string };
+export type TurnInbound = { body: string | null; type: string; createdAt: Date | string; derived_text?: string | null };
 
 const MEDIA_PLACEHOLDER: Record<string, string> = {
   image: "[o cliente mandou uma imagem]",
@@ -335,9 +336,23 @@ const MEDIA_PLACEHOLDER: Record<string, string> = {
   contact: "[o cliente mandou um contato]",
 };
 
-/** Texto de uma mensagem para o modelo (mídia vira marcador: leitura de mídia é da 4b). */
-export function inboundText(m: { body: string | null; type: string }): string {
+const DERIVED_LABEL: Record<string, string> = {
+  audio: "[áudio do cliente, transcrito]",
+  image: "[imagem do cliente, descrita]",
+  document: "[documento do cliente, conteúdo]",
+};
+
+/**
+ * Texto de uma mensagem para o modelo. Mídia vira marcador; áudio, imagem e PDF já lidos
+ * pelo worker (`derived_text`, Fase 4b) entram com o texto transcrito/descrito.
+ */
+export function inboundText(m: { body: string | null; type: string; derived_text?: string | null }): string {
   const body = (m.body ?? "").trim();
+  const derived = (m.derived_text ?? "").trim();
+  if (derived && DERIVED_LABEL[m.type]) {
+    const caption = body ? `\nLegenda: ${body}` : "";
+    return `${DERIVED_LABEL[m.type]} ${derived.slice(0, 6000)}${caption}`;
+  }
   const marker = MEDIA_PLACEHOLDER[m.type];
   if (marker) return body ? `${marker} ${body}` : marker;
   return body || "[mensagem sem texto]";
@@ -355,13 +370,17 @@ export function mergeInbound(messages: TurnInbound[]): string {
 // Ferramentas do agente (v1) — JSON Schema strict + validação Zod
 // ============================================================================
 
-export const AI_TOOL_NAMES = ["atualizar_contato", "salvar_lead", "criar_tarefa", "transferir_para_humano"] as const;
+export const AI_TOOL_NAMES = ["atualizar_contato", "salvar_lead", "criar_tarefa", "buscar_conhecimento", "transferir_para_humano"] as const;
 export type AiToolName = (typeof AI_TOOL_NAMES)[number];
+
+/** Ferramentas que o gerente liga/desliga na versão. `buscar_conhecimento` vem das fontes escolhidas. */
+export const AI_TOGGLE_TOOLS = ["atualizar_contato", "salvar_lead", "criar_tarefa", "transferir_para_humano"] as const satisfies readonly AiToolName[];
 
 export const AI_TOOL_LABELS: Record<AiToolName, { label: string; help: string }> = {
   atualizar_contato: { label: "Atualizar contato", help: "Nome, e-mail e campos personalizados. Nunca CPF." },
   salvar_lead: { label: "Salvar lead", help: "Cria ou atualiza o lead aberto da conversa (funil, etapa, valor, observação)." },
   criar_tarefa: { label: "Criar tarefa", help: "Tarefa para o dono da carteira do contato." },
+  buscar_conhecimento: { label: "Buscar na base", help: "Consulta a base de conhecimento (ligada quando a versão tem fontes)." },
   transferir_para_humano: { label: "Passar para humano", help: "Manda a conversa para a fila do setor, com motivo e resumo." },
 };
 
@@ -428,6 +447,17 @@ export const AI_TOOL_DEFINITIONS: Record<AiToolName, { name: AiToolName; descrip
       },
     },
   },
+  buscar_conhecimento: {
+    name: "buscar_conhecimento",
+    description:
+      "Busca na base de conhecimento da empresa (documentos, páginas e perguntas frequentes). Use quando os trechos do contexto não respondem à pergunta do cliente. Escreva a consulta com as palavras do assunto, não a frase inteira do cliente.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["consulta"],
+      properties: { consulta: { type: "string", description: "O que buscar (ex.: 'preço clareamento', 'convênios aceitos').", maxLength: 300 } },
+    },
+  },
   transferir_para_humano: {
     name: "transferir_para_humano",
     description:
@@ -483,6 +513,7 @@ export const AI_TOOL_INPUT_SCHEMAS = {
       .nullable()
       .refine((v) => v == null || !Number.isNaN(Date.parse(v)), "Prazo inválido."),
   }),
+  buscar_conhecimento: z.object({ consulta: z.string().trim().min(1, "Consulta vazia.").max(300) }),
   transferir_para_humano: z.object({
     motivo: z.string().trim().min(1, "Motivo vazio.").max(300),
     resumo: z.string().trim().max(1500).default(""),
@@ -505,9 +536,14 @@ export function isAiToolName(v: string): v is AiToolName {
   return (AI_TOOL_NAMES as readonly string[]).includes(v);
 }
 
-/** Ferramentas ligadas na versão, na ordem estável de AI_TOOL_NAMES. `transferir_para_humano` sempre vai. */
-export function enabledTools(tools: readonly string[]): AiToolName[] {
-  return AI_TOOL_NAMES.filter((t) => t === "transferir_para_humano" || tools.includes(t));
+/**
+ * Ferramentas ligadas na versão, na ordem estável de AI_TOOL_NAMES. `transferir_para_humano`
+ * sempre vai; `buscar_conhecimento` só quando a versão tem fontes (`knowledge`).
+ */
+export function enabledTools(tools: readonly string[], opts: { knowledge?: boolean } = {}): AiToolName[] {
+  return AI_TOOL_NAMES.filter((t) =>
+    t === "transferir_para_humano" ? true : t === "buscar_conhecimento" ? !!opts.knowledge : tools.includes(t),
+  );
 }
 
 // ============================================================================
@@ -522,7 +558,7 @@ Como escrever:
 - Responda a todas as mensagens recentes do cliente juntas, numa resposta só.
 
 O que você nunca faz:
-- Nunca invente preços, horários, endereços, políticas ou disponibilidade. Use só o que está nas instruções da empresa e no contexto. Se não souber, diga que vai verificar e passe para a equipe.
+- Nunca invente preços, horários, endereços, políticas ou disponibilidade. Use só o que está nas instruções da empresa, no contexto e nos trechos da base de conhecimento. Se não souber, diga que vai verificar e passe para a equipe.
 - Nunca peça nem repita CPF, número de cartão, senha ou dados bancários. Se o cliente mandar, não repita e diga que a equipe trata disso por um canal seguro.
 - Nunca mande links que não estejam nas instruções da empresa.
 - Nunca diga que é humano. Se perguntarem, diga que é o assistente virtual da empresa e que pode chamar uma pessoa.
@@ -531,7 +567,9 @@ O que você nunca faz:
 Ferramentas:
 - Use as ferramentas para registrar o que o cliente informou (nome, e-mail, interesse) assim que ele informar, sem pedir confirmação.
 - Chame transferir_para_humano quando o cliente pedir uma pessoa, quando estiver irritado, quando o assunto fugir do escopo da empresa ou quando você não puder responder com segurança. Depois, despeça-se avisando que alguém da equipe vai continuar.
-- O contexto do atendimento (data, hora, dados do contato, lead, funis) chega numa mensagem do sistema antes da última mensagem do cliente. Use-o, mas não o recite.`;
+- O contexto do atendimento (data, hora, dados do contato, lead, funis e trechos da base de conhecimento) chega numa mensagem do sistema logo depois da última mensagem do cliente. Use-o, mas não o recite.
+- Áudio, imagem e documento do cliente chegam transcritos ou descritos entre colchetes. Trate como o que o cliente disse ou mostrou.
+- Se a empresa tiver base de conhecimento, os trechos mais relevantes já vêm no contexto; se não bastarem, use buscar_conhecimento antes de dizer que não sabe. Não cite números de trecho nem nomes de arquivo para o cliente.`;
 
 // ============================================================================
 // Contratos das telas e da API
@@ -575,7 +613,7 @@ export const aiVersionSchema = z.object({
   system_prompt: z.string().trim().min(1, "Escreva as instruções do agente.").max(20000),
   model: z.enum(AI_MODELS.map((m) => m.id) as [string, ...string[]]).default(DEFAULT_AI_MODEL),
   effort: z.enum(AI_EFFORTS).default("low"),
-  tools: lineList(z.enum(AI_TOOL_NAMES), AI_TOOL_NAMES.length).default([...AI_TOOL_NAMES]),
+  tools: lineList(z.enum(AI_TOGGLE_TOOLS), AI_TOGGLE_TOOLS.length).default([...AI_TOGGLE_TOOLS]),
   allowed_domains: lineList(domainSchema, 50).default([]),
   blocked_terms: lineList(z.string().trim().min(1).max(100), 100).default([]),
   notes: z.string().trim().max(500).default(""),
@@ -583,7 +621,7 @@ export const aiVersionSchema = z.object({
 export type AiVersionInput = z.infer<typeof aiVersionSchema>;
 
 export const aiCredentialSchema = z.object({
-  provider: z.enum(["anthropic"]),
+  provider: z.enum(["anthropic", "aisa", "openai"]).default("anthropic"),
   name: z.string().trim().min(1, "Dê um nome à chave.").max(80).default("Chave principal"),
   api_key: z
     .string()
@@ -637,6 +675,8 @@ export type TurnContextInput = {
   enabledTools: readonly string[];
   /** Turno de teste (aba Testar): nada é gravado. */
   isTest?: boolean;
+  /** Trechos da base já formatados (`formatKnowledgeHits`); vazio = sem base ou nada achado. */
+  knowledge?: string;
 };
 
 function money(cents: number, currency: string): string {
@@ -671,5 +711,6 @@ export function buildTurnContext(i: TurnContextInput): string {
       lines.push(`  - ${p.name}${p.isDefault ? " (padrão)" : ""}: ${stages}`);
     }
   }
+  if (i.knowledge) lines.push("", i.knowledge);
   return lines.join("\n");
 }

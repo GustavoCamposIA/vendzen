@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { WahaClient } from "@leadify/channels";
+import { KNOWLEDGE_BUCKET, KNOWLEDGE_FILE_MAX_BYTES } from "@leadify/core";
 import { derivePiiKeys, deriveSecretKeys, type PiiKeys } from "@leadify/core/pii";
 
 /**
@@ -43,22 +44,32 @@ export const MEDIA_BUCKET = "media";
 export const MEDIA_MAX_BYTES = 64 * 1024 * 1024;
 
 let admin: SupabaseClient | null = null;
-let bucketReady = false;
+const readyBuckets = new Set<string>();
 
-export async function mediaBucket() {
+/** Bucket privado do Storage (criado na primeira vez). */
+async function privateBucket(name: string, maxBytes: number) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const secret = process.env.SUPABASE_SECRET_KEY;
   if (!url || !secret) throw new Error("NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SECRET_KEY não configurados");
   admin ??= createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } });
-  if (!bucketReady) {
-    const { data } = await admin.storage.getBucket(MEDIA_BUCKET);
+  if (!readyBuckets.has(name)) {
+    const { data } = await admin.storage.getBucket(name);
     if (!data) {
-      const { error } = await admin.storage.createBucket(MEDIA_BUCKET, { public: false, fileSizeLimit: MEDIA_MAX_BYTES });
+      const { error } = await admin.storage.createBucket(name, { public: false, fileSizeLimit: maxBytes });
       if (error && !/already exists/i.test(error.message)) throw error;
     }
-    bucketReady = true;
+    readyBuckets.add(name);
   }
-  return admin.storage.from(MEDIA_BUCKET);
+  return admin.storage.from(name);
+}
+
+export function mediaBucket() {
+  return privateBucket(MEDIA_BUCKET, MEDIA_MAX_BYTES);
+}
+
+/** Arquivos da base de conhecimento (Fase 4b): enviados pela tela, lidos só aqui. */
+export function knowledgeBucket() {
+  return privateBucket(KNOWLEDGE_BUCKET, KNOWLEDGE_FILE_MAX_BYTES);
 }
 
 const EXT: Record<string, string> = {

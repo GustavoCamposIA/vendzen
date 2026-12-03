@@ -364,6 +364,21 @@ describe("orçamento, chave e provedor", () => {
     expect(alerts.map((a) => a.kind)).toEqual(["credential_invalid"]);
   });
 
+  it("conta sem crédito: não tenta de novo, passa para humano e avisa com o motivo", async () => {
+    await receive("[credito] oi");
+    await turn();
+    const all = await runs();
+    expect(all.map((r) => r.status)).toEqual(["failed"]);
+    expect((await conversation()).assignee_kind).toBeNull();
+    const alerts = await db().selectFrom("ai_alerts").select(["kind", "message"]).where("organization_id", "=", orgId).execute();
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({ kind: "credential_invalid" });
+    expect(alerts[0]!.message).toContain("Sem crédito");
+    // No chat e no caso vai só uma frase; o detalhe técnico fica na execução.
+    expect((await conversation()).last_handoff_reason).toBe("A conta de IA está sem crédito; a IA não conseguiu responder.");
+    expect(all[0]!.reason).toContain("Falha do provedor de IA");
+  });
+
   it("falha do provedor: tenta de novo e, na terceira, passa para humano com aviso", async () => {
     await receive("[falha] oi");
     for (let i = 0; i < 3; i++) {

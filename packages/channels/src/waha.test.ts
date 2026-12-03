@@ -218,6 +218,25 @@ describe("cliente HTTP", () => {
     }
   });
 
+  it("reage (e tira a reação) e apaga para todos com o id completo", async () => {
+    const bodies: unknown[] = [];
+    const f = fakeFetch({
+      "PUT /api/reaction": (init) => {
+        bodies.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({}), { status: 200 });
+      },
+      "DELETE /api/lfy_x/chats/5511999999999%40c.us/messages/true_5511999999999%40c.us_ABC": () => new Response(null, { status: 200 }),
+    });
+    const client = new WahaClient({ baseUrl: "http://waha:3000", apiKey: "k", fetch: f as unknown as typeof fetch });
+    await client.react("lfy_x", "false_5511999999999@c.us_XYZ", "👍");
+    await client.react("lfy_x", "false_5511999999999@c.us_XYZ", null);
+    expect(bodies).toEqual([
+      { session: "lfy_x", messageId: "false_5511999999999@c.us_XYZ", reaction: "👍" },
+      { session: "lfy_x", messageId: "false_5511999999999@c.us_XYZ", reaction: "" },
+    ]);
+    await expect(client.revoke("lfy_x", "5511999999999@c.us", "true_5511999999999@c.us_ABC")).resolves.toBeUndefined();
+  });
+
   it("baixa mídia só de /api/files no host configurado (nunca segue a URL do evento)", async () => {
     const f = fakeFetch({ "GET /api/files/lfy_x/a.jpg": () => new Response(Buffer.from("jpg"), { headers: { "content-type": "image/jpeg" } }) });
     const client = new WahaClient({ baseUrl: "http://waha:3000", apiKey: "k", fetch: f as unknown as typeof fetch });

@@ -190,6 +190,19 @@ export class WahaClient {
     return { externalId: extractMessageId(res) };
   }
 
+  /** Reage a uma mensagem (id completo do WhatsApp); `null` tira a reação. */
+  async react(session: string, messageId: string, emoji: string | null): Promise<void> {
+    await this.request("PUT", "/api/reaction", { session, messageId, reaction: emoji ?? "" });
+  }
+
+  /** Apaga para todos uma mensagem enviada pelo número (id completo do WhatsApp). */
+  async revoke(session: string, chatId: string, messageId: string): Promise<void> {
+    await this.request(
+      "DELETE",
+      `/api/${encodeURIComponent(session)}/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(messageId)}`,
+    );
+  }
+
   async sendSeen(session: string, chatId: string, messageIds: string[]): Promise<void> {
     await this.json("POST", "/api/sendSeen", { session, chatId, ...(messageIds.length ? { messageIds } : {}) });
   }

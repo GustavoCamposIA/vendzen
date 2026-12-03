@@ -67,6 +67,7 @@ export default async function ConversationPage({
         userName={user.fullName || user.email}
         canReply={canReply}
         canRevokeOptOut={can(ctx.role, "opt_outs.revoke")}
+        canRevokeAny={can(ctx.role, "inbox.assign")}
         sectors={sectors.map((s) => ({ id: s.id, name: s.name }))}
         attendants={attendants.map((a) => ({ id: a.user_id, name: a.name, status: a.status }))}
         quickReplies={quickReplies.map((q) => ({ id: q.id, shortcut: q.shortcut, title: q.title, body: q.body }))}

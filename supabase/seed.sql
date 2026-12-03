@@ -303,19 +303,51 @@ insert into public.ai_agents (id, organization_id, name, description, handoff_se
    'Qualifica interessados em imóveis e agenda visitas.',
    '00000000-0000-4000-f200-0000000000b1', '00000000-0000-4000-a000-0000000000b2');
 
-insert into public.ai_agent_versions (id, organization_id, agent_id, system_prompt, model, created_by) values
+-- Fase 4b · Base de conhecimento. IDs f8… = fontes. Uma FAQ por tenant, já indexada
+-- (trechos sem embedding: a busca usa só o texto, como numa empresa sem chave OpenAI).
+insert into public.ai_knowledge_sources (id, organization_id, kind, title, created_by) values
+  ('00000000-0000-4000-f800-0000000000a1', '00000000-0000-4000-b000-00000000000a', 'faq', 'Perguntas frequentes da clínica',
+   '00000000-0000-4000-a000-0000000000a2'),
+  ('00000000-0000-4000-f800-0000000000b1', '00000000-0000-4000-b000-00000000000b', 'faq', 'Perguntas frequentes da imobiliária',
+   '00000000-0000-4000-a000-0000000000b2');
+
+insert into public.ai_faq_items (organization_id, source_id, question, answer, position) values
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f800-0000000000a1', 'Vocês aceitam convênio?',
+   'Aceitamos os convênios OdontoPrev, Amil Dental e SulAmérica Odonto. Traga a carteirinha na avaliação.', 0),
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f800-0000000000a1', 'Tem estacionamento?',
+   'Sim, temos estacionamento conveniado no Edifício Central, ao lado da clínica, com 1 hora grátis.', 1),
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f800-0000000000a1', 'Dá para parcelar o tratamento?',
+   'Sim, em até 12 vezes sem juros no cartão de crédito.', 2),
+  ('00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-f800-0000000000b1', 'Quais documentos preciso para alugar?',
+   'RG, CPF, comprovante de renda dos últimos 3 meses e comprovante de residência.', 0),
+  ('00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-f800-0000000000b1', 'A visita ao imóvel é cobrada?',
+   'Não, a visita é gratuita e acompanhada por um corretor.', 1);
+
+insert into public.ai_chunks (organization_id, source_id, ord, content, tokens)
+select organization_id, source_id, position,
+       'Pergunta: ' || question || E'
+Resposta: ' || answer,
+       (char_length(question) + char_length(answer)) / 4
+  from public.ai_faq_items;
+
+update public.ai_knowledge_sources s
+   set status = 'pronta', indexed_at = now(), content_hash = 'seed',
+       chunk_count = (select count(*) from public.ai_chunks c where c.source_id = s.id);
+delete from public.jobs where type = 'knowledge.index';
+
+insert into public.ai_agent_versions (id, organization_id, agent_id, system_prompt, model, knowledge_source_ids, created_by) values
   ('00000000-0000-4000-f600-0000000000a1', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f500-0000000000a1',
    E'Você é a assistente virtual da Clínica Sorriso, uma clínica odontológica.\n'
    '- Atendemos de segunda a sábado, das 8h às 18h, na Rua das Flores, 123 — Centro.\n'
    '- A avaliação é gratuita e leva cerca de 30 minutos.\n'
    '- Não informe preços de tratamento: eles dependem da avaliação.\n'
    '- Quando a pessoa quiser agendar, pergunte o melhor dia e horário e registre o lead na etapa "Qualificação".',
-   'claude-sonnet-5-5', '00000000-0000-4000-a000-0000000000a2'),
+   'claude-sonnet-5-5', '{00000000-0000-4000-f800-0000000000a1}', '00000000-0000-4000-a000-0000000000a2'),
   ('00000000-0000-4000-f600-0000000000b1', '00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-f500-0000000000b1',
    E'Você é o assistente de vendas da Imobiliária Horizonte.\n'
    '- Pergunte o bairro, o número de quartos e a faixa de preço que a pessoa procura.\n'
    '- Ofereça agendar uma visita e registre o lead.',
-   'claude-sonnet-5-5', '00000000-0000-4000-a000-0000000000b2');
+   'claude-sonnet-5-5', '{00000000-0000-4000-f800-0000000000b1}', '00000000-0000-4000-a000-0000000000b2');
 
 update public.ai_agents set published_version_id = '00000000-0000-4000-f600-0000000000a1'
  where id = '00000000-0000-4000-f500-0000000000a1';
@@ -350,6 +382,10 @@ insert into public.llm_calls (organization_id, run_id, provider, model, purpose,
 insert into public.before_send_traces (organization_id, run_id, guardrail, passed) values
   ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f700-0000000000a1', 'tamanho', true),
   ('00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-f700-0000000000b1', 'tamanho', true);
+
+insert into public.knowledge_searches (organization_id, run_id, query, results) values
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f700-0000000000a1', 'aceita convênio?', '[]'),
+  ('00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-f700-0000000000b1', 'documentos para alugar', '[]');
 
 -- Já vistos/resolvidos: não aparecem como faixa nem como caso aberto.
 insert into public.ai_alerts (organization_id, kind, message, acknowledged_by, acknowledged_at) values

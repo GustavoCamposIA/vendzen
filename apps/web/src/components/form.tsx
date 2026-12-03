@@ -280,7 +280,8 @@ function DialogForm({
       <form action={formAction} className="grid max-h-[70vh] gap-4 overflow-y-auto p-0.5" noValidate>
         <FormError state={state} />
         {children}
-        <DialogFooter>
+        {/* Dentro da área que rola: sem as margens negativas do rodapé (geravam rolagem lateral), preso embaixo. */}
+        <DialogFooter className="bg-muted sticky bottom-0 m-0 rounded-lg">
           <SubmitButton>{submitLabel}</SubmitButton>
         </DialogFooter>
       </form>

@@ -28,6 +28,7 @@ import {
   NetworkIcon,
   ZapIcon,
   ActivityIcon,
+  BookOpenIcon,
   GaugeIcon,
   SparklesIcon,
 } from "lucide-react";
@@ -72,6 +73,7 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   key: KeyRoundIcon,
   sectors: NetworkIcon,
   quickReplies: ZapIcon,
+  knowledge: BookOpenIcon,
   aiRuns: ActivityIcon,
   aiUsage: GaugeIcon,
   aiProvider: SparklesIcon,

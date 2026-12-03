@@ -32,7 +32,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <span className="text-muted-foreground text-sm">{session.membership.name}</span>
           </header>
           <AiAlerts ctx={session.ctx} />
-          <div className="mx-auto grid w-full max-w-6xl gap-6 p-6">{children}</div>
+          {/* Telas de trabalho (inbox) marcam `data-full-width` e ocupam a largura toda. */}
+          <div className="mx-auto grid w-full max-w-6xl gap-6 p-6 has-[[data-full-width]]:max-w-none has-[[data-full-width]]:p-2">{children}</div>
         </SidebarInset>
       </SidebarProvider>
     </RealtimeProvider>

@@ -13,3 +13,4 @@ export * from "./importing";
 export * from "./inbox";
 export * from "./atendimento";
 export * from "./ia";
+export * from "./conhecimento";

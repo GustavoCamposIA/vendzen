@@ -49,18 +49,18 @@ export default async function AgentsPage() {
       {!setup.hasCredential ? (
         <Alert>
           <BotIcon />
-          <AlertTitle>Falta a chave da Anthropic</AlertTitle>
+          <AlertTitle>Falta a chave de IA</AlertTitle>
           <AlertDescription>
             {can(ctx.role, "ai.credentials") ? (
               <span>
-                O agente usa a conta da sua empresa na Anthropic. Cadastre a chave em{" "}
+                O agente usa a conta da sua empresa na Anthropic ou no AIsa. Cadastre a chave em{" "}
                 <Link href="/configuracoes/ia" className="text-primary underline-offset-4 hover:underline">
                   Configurações → IA
                 </Link>
                 . Sem ela, ninguém recebe resposta da IA.
               </span>
             ) : (
-              "Peça a um administrador para cadastrar a chave da Anthropic em Configurações → IA. Sem ela, a IA não responde."
+              "Peça a um administrador para cadastrar a chave de IA (Anthropic ou AIsa) em Configurações → IA. Sem ela, a IA não responde."
             )}
           </AlertDescription>
         </Alert>

@@ -95,3 +95,25 @@ export function toConversation(items: { role: "user" | "assistant"; text: string
   }
   return out.map((m) => ({ role: m.role, content: m.text }));
 }
+
+/**
+ * Põe o contexto do turno como `role: "system"` logo depois da última mensagem do cliente.
+ * Regras da API: nunca `messages[0]`, sempre depois de uma mensagem `user`, e é a última da
+ * lista ou vem seguida de `assistant` (o laço de ferramentas acrescenta depois dela).
+ */
+export function withTurnContext(messages: AiMessage[], context: string): AiMessage[] {
+  if (messages.at(-1)?.role !== "user") throw new Error("O contexto do turno precisa vir depois de uma mensagem do cliente.");
+  return [...messages, { role: "system", content: context }];
+}
+
+/** Devolve o motivo se alguma mensagem `system` estiver fora do lugar aceito pela API; senão, null. */
+export function systemPlacementError(messages: AiMessage[]): string | null {
+  for (let i = 0; i < messages.length; i++) {
+    if (messages[i]!.role !== "system") continue;
+    if (i === 0) return `messages.${i}: system não pode ser a primeira mensagem`;
+    if (messages[i - 1]!.role !== "user") return `messages.${i}: system precisa vir depois de uma mensagem user`;
+    const next = messages[i + 1];
+    if (next && next.role !== "assistant") return `messages.${i}: system precisa ser a última ou vir seguida de assistant`;
+  }
+  return null;
+}

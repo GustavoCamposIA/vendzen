@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeftIcon } from "lucide-react";
-import { AI_AGENT_STATUS_LABELS, AI_MODELS, AI_TOOL_LABELS, formatPhone, guardrailsOf, isAiToolName, isAppError, uuidSchema } from "@leadify/core";
+import { AI_AGENT_STATUS_LABELS, AI_MODELS, AI_TOOL_LABELS, KNOWLEDGE_KIND_LABELS, KNOWLEDGE_STATUS_LABELS, can, formatPhone, guardrailsOf, isAiToolName, isAppError, uuidSchema } from "@leadify/core";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { AgentSettingsFields, VersionFields } from "@/components/ai/agent-fields";
 import { ActionForm, ConfirmSubmit, SubmitButton } from "@/components/form";
@@ -12,9 +12,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatDateTime } from "@/lib/datetime";
 import { requireOrg } from "@/server/session";
 import { getAgent } from "@/server/services/ai";
+import { listSources } from "@/server/services/knowledge";
 import { orgPrefs } from "@/server/services/crm-common";
 import { listSectors } from "@/server/services/sectors";
 import { publishVersionAction, saveDraftAction, setAgentStatusAction, setChannelAgentAction, updateAgentAction } from "../../actions";
+import { setAgentKnowledgeAction } from "../../conhecimento/actions";
 import { TestChat } from "./test-chat";
 
 export const metadata = { title: "Agente de IA" };
@@ -29,7 +31,11 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
     if (isAppError(e) && e.code === "not_found") notFound();
     throw e;
   });
-  const [sectors, prefs] = await Promise.all([listSectors(ctx), orgPrefs(ctx)]);
+  const [sectors, prefs, sources] = await Promise.all([
+    listSectors(ctx),
+    orgPrefs(ctx),
+    can(ctx.role, "ai.knowledge") ? listSources(ctx) : Promise.resolve([]),
+  ]);
   const { agent, versions, channels } = detail;
   const published = versions.find((v) => v.id === agent.published_version_id) ?? null;
   const latest = versions[0] ?? null;
@@ -73,6 +79,7 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
       <Tabs defaultValue={published ? "instrucoes" : "testar"}>
         <TabsList>
           <TabsTrigger value="instrucoes">Instruções</TabsTrigger>
+          <TabsTrigger value="conhecimento">Conhecimento</TabsTrigger>
           <TabsTrigger value="testar">Testar</TabsTrigger>
           <TabsTrigger value="versoes">Versões ({versions.length})</TabsTrigger>
           <TabsTrigger value="numeros">Números</TabsTrigger>
@@ -110,6 +117,57 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
                   <ConfirmSubmit message={`Publicar a versão ${draft.version}? As próximas respostas já usam ela.`}>Publicar v{draft.version}</ConfirmSubmit>
                 </ActionForm>
               ) : null}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="conhecimento" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Base de conhecimento</CardTitle>
+              <CardDescription>
+                Fontes que o agente consulta. A cada mensagem, os trechos mais relevantes vão junto; se não bastarem, ele busca de novo antes de
+                dizer que não sabe. A escolha fica no rascunho: teste e publique para valer nas conversas.
+                {published ? ` No ar: ${published.knowledge_source_ids.length} fonte(s).` : ""}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {sources.length === 0 ? (
+                <p className="text-muted-foreground text-sm">
+                  Nenhuma fonte cadastrada.{" "}
+                  <Link href="/ia/conhecimento" className="text-primary underline-offset-4 hover:underline">
+                    Criar na Base de conhecimento
+                  </Link>
+                  .
+                </p>
+              ) : (
+                <ActionForm action={setAgentKnowledgeAction} className="grid gap-3">
+                  <input type="hidden" name="agent_id" value={agent.id} />
+                  <fieldset className="grid gap-2">
+                    <legend className="sr-only">Fontes do agente</legend>
+                    {sources.map((src) => (
+                      <label key={src.id} className="hover:bg-muted/50 flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm">
+                        <input
+                          type="checkbox"
+                          name="source_ids"
+                          value={src.id}
+                          defaultChecked={(base?.knowledge_source_ids ?? []).includes(src.id)}
+                          className="mt-0.5 size-4 accent-[var(--primary)]"
+                        />
+                        <span className="grid gap-0.5">
+                          <span className="font-medium">{src.title}</span>
+                          <span className="text-muted-foreground text-xs">
+                            {KNOWLEDGE_KIND_LABELS[src.kind]} · {src.chunk_count} trecho(s) · {KNOWLEDGE_STATUS_LABELS[src.status]}
+                          </span>
+                        </span>
+                      </label>
+                    ))}
+                  </fieldset>
+                  <div>
+                    <SubmitButton>Salvar no rascunho</SubmitButton>
+                  </div>
+                </ActionForm>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
@@ -159,6 +217,7 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
                       Ferramentas: {v.tools.filter(isAiToolName).map((t) => AI_TOOL_LABELS[t].label).join(", ")}
                       {g.allowedDomains.length ? ` · links: ${g.allowedDomains.join(", ")}` : " · sem links"}
                       {g.blockedTerms.length ? ` · ${g.blockedTerms.length} termo(s) proibido(s)` : ""}
+                      {v.knowledge_source_ids.length ? ` · ${v.knowledge_source_ids.length} fonte(s) da base` : ""}
                     </p>
                     <details>
                       <summary className="text-muted-foreground cursor-pointer text-xs">Ver instruções</summary>

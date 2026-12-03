@@ -1,4 +1,4 @@
-import { providerFor, ProviderError } from "@leadify/ai";
+import { ProviderError, verifyCredential } from "@leadify/ai";
 import { decryptPii } from "@leadify/core/pii";
 import { withOrg, withService, type Job } from "@leadify/db";
 import { integrationSecretKeys } from "../integrations";
@@ -32,7 +32,7 @@ export async function checkCredential(job: Job): Promise<void> {
   let detail: string | null = null;
   try {
     const key = cred.provider === "fake" ? null : decryptPii(integrationSecretKeys(), cred.api_key_enc);
-    await providerFor(cred.provider, key).verify();
+    await verifyCredential(cred.provider, key);
   } catch (e) {
     if (e instanceof ProviderError && e.retryable) throw new Error(e.message); // instabilidade: tenta de novo
     status = "invalid";

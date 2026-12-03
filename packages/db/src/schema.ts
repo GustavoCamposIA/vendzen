@@ -676,7 +676,7 @@ export interface OptOutsTable {
 
 // Fase 4a · agente de IA (ADR 0016/0018/0019)
 
-export type AiProvider = "anthropic" | "openai" | "fake";
+export type AiProvider = "anthropic" | "aisa" | "openai" | "fake";
 export type AiPurpose = "conversa" | "embedding" | "transcricao" | "leitura_midia";
 export type AiCredentialStatus = "unchecked" | "valid" | "invalid";
 export type AiAgentStatus = "active" | "paused" | "archived";
@@ -737,6 +737,8 @@ export interface AiAgentVersionsTable {
   tools: Generated<string[]>;
   guardrails: Generated<Json>;
   notes: Generated<string>;
+  /** Fontes da base de conhecimento desta versão (Fase 4b). */
+  knowledge_source_ids: Generated<string[]>;
   published_at: Timestamp | null;
   created_by: string | null;
   created_at: Generated<CreatedAt>;
@@ -778,6 +780,8 @@ export interface LlmCallsTable {
   output_tokens: Generated<number>;
   cache_read_tokens: Generated<number>;
   cache_write_tokens: Generated<number>;
+  /** Transcrição: cobrada por minuto de áudio. */
+  audio_seconds: Generated<number>;
   cost_usd_micros: Generated<BigIntCol>;
   stop_reason: string | null;
   request_id: string | null;
@@ -804,6 +808,7 @@ export interface AiPricingTable {
   output_per_mtok_micros: BigIntCol;
   cache_read_per_mtok_micros: BigIntCol;
   cache_write_per_mtok_micros: BigIntCol;
+  per_minute_micros: Generated<BigIntCol>;
   effective_from: Generated<Timestamp>;
   created_at: Generated<CreatedAt>;
 }
@@ -841,6 +846,65 @@ export interface AgentCasesTable {
   resolved_at: Timestamp | null;
   created_at: Generated<CreatedAt>;
   updated_at: Generated<Timestamp>;
+}
+
+export type KnowledgeSourceKind = "texto" | "arquivo" | "url" | "faq";
+export type KnowledgeSourceStatus = "pendente" | "indexando" | "pronta" | "falhou";
+
+export interface AiKnowledgeSourcesTable {
+  id: Generated<string>;
+  organization_id: string;
+  kind: KnowledgeSourceKind;
+  title: string;
+  body: string | null;
+  url: string | null;
+  storage_path: string | null;
+  file_name: string | null;
+  file_mime: string | null;
+  file_size: BigIntCol | null;
+  status: Generated<KnowledgeSourceStatus>;
+  error: string | null;
+  revision: Generated<number>;
+  content_hash: string | null;
+  chunk_count: Generated<number>;
+  embedding_model: string | null;
+  indexed_at: Timestamp | null;
+  created_by: string | null;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface AiFaqItemsTable {
+  id: Generated<string>;
+  organization_id: string;
+  source_id: string;
+  question: string;
+  answer: string;
+  position: Generated<number>;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface AiChunksTable {
+  id: Generated<string>;
+  organization_id: string;
+  source_id: string;
+  ord: number;
+  content: string;
+  tokens: Generated<number>;
+  /** pgvector: o driver lê como texto "[0.1,0.2,…]"; grave com `toVectorLiteral`. */
+  embedding: string | null;
+  tsv: ColumnType<string, never, never>;
+  created_at: Generated<CreatedAt>;
+}
+
+export interface KnowledgeSearchesTable {
+  id: Generated<string>;
+  organization_id: string;
+  run_id: string | null;
+  query: string;
+  results: Generated<Json>;
+  created_at: Generated<CreatedAt>;
 }
 
 /** Leitura de auth.users (somente via service role). */
@@ -905,6 +969,10 @@ export interface Database {
   ai_budgets: AiBudgetsTable;
   ai_alerts: AiAlertsTable;
   agent_cases: AgentCasesTable;
+  ai_knowledge_sources: AiKnowledgeSourcesTable;
+  ai_faq_items: AiFaqItemsTable;
+  ai_chunks: AiChunksTable;
+  knowledge_searches: KnowledgeSearchesTable;
   "auth.users": AuthUsersTable;
 }
 
@@ -927,6 +995,8 @@ export type CustomFieldDef = Selectable<CustomFieldDefsTable>;
 export type AiAgent = Selectable<AiAgentsTable>;
 export type AiAgentVersion = Selectable<AiAgentVersionsTable>;
 export type AiAgentRun = Selectable<AiAgentRunsTable>;
+export type AiKnowledgeSource = Selectable<AiKnowledgeSourcesTable>;
+export type AiFaqItem = Selectable<AiFaqItemsTable>;
 
 export type Organization = Selectable<OrganizationsTable>;
 export type OrganizationMember = Selectable<OrganizationMembersTable>;

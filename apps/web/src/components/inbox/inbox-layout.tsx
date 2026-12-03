@@ -2,10 +2,9 @@ import Link from "next/link";
 import { ClockIcon } from "lucide-react";
 import { can, CONVERSATION_SCOPES, formatPhone, type ConversationFilters } from "@leadify/core";
 import { AvailabilityToggle } from "@/components/inbox/availability-toggle";
+import { InboxFilters } from "@/components/inbox/inbox-filters";
 import { RealtimeRefresh } from "@/components/realtime";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { SELECT_CLASS } from "@/components/form";
 import { formatChatTime, formatWaiting, waitingMinutes } from "@/lib/datetime";
 import type { RequestCtx } from "@/server/context";
 import { listChannels } from "@/server/services/channels";
@@ -92,7 +91,7 @@ export async function InboxLayout({
   const linkTo = (id: string) => hrefFor(`/atendimento/${id}`, filters, {});
 
   return (
-    <div className="bg-card -m-2 grid h-[calc(100dvh-6.5rem)] min-h-[480px] overflow-hidden rounded-lg border md:grid-cols-[320px_1fr]">
+    <div data-full-width className="bg-card grid h-[calc(100dvh-4rem)] min-h-[480px] overflow-hidden rounded-lg border md:grid-cols-[340px_1fr]">
       <RealtimeRefresh kinds={["conversation", "message", "availability"]} />
       <aside
         aria-label="Conversas"
@@ -109,48 +108,18 @@ export async function InboxLayout({
               </Button>
             ))}
           </nav>
-          <form action={base} className="grid gap-2" role="search">
-            {filters.scope !== "all" ? <input type="hidden" name="scope" value={filters.scope} /> : null}
-            <Input name="q" type="search" defaultValue={filters.q ?? ""} placeholder="Buscar nome ou telefone" aria-label="Buscar conversa" />
-            <div className="grid grid-cols-2 gap-2">
-              <select name="status" defaultValue={filters.status} aria-label="Situação" className={SELECT_CLASS}>
-                {Object.entries(STATUSES).map(([v, label]) => (
-                  <option key={v} value={v}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              {sectors.length ? (
-                <select name="sector" defaultValue={filters.sector_id ?? ""} aria-label="Setor" className={SELECT_CLASS}>
-                  <option value="">Todos os setores</option>
-                  {sectors.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              ) : null}
-              {channels.length > 1 ? (
-                <select name="channel" defaultValue={filters.channel_session_id ?? ""} aria-label="Conexão" className={SELECT_CLASS}>
-                  <option value="">Todos os números</option>
-                  {channels.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              ) : null}
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name="unread" value="1" defaultChecked={Boolean(filters.unread)} className="size-4" />
-                Só não lidas
-              </label>
-              <Button type="submit" size="sm" variant="outline">
-                Filtrar
-              </Button>
-            </div>
-          </form>
+          <InboxFilters
+            base={base}
+            scope={filters.scope}
+            q={filters.q ?? ""}
+            status={filters.status}
+            statuses={STATUSES}
+            sectorId={filters.sector_id ?? ""}
+            sectors={sectors.map((x) => ({ id: x.id, name: x.name }))}
+            channelId={filters.channel_session_id ?? ""}
+            channels={channels.map((c) => ({ id: c.id, name: c.name }))}
+            unread={Boolean(filters.unread)}
+          />
         </div>
         <ul className="min-h-0 flex-1 overflow-y-auto" aria-label="Lista de conversas">
           {items.length === 0 ? (

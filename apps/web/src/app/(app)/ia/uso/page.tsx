@@ -31,7 +31,7 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
       <RealtimeRefresh kinds={["ai_run", "ai_alert"]} />
       <PageHeader
         title="Uso e orçamento da IA"
-        description={`Gasto com o provedor de IA (a cobrança vem na sua conta da Anthropic, em dólar). Mês no fuso ${u.timezone}. Testes na tela contam.`}
+        description={`Gasto com o provedor de IA (a cobrança vem na sua conta da Anthropic ou do AIsa, em dólar; no AIsa o valor aqui é estimado). Mês no fuso ${u.timezone}. Testes na tela contam.`}
         actions={
           <div className="flex items-center gap-2">
             <Button asChild variant="outline" size="sm">

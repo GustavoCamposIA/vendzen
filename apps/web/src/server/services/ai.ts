@@ -1,9 +1,10 @@
 import "server-only";
-import { providerFor, ProviderError, runToolLoop, toConversation, type AiMessage, type ChatRequest } from "@leadify/ai";
+import { providerFor, ProviderError, runToolLoop, toConversation, withTurnContext, type AiMessage, type AiProviderName, type ChatRequest } from "@leadify/ai";
 import {
   AI_TOOL_DEFINITIONS,
   AI_TOOL_LABELS,
   AppError,
+  KNOWLEDGE_AUTO_TOP_K,
   PLATFORM_RULES,
   aiAgentSchema,
   aiBudgetSchema,
@@ -19,6 +20,7 @@ import {
   costMicros,
   enabledTools,
   evaluateBudget,
+  formatKnowledgeHits,
   guardrailsOf,
   isAiToolName,
   keyLast4,
@@ -35,6 +37,7 @@ import { sql, type Tx } from "@leadify/db";
 import { assertCan, db, type RequestCtx } from "../context";
 import { integrationSecretKeys } from "../integrations";
 import { asOrg, notFound, pg } from "./crm-common";
+import { searchSources } from "./knowledge";
 
 /**
  * Agente de IA (Fase 4a, ADR 0016/0018/0019): chave do cliente, agentes e versões, teste na
@@ -70,13 +73,15 @@ export async function listCredentials(ctx: RequestCtx) {
       .where("organization_id", "=", ctx.orgId)
       .orderBy("created_at")
       .execute();
-    const binding = await trx
+    const bindings = await trx
       .selectFrom("ai_purpose_bindings")
-      .select("credential_id")
+      .select(["credential_id", "purpose"])
       .where("organization_id", "=", ctx.orgId)
-      .where("purpose", "=", "conversa")
-      .executeTakeFirst();
-    return rows.map((r) => ({ ...r, in_use: r.id === binding?.credential_id }));
+      .execute();
+    return rows.map((r) => {
+      const purposes = bindings.filter((b) => b.credential_id === r.id).map((b) => b.purpose);
+      return { ...r, purposes, in_use: purposes.length > 0 };
+    });
   });
 }
 
@@ -85,7 +90,7 @@ export async function saveCredential(ctx: RequestCtx, input: unknown) {
   assertCan(ctx, "ai.credentials");
   const data = aiCredentialSchema.parse(input);
   const enc = encryptPii(integrationSecretKeys(), data.api_key);
-  return pg(
+  const saved = await pg(
     db(ctx, async (trx) => {
       const existing = await trx
         .selectFrom("ai_provider_credentials")
@@ -113,12 +118,59 @@ export async function saveCredential(ctx: RequestCtx, input: unknown) {
             })
             .returning([...CREDENTIAL_COLUMNS])
             .executeTakeFirstOrThrow();
-      await trx
-        .insertInto("ai_purpose_bindings")
-        .values({ organization_id: ctx.orgId, purpose: "conversa", credential_id: cred.id })
-        .onConflict((oc) => oc.columns(["organization_id", "purpose"]).doUpdateSet({ credential_id: cred.id }))
-        .execute();
+      await bindCredential(trx, ctx.orgId, cred.id, data.provider);
       return cred;
+    }),
+  );
+  if (data.provider === "openai") await embedExistingSources(ctx);
+  return saved;
+}
+
+/**
+ * Finalidades de cada provedor (ADR 0017): Anthropic/AIsa conversam (e leem imagem/PDF);
+ * OpenAI faz embeddings da base e transcreve áudio.
+ */
+function purposesOf(provider: string): ("conversa" | "embedding" | "transcricao")[] {
+  return provider === "openai" ? ["embedding", "transcricao"] : ["conversa"];
+}
+
+async function bindCredential(trx: Tx, org: string, credentialId: string, provider: string) {
+  for (const purpose of purposesOf(provider)) {
+    await trx
+      .insertInto("ai_purpose_bindings")
+      .values({ organization_id: org, purpose, credential_id: credentialId })
+      .onConflict((oc) => oc.columns(["organization_id", "purpose"]).doUpdateSet({ credential_id: credentialId }))
+      .execute();
+  }
+}
+
+/** Chave de embedding nova: fontes indexadas só por texto voltam para a fila (ganham busca por significado). */
+async function embedExistingSources(ctx: RequestCtx) {
+  await asOrg(ctx, (trx, org) =>
+    trx
+      .updateTable("ai_knowledge_sources")
+      .set({ status: "pendente", content_hash: null })
+      .where("organization_id", "=", org)
+      .where("status", "in", ["pronta", "falhou"])
+      .where("embedding_model", "is", null)
+      .execute(),
+  );
+}
+
+/** Passa a conversa a usar outra chave já cadastrada (ex.: voltar do AIsa para a Anthropic). */
+export async function selectCredential(ctx: RequestCtx, id: string) {
+  assertCan(ctx, "ai.credentials");
+  const credId = uuidSchema.parse(id);
+  await pg(
+    db(ctx, async (trx) => {
+      const cred = await trx
+        .selectFrom("ai_provider_credentials")
+        .select(["id", "provider"])
+        .where("organization_id", "=", ctx.orgId)
+        .where("id", "=", credId)
+        .executeTakeFirst();
+      if (!cred) notFound("Chave");
+      await bindCredential(trx, ctx.orgId, cred.id, cred.provider);
     }),
   );
 }
@@ -212,7 +264,7 @@ export async function getAgent(ctx: RequestCtx, agentId: string) {
     if (!agent) return null;
     const versions = await trx
       .selectFrom("ai_agent_versions")
-      .select(["id", "version", "system_prompt", "model", "effort", "tools", "guardrails", "notes", "published_at", "created_at", "created_by"])
+      .select(["id", "version", "system_prompt", "model", "effort", "tools", "guardrails", "notes", "knowledge_source_ids", "published_at", "created_at", "created_by"])
       .where("organization_id", "=", ctx.orgId)
       .where("agent_id", "=", id)
       .orderBy("version", "desc")
@@ -297,7 +349,7 @@ export async function saveDraftVersion(ctx: RequestCtx, agentId: string, input: 
       if (!agent) notFound("Agente");
       const latest = await trx
         .selectFrom("ai_agent_versions")
-        .select(["id", "published_at"])
+        .select(["id", "published_at", "knowledge_source_ids"])
         .where("organization_id", "=", ctx.orgId)
         .where("agent_id", "=", id)
         .orderBy("version", "desc")
@@ -313,7 +365,8 @@ export async function saveDraftVersion(ctx: RequestCtx, agentId: string, input: 
       }
       return trx
         .insertInto("ai_agent_versions")
-        .values({ organization_id: ctx.orgId, agent_id: id, ...values, created_by: ctx.userId })
+        // O rascunho novo herda as fontes da base da versão anterior.
+        .values({ organization_id: ctx.orgId, agent_id: id, ...values, knowledge_source_ids: latest?.knowledge_source_ids ?? [], created_by: ctx.userId })
         .returning(["id", "version"])
         .executeTakeFirstOrThrow();
     }),
@@ -389,7 +442,7 @@ export async function runTestTurn(ctx: RequestCtx, agentId: string, versionId: s
     if (!agent) notFound("Agente");
     const version = await trx
       .selectFrom("ai_agent_versions")
-      .select(["id", "system_prompt", "model", "effort", "tools", "guardrails"])
+      .select(["id", "system_prompt", "model", "effort", "tools", "guardrails", "knowledge_source_ids"])
       .where("organization_id", "=", ctx.orgId)
       .where("agent_id", "=", aid)
       .$if(Boolean(versionId), (q) => q.where("id", "=", uuidSchema.parse(versionId)))
@@ -411,7 +464,7 @@ export async function runTestTurn(ctx: RequestCtx, agentId: string, versionId: s
       .where("b.organization_id", "=", org)
       .where("b.purpose", "=", "conversa")
       .executeTakeFirst();
-    if (!cred) throw new AppError("validation_failed", "Cadastre a chave da Anthropic em Configurações → IA antes de testar.");
+    if (!cred) throw new AppError("validation_failed", "Cadastre a chave de IA (Anthropic ou AIsa) em Configurações → IA antes de testar.");
     if (cred.status === "invalid") throw new AppError("validation_failed", "A chave de IA foi recusada pelo provedor. Troque-a em Configurações → IA.");
     const budget = await monthSpend(trx, org, setup.timezone);
     if (budget.state.blocked) throw new AppError("validation_failed", "O orçamento de IA do mês acabou: o teste também conta no orçamento.");
@@ -424,7 +477,10 @@ export async function runTestTurn(ctx: RequestCtx, agentId: string, versionId: s
     return { provider: cred.provider, apiKeyEnc: cred.api_key_enc, price, runId: run.id };
   });
 
-  const tools = enabledTools(setup.version.tools);
+  const sourceIds = setup.version.knowledge_source_ids ?? [];
+  const tools = enabledTools(setup.version.tools, { knowledge: sourceIds.length > 0 });
+  const search = (query: string) => searchSources(ctx, { query, source_ids: sourceIds, limit: KNOWLEDGE_AUTO_TOP_K }, runtime.runId);
+  const found = sourceIds.length ? await search(data.message).catch(() => null) : null;
   const context = buildTurnContext({
     now: new Date(),
     timeZone: setup.timezone,
@@ -434,9 +490,9 @@ export async function runTestTurn(ctx: RequestCtx, agentId: string, versionId: s
     pipelines: setup.pipelines,
     enabledTools: tools,
     isTest: true,
+    knowledge: found ? formatKnowledgeHits(found.hits) : "",
   });
-  const messages: AiMessage[] = toConversation([...data.history, { role: "user", text: data.message }]);
-  messages.splice(Math.max(0, messages.length - 1), 0, { role: "system", content: context });
+  const messages: AiMessage[] = withTurnContext(toConversation([...data.history, { role: "user", text: data.message }]), context);
   const request: ChatRequest = {
     model: runtime.provider === "fake" ? "fake" : setup.version.model,
     system: [PLATFORM_RULES, `Instruções da empresa para o agente "${setup.agent.name}":\n\n${setup.version.system_prompt}`],
@@ -449,6 +505,16 @@ export async function runTestTurn(ctx: RequestCtx, agentId: string, versionId: s
   const toolLog: TestTurnResult["tools"] = [];
   let handoff: string | null = null;
   const steps: Record<string, unknown>[] = [{ at: new Date().toISOString(), kind: "contexto", teste: true, contexto: context }];
+  if (found) {
+    steps.push({
+      at: new Date().toISOString(),
+      kind: "conhecimento",
+      consulta: data.message.slice(0, 500),
+      modo: found.mode,
+      aviso: found.note,
+      trechos: found.hits.map((h) => ({ fonte: h.sourceTitle, pontos: Number(h.score.toFixed(4)), texto: h.content.slice(0, 300) })),
+    });
+  }
   const started = Date.now();
   const record = (values: Record<string, unknown>) =>
     asOrg(ctx, (trx, org) =>
@@ -476,6 +542,11 @@ export async function runTestTurn(ctx: RequestCtx, agentId: string, versionId: s
         if (!parsed.ok) {
           toolLog.push({ name: use.name, label, input: use.input, ok: false, note: parsed.error });
           return { content: `Entrada inválida: ${parsed.error}`, isError: true };
+        }
+        if (use.name === "buscar_conhecimento") {
+          const r = await search((parsed.data as { consulta: string }).consulta);
+          toolLog.push({ name: use.name, label, input: parsed.data, ok: true, note: `${r.hits.length} trecho(s) encontrado(s).` });
+          return { content: r.hits.length ? formatKnowledgeHits(r.hits) : "Nada encontrado na base. Se não souber responder com segurança, passe para a equipe." };
         }
         if (use.name === "transferir_para_humano") handoff = (parsed.data as { motivo: string }).motivo;
         toolLog.push({ name: use.name, label, input: parsed.data, ok: true, note: "Simulado: nada foi gravado." });
@@ -571,7 +642,7 @@ async function pipelinesForTest(trx: Tx, org: string) {
   return [...out.values()];
 }
 
-async function priceFor(trx: Tx, provider: "anthropic" | "openai" | "fake", model: string): Promise<ModelPricing | null> {
+async function priceFor(trx: Tx, provider: AiProviderName, model: string): Promise<ModelPricing | null> {
   const p = await trx
     .selectFrom("ai_pricing")
     .select(["input_per_mtok_micros", "output_per_mtok_micros", "cache_read_per_mtok_micros", "cache_write_per_mtok_micros"])

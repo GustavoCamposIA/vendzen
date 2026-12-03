@@ -79,6 +79,7 @@
   --highlight: #b9f27c; /* lima: item ativo, contadores, selos */
   --highlight-foreground: #0b3b2f;
   --bubble-out: #e3f7d4; /* balão das mensagens enviadas */
+  --chat-bg: #efeae2; /* fundo da conversa (bege, com o padrão de desenhos por cima) */
   --chart-1: #0b4f3f;
   --chart-2: #1f8a5f;
   --chart-3: #4cbb7a;
@@ -117,6 +118,7 @@
   --highlight: #b9f27c;
   --highlight-foreground: #0b3b2f;
   --bubble-out: #1d4d3c;
+  --chat-bg: #0f1a16;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -149,4 +151,14 @@ html [data-sonner-toaster][data-sonner-theme="light"] {
   --error-text: hsl(360, 100%, 36%);
   --warning-text: hsl(31, 92%, 28%);
   --info-text: hsl(210, 92%, 36%);
+}
+
+/* Fundo da conversa no estilo de app de mensagens: cor base + padrão de desenhos (public/). */
+.chat-wallpaper {
+  background-color: var(--chat-bg);
+  background-image: url("/chat-wallpaper.svg");
+  background-size: 280px 280px;
+}
+.dark .chat-wallpaper {
+  background-image: url("/chat-wallpaper-dark.svg");
 }

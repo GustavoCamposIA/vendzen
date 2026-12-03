@@ -11,7 +11,9 @@ import {
   addNote,
   assignConversation,
   listMessages,
+  reactToMessage,
   retryMessage,
+  revokeMessage,
   saveDraft,
   sendMessage,
   startConversation,
@@ -61,6 +63,22 @@ export async function retryMessageAction(messageId: string): Promise<ActionState
     const { ctx } = await requireOrg("inbox.reply");
     await retryMessage(ctx, messageId);
     return { ok: true, message: "Mensagem de volta na fila." };
+  });
+}
+
+export async function reactToMessageAction(messageId: string, emoji: string | null): Promise<ActionState> {
+  return runAction(async () => {
+    const { ctx } = await requireOrg("inbox.reply");
+    await reactToMessage(ctx, messageId, { emoji });
+    return { ok: true };
+  });
+}
+
+export async function revokeMessageAction(messageId: string): Promise<ActionState> {
+  return runAction(async () => {
+    const { ctx } = await requireOrg("inbox.reply");
+    await revokeMessage(ctx, messageId);
+    return { ok: true, message: "Mensagem apagada para todos." };
   });
 }
 

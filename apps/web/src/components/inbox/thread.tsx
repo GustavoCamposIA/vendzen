@@ -12,17 +12,20 @@ import {
   CheckCheckIcon,
   CheckIcon,
   ClockIcon,
+  CopyIcon,
   FileTextIcon,
   MoreHorizontalIcon,
   PaperclipIcon,
   ReplyIcon,
   SendIcon,
   StickyNoteIcon,
+  Trash2Icon,
   XIcon,
 } from "lucide-react";
-import { MESSAGE_MAX_CHARS, renderQuickReply, SNOOZE_OPTIONS } from "@leadify/core";
+import { canRevokeMessage, MESSAGE_MAX_CHARS, QUICK_REACTIONS, renderQuickReply, SNOOZE_OPTIONS } from "@leadify/core";
 import { FormDialog, SelectField, TextareaField } from "@/components/form";
 import { Button } from "@/components/ui/button";
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,7 +40,9 @@ import { formatChatTime, formatDateTime, formatWaiting, isFuture } from "@/lib/d
 import {
   loadOlderMessagesAction,
   optOutAction,
+  reactToMessageAction,
   retryMessageAction,
+  revokeMessageAction,
   saveDraftAction,
   sendMessageAction,
   snoozeConversationAction,
@@ -62,6 +67,8 @@ type Props = {
   userName: string;
   canReply: boolean;
   canRevokeOptOut: boolean;
+  /** Gerente/admin: apaga para todos mensagens de outras pessoas (e da IA). */
+  canRevokeAny: boolean;
   sectors: Option[];
   attendants: (Option & { status: string })[];
   quickReplies: QuickReplyOption[];
@@ -396,7 +403,8 @@ export function Thread(props: Props) {
           <BotIcon className="text-primary mt-0.5 size-4 shrink-0" aria-hidden />
           <div className="min-w-0 flex-1">
             <p>
-              <span className="font-medium">{props.aiCase.agent_name} passou para a equipe:</span> {props.aiCase.reason}
+              <span className="font-medium">{props.aiCase.agent_name} passou para a equipe:</span>{" "}
+              {/^Falha do provedor de IA/i.test(props.aiCase.reason) ? "A IA não conseguiu responder agora." : props.aiCase.reason}
             </p>
             {props.aiCase.summary ? <p className="text-muted-foreground text-xs">{props.aiCase.summary}</p> : null}
           </div>
@@ -443,7 +451,7 @@ export function Thread(props: Props) {
         </div>
       ) : null}
 
-      <div ref={scroller} onScroll={onScroll} className="bg-muted/30 min-h-0 flex-1 overflow-y-auto px-3 py-4" tabIndex={0} aria-label="Mensagens">
+      <div ref={scroller} onScroll={onScroll} className="chat-wallpaper min-h-0 flex-1 overflow-y-auto px-3 py-4" tabIndex={0} aria-label="Mensagens">
         {cursor ? (
           <div className="mb-3 text-center">
             <Button size="sm" variant="ghost" onClick={loadOlder} disabled={loadingOlder}>
@@ -455,7 +463,15 @@ export function Thread(props: Props) {
         <ol className="grid gap-2">
           {entries.map((e) =>
             e.kind === "message" ? (
-              <Bubble key={e.id} m={e.m} timezone={timezone} canReply={canReply} onReply={() => setReplyTo(e.m)} runId={props.aiRuns[e.m.id] ?? null} />
+              <Bubble
+                key={e.id}
+                m={e.m}
+                timezone={timezone}
+                canReply={canReply}
+                onReply={() => setReplyTo(e.m)}
+                runId={props.aiRuns[e.m.id] ?? null}
+                canRevoke={canReply && canRevokeMessage(e.m, { userId, isManager: props.canRevokeAny })}
+              />
             ) : e.kind === "note" ? (
               <NoteRow key={e.id} n={e.n} timezone={timezone} userId={userId} />
             ) : (
@@ -517,7 +533,18 @@ function NoteRow({ n, timezone, userId }: { n: NoteItem; timezone: string; userI
   );
 }
 
+/** Motivo para a equipe: erros técnicos antigos do provedor de IA viram uma frase curta (o detalhe fica na execução). */
+function eventReason(e: AssignmentEventItem): string | null {
+  if (!e.reason) return null;
+  if (/^IA: Falha do provedor de IA/i.test(e.reason)) return "A IA não conseguiu responder agora.";
+  return e.actor_kind === "ai_agent" ? e.reason.replace(/^IA:\s*/, "") : e.reason;
+}
+
 function describeEvent(e: AssignmentEventItem): string {
+  if (e.actor_kind === "ai_agent" && !e.to_user_id) {
+    const text = "A IA passou para a equipe";
+    return e.to_sector_id && e.to_sector_id !== e.from_sector_id ? `${text} · setor ${e.to_sector_name ?? ""}` : text;
+  }
   const actor = e.actor_kind === "system" || e.actor_kind === "automation" ? null : (e.actor_name ?? "Alguém");
   const to = e.to_user_name ?? "um atendente";
   let text: string;
@@ -532,10 +559,10 @@ function describeEvent(e: AssignmentEventItem): string {
 
 function EventRow({ e, timezone }: { e: AssignmentEventItem; timezone: string }) {
   return (
-    <li className="text-muted-foreground flex justify-center px-4 text-center text-xs">
-      <p>
+    <li className="flex justify-center px-4 text-center text-xs">
+      <p className="bg-card/90 text-muted-foreground rounded-md px-2 py-1 shadow-xs">
         {describeEvent(e)}
-        {e.reason ? ` — “${e.reason}”` : ""} ·{" "}
+        {eventReason(e) ? ` — “${eventReason(e)}”` : ""} ·{" "}
         <time dateTime={new Date(e.created_at).toISOString()}>{formatDateTime(e.created_at, timezone)}</time>
       </p>
     </li>
@@ -586,31 +613,64 @@ function Media({ m }: { m: MessageItem }) {
   );
 }
 
+const DERIVED_LABELS: Record<string, string> = { audio: "Transcrição", image: "Descrição da imagem", document: "Conteúdo do documento" };
+
+/** Texto que a IA tirou do áudio/imagem/documento (Fase 4b): o que o agente leu, recolhido por padrão. */
+function DerivedText({ m }: { m: MessageItem }) {
+  if (!m.derived_text) return null;
+  const label = DERIVED_LABELS[m.type] ?? "Texto da mídia";
+  return (
+    <details className="border-muted-foreground/30 mt-1 border-l-2 pl-2 text-xs" open={m.type === "audio"}>
+      <summary className="text-muted-foreground cursor-pointer select-none">{label}</summary>
+      <p className="mt-0.5 break-words whitespace-pre-wrap">{m.derived_text.length > 1500 ? `${m.derived_text.slice(0, 1500)}…` : m.derived_text}</p>
+    </details>
+  );
+}
+
 function Bubble({
   m,
   timezone,
   canReply,
   onReply,
   runId,
+  canRevoke,
 }: {
   m: MessageItem;
   timezone: string;
   canReply: boolean;
   onReply: () => void;
   runId: string | null;
+  canRevoke: boolean;
 }) {
   const out = m.direction === "out";
   const [retrying, startRetry] = useTransition();
+  const [acting, startAction] = useTransition();
   const router = useRouter();
-  const reactions = Object.values((m.reactions ?? {}) as Record<string, string>);
+  const reactionMap = (m.reactions ?? {}) as Record<string, string>;
+  const reactions = Object.values(reactionMap);
   const showBody = Boolean(m.body) && m.type !== "unsupported";
+  // Reagir: mensagem do contato, ou nossa que já chegou ao WhatsApp.
+  const canReact = canReply && !m.revoked_at && (!out || ["sent", "delivered", "read"].includes(m.status));
+  // Apagada: o menu só copia o texto que ficou no histórico.
+  const hasMenu = canReact || canRevoke || showBody || (canReply && !m.revoked_at);
 
-  return (
-    <li className={`group flex ${out ? "justify-end" : "justify-start"}`}>
+  function act(fn: () => Promise<{ ok: boolean; error?: string; message?: string }>) {
+    startAction(async () => {
+      const res = await fn();
+      if (!res.ok) toast.error(res.error ?? "Não foi possível concluir.");
+      else if (res.message) toast.success(res.message);
+      router.refresh();
+    });
+  }
+
+  // Botão direito (ou tecla de menu / toque longo) abre as ações da mensagem.
+  const bubble = (
       <div
-        className={`relative max-w-[min(80%,36rem)] rounded-lg px-3 py-2 text-sm shadow-xs ${
+        tabIndex={hasMenu ? 0 : undefined}
+        aria-busy={acting || undefined}
+        className={`focus-visible:ring-ring/50 relative max-w-[min(80%,36rem)] rounded-lg px-3 py-2 text-sm shadow-xs outline-none focus-visible:ring-3 ${
           out ? "bg-bubble-out" : "bg-card border"
-        } ${m.status === "failed" ? "ring-destructive/50 ring-1" : ""}`}
+        } ${m.status === "failed" ? "ring-destructive/50 ring-1" : ""} ${acting ? "opacity-70" : ""}`}
       >
         {m.reply_to_id ? (
           <div className="border-primary/60 bg-background/60 text-muted-foreground mb-1 rounded border-l-2 px-2 py-1 text-xs">
@@ -619,10 +679,27 @@ function Bubble({
           </div>
         ) : null}
         {m.revoked_at ? (
-          <p className="text-muted-foreground italic">Mensagem apagada</p>
+          <>
+            <p className="text-muted-foreground flex items-center gap-1 italic">
+              <BanIcon className="size-3.5" aria-hidden /> {out ? "Você apagou esta mensagem" : "Esta mensagem foi apagada"}
+            </p>
+            {/* Histórico para a equipe: o que estava escrito (o contato já não vê). */}
+            {m.type !== "text" && m.type !== "location" && m.type !== "contact" && m.type !== "unsupported" ? (
+              <div className="mt-1 opacity-70">
+                <Media m={m} />
+              </div>
+            ) : null}
+            {showBody ? (
+              <div className="border-muted-foreground/40 mt-1 border-l-2 pl-2">
+                <p className="text-muted-foreground text-[11px]">Era:</p>
+                <p className="text-muted-foreground break-words whitespace-pre-wrap">{m.body}</p>
+              </div>
+            ) : null}
+          </>
         ) : (
           <>
             {m.type !== "text" && m.type !== "location" && m.type !== "contact" ? <Media m={m} /> : null}
+            <DerivedText m={m} />
             {m.type === "unsupported" ? <p className="text-muted-foreground italic">Mensagem não suportada (veja no celular).</p> : null}
             {showBody ? <p className="break-words whitespace-pre-wrap">{m.body}</p> : null}
           </>
@@ -690,6 +767,71 @@ function Bubble({
           </Button>
         ) : null}
       </div>
+  );
+
+  return (
+    <li className={`group flex ${out ? "justify-end" : "justify-start"}`}>
+      {hasMenu ? (
+        <ContextMenu>
+          <ContextMenuTrigger asChild>{bubble}</ContextMenuTrigger>
+          <ContextMenuContent aria-label="Ações da mensagem">
+            {canReact ? (
+              <>
+                <div role="group" aria-label="Reagir" className="flex gap-0.5 px-1 pb-1">
+                  {QUICK_REACTIONS.map((emoji) => {
+                    const mine = reactionMap.me === emoji;
+                    return (
+                      <ContextMenuItem
+                        key={emoji}
+                        aria-label={mine ? `Tirar a reação ${emoji}` : `Reagir com ${emoji}`}
+                        className={`justify-center px-1.5 text-xl leading-none ${mine ? "bg-highlight/40" : ""}`}
+                        onSelect={() => act(() => reactToMessageAction(m.id, mine ? null : emoji))}
+                      >
+                        {emoji}
+                      </ContextMenuItem>
+                    );
+                  })}
+                </div>
+                <ContextMenuSeparator />
+              </>
+            ) : null}
+            {canReply && !m.revoked_at ? (
+              <ContextMenuItem onSelect={onReply}>
+                <ReplyIcon aria-hidden /> Responder
+              </ContextMenuItem>
+            ) : null}
+            {showBody ? (
+              <ContextMenuItem
+                onSelect={() =>
+                  void navigator.clipboard.writeText(m.body ?? "").then(
+                    () => toast.success("Texto copiado."),
+                    () => toast.error("Não foi possível copiar."),
+                  )
+                }
+              >
+                <CopyIcon aria-hidden /> Copiar texto
+              </ContextMenuItem>
+            ) : null}
+            {canRevoke ? (
+              <>
+                <ContextMenuSeparator />
+                <ContextMenuItem
+                  variant="destructive"
+                  onSelect={() => {
+                    if (window.confirm("Apagar esta mensagem para todos? Ela some também do WhatsApp do contato.")) {
+                      act(() => revokeMessageAction(m.id));
+                    }
+                  }}
+                >
+                  <Trash2Icon aria-hidden /> Apagar para todos
+                </ContextMenuItem>
+              </>
+            ) : null}
+          </ContextMenuContent>
+        </ContextMenu>
+      ) : (
+        bubble
+      )}
     </li>
   );
 }

@@ -362,6 +362,12 @@ export async function anonymizeContact(ctx: RequestCtx, contactId: string) {
       .where("organization_id", "=", org)
       .where("id", "=", id)
       .execute();
+    // Fase 4b: o que a IA tirou das mídias (transcrição, descrição) e o que ela leu/buscou também sai.
+    const conversations = trx.selectFrom("conversations").select("id").where("organization_id", "=", org).where("contact_id", "=", id);
+    const runs = trx.selectFrom("ai_agent_runs").select("id").where("organization_id", "=", org).where("conversation_id", "in", conversations);
+    await trx.updateTable("messages").set({ derived_text: null }).where("organization_id", "=", org).where("conversation_id", "in", conversations).where("derived_text", "is not", null).execute();
+    await trx.deleteFrom("knowledge_searches").where("organization_id", "=", org).where("run_id", "in", runs).execute();
+    await trx.deleteFrom("agent_turn_traces").where("organization_id", "=", org).where("run_id", "in", runs).execute();
   });
 }
 

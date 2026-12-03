@@ -1,3 +1,4 @@
+import { systemPlacementError } from "./loop";
 import { ProviderError, textOf, type AiBlock, type AiMessage, type ChatRequest, type ChatResponse, type LlmProvider } from "./types";
 
 /**
@@ -9,6 +10,10 @@ import { ProviderError, textOf, type AiBlock, type AiMessage, type ChatRequest, 
  * - "cpf" → resposta com um CPF (para o guardrail barrar);
  * - "[falha]" → erro do provedor que vale tentar de novo;
  * - "[auth]" → chave recusada;
+ * - "[credito]" → conta sem crédito;
+ * - imagem/PDF na mensagem → descrição fixa (leitura de mídia);
+ * - "[buscar] termo" → ferramenta `buscar_conhecimento`;
+ * - contexto com trechos da base → responde com o primeiro trecho;
  * - senão, eco.
  * Depois de um resultado de ferramenta, devolve um texto final fixo.
  */
@@ -28,6 +33,9 @@ export function createFakeProvider(): LlmProvider {
     async verify() {},
 
     async chat(req: ChatRequest): Promise<ChatResponse> {
+      // Mesma regra da API real: `system` fora do lugar é recusado (400).
+      const placement = systemPlacementError(req.messages);
+      if (placement) throw new ProviderError("bad_request", `Pedido recusado (simulação): ${placement}`, false, 400);
       const last = req.messages.filter((m) => m.role !== "system").at(-1);
       const toolNames = new Set(req.tools.map((t) => t.name));
       const respond = (content: AiBlock[], stop: ChatResponse["stopReason"]): ChatResponse => ({
@@ -43,8 +51,12 @@ export function createFakeProvider(): LlmProvider {
         const prev = req.messages.filter((m) => m.role === "assistant").at(-1);
         const used = prev && Array.isArray(prev.content) ? prev.content.find((b) => b.type === "tool_use") : undefined;
         const name = used && used.type === "tool_use" ? used.name : "";
+        const result = last.content.find((b) => b.type === "tool_result");
+        const found = result && result.type === "tool_result" ? result.content : "";
         const text =
-          name === "transferir_para_humano"
+          name === "buscar_conhecimento"
+            ? `Encontrei na base: ${found.slice(0, 300)}`
+            : name === "transferir_para_humano"
             ? "Certo! Vou chamar uma pessoa da equipe para continuar com você."
             : name === "atualizar_contato"
               ? "Prazer! Anotei seu nome. Como posso ajudar?"
@@ -56,8 +68,15 @@ export function createFakeProvider(): LlmProvider {
 
       const said = userText(req.messages).toLowerCase();
 
+      const media = last && Array.isArray(last.content) ? last.content.find((b) => b.type === "image" || b.type === "document") : undefined;
+      if (media) {
+        const text = media.type === "image" ? "Descrição de teste: uma imagem enviada pelo cliente." : "Conteúdo de teste do documento enviado pelo cliente.";
+        return respond([{ type: "text", text }], "end_turn");
+      }
+
       if (said.includes("[falha]")) throw new ProviderError("overloaded", "Falha simulada do provedor de teste.", true, 529);
       if (said.includes("[auth]")) throw new ProviderError("auth", "Chave recusada (simulação).", false, 401);
+      if (said.includes("[credito]")) throw new ProviderError("billing", "Sem crédito na conta (simulação).", false, 402);
 
       if (/\b(humano|atendente|pessoa de verdade)\b/.test(said) && toolNames.has("transferir_para_humano")) {
         return respond(
@@ -89,6 +108,18 @@ export function createFakeProvider(): LlmProvider {
           ],
           "tool_use",
         );
+      }
+
+      const search = /\[buscar\]\s*(.+)/.exec(said);
+      if (search && toolNames.has("buscar_conhecimento")) {
+        return respond([{ type: "tool_use", id: id(), name: "buscar_conhecimento", input: { consulta: search[1]!.slice(0, 300) } }], "tool_use");
+      }
+
+      const context = req.messages.filter((m) => m.role === "system").map((m) => (typeof m.content === "string" ? m.content : textOf(m.content))).join("\n");
+      const snippet = /\[1\] [^\n]+\n([\s\S]+?)(?:\n\n\[2\]|$)/.exec(context);
+      if (snippet && !said.includes("cpf")) {
+        const answer = /Resposta: (.+)/.exec(snippet[1]!)?.[1] ?? snippet[1]!;
+        return respond([{ type: "text", text: `Pela nossa base: ${answer.trim().slice(0, 300)}` }], "end_turn");
       }
 
       if (said.includes("cpf")) {

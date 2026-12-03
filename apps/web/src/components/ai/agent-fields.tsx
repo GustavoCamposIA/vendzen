@@ -1,4 +1,4 @@
-import { AI_EFFORT_LABELS, AI_EFFORTS, AI_MODELS, AI_TOOL_LABELS, AI_TOOL_NAMES, DEFAULT_AI_MODEL, guardrailsOf } from "@leadify/core";
+import { AI_EFFORT_LABELS, AI_EFFORTS, AI_MODELS, AI_TOGGLE_TOOLS, AI_TOOL_LABELS, DEFAULT_AI_MODEL, guardrailsOf } from "@leadify/core";
 import { Field, SelectField, TextareaField } from "@/components/form";
 
 /** Campos do agente (comportamento na conversa). */
@@ -68,7 +68,7 @@ export function VersionFields({
   initial?: { system_prompt: string; model: string; effort: string; tools: string[]; guardrails: unknown; notes: string };
 }) {
   const g = guardrailsOf(initial?.guardrails);
-  const tools = initial?.tools ?? [...AI_TOOL_NAMES];
+  const tools = initial?.tools ?? [...AI_TOGGLE_TOOLS];
   return (
     <>
       <TextareaField
@@ -99,7 +99,7 @@ export function VersionFields({
       </div>
       <fieldset className="grid gap-2">
         <legend className="mb-1 text-sm font-medium">O que o agente pode fazer no CRM</legend>
-        {AI_TOOL_NAMES.map((t) => (
+        {AI_TOGGLE_TOOLS.map((t) => (
           <label key={t} className="flex items-start gap-2 text-sm">
             <input
               type="checkbox"

@@ -3,6 +3,7 @@ import {
   ProviderError,
   runToolLoop,
   toConversation,
+  withTurnContext,
   type AiMessage,
   type AiProviderName,
   type ChatRequest,
@@ -14,12 +15,14 @@ import {
 import {
   AI_TOOL_DEFINITIONS,
   AppError,
+  KNOWLEDGE_AUTO_TOP_K,
   PLATFORM_RULES,
   buildTurnContext,
   checkReply,
   costMicros,
   enabledTools,
   evaluateBudget,
+  formatKnowledgeHits,
   formatUsdMicros,
   guardrailsOf,
   inboundText,
@@ -38,6 +41,7 @@ import { decryptPii } from "@leadify/core/pii";
 import { sql, withOrg, type Job, type Tx } from "@leadify/db";
 import { integrationSecretKeys } from "../integrations";
 import { logger } from "../logger";
+import { readySources, searchKnowledge } from "./knowledge";
 import { payloadOf, PermanentError, RescheduleError } from "./shared";
 
 /**
@@ -54,6 +58,9 @@ const MAX_TOKENS = 4000;
 const HISTORY_LIMIT = 30;
 /** Depois desta tentativa com erro do provedor, a conversa vai para humano. */
 const FINAL_ATTEMPT = 3;
+/** Espera pela transcrição/leitura da mídia: de quanto em quanto tempo, e até quando. */
+const MEDIA_WAIT_MS = 4000;
+const MEDIA_WAIT_MAX_SECONDS = 45;
 
 type TraceStep = { at: string; kind: string } & Record<string, unknown>;
 
@@ -75,6 +82,8 @@ type TurnState = {
   agent: Agent;
   versionId: string;
   tools: AiToolName[];
+  /** Fontes da base de conhecimento da versão, prontas para busca. */
+  knowledgeSourceIds: string[];
   guardrails: ReturnType<typeof guardrailsOf>;
   provider: AiProviderName;
   apiKeyEnc: string;
@@ -100,7 +109,10 @@ export async function runAgentTurn(job: Job): Promise<void> {
 
   const prep = await withOrg({ orgId, actorKind: "ai_agent" }, (trx, org) => prepare(trx, org, conversationId));
   if (prep.kind === "stop") return;
+  // Áudio/imagem do cliente ainda sendo lidos: espera um pouco para responder já sabendo o que é.
+  if (prep.kind === "wait") throw new RescheduleError(new Date(Date.now() + MEDIA_WAIT_MS), "esperando a leitura da mídia");
   const { state, request } = prep;
+  await addKnowledge(state, request);
 
   let loop: LoopResult;
   try {
@@ -131,7 +143,7 @@ export async function runAgentTurn(job: Job): Promise<void> {
 // 1. Preparar
 // ============================================================================
 
-type Prepared = { kind: "stop" } | { kind: "run"; state: TurnState; request: ChatRequest };
+type Prepared = { kind: "stop" } | { kind: "wait" } | { kind: "run"; state: TurnState; request: ChatRequest };
 
 async function prepare(trx: Tx, org: string, conversationId: string): Promise<Prepared> {
   await lock(trx, lockKey(conversationId));
@@ -150,7 +162,7 @@ async function prepare(trx: Tx, org: string, conversationId: string): Promise<Pr
   // comparações de horário ficam no banco: o Date do JS perde os microssegundos.
   const pending = await trx
     .selectFrom("messages as m")
-    .select(["m.id", "m.body", "m.type", "m.created_at"])
+    .select(["m.id", "m.body", "m.type", "m.created_at", "m.derived_text", "m.media_status"])
     .where("m.organization_id", "=", org)
     .where("m.conversation_id", "=", conv.id)
     .where("m.direction", "=", "in")
@@ -167,6 +179,25 @@ async function prepare(trx: Tx, org: string, conversationId: string): Promise<Pr
   if (pending.length === 0) return { kind: "stop" };
   const triggerIds = pending.map((m) => m.id);
   const lastTriggerId = triggerIds.at(-1)!;
+
+  // Mídia do cliente ainda sem texto e com download/leitura na fila: espera (até 45 s da mensagem).
+  const reading = pending.filter(
+    (m) => ["audio", "image", "document"].includes(m.type) && !m.derived_text && (m.media_status === "pending" || m.media_status === "ready"),
+  );
+  if (reading.length) {
+    const busy = await trx
+      .selectFrom("jobs")
+      .select("id")
+      .where("dedupe_key", "in", reading.flatMap((m) => [`media.derive:${m.id}`, `message.fetch_media:${m.id}`]))
+      .where("status", "in", ["pending", "running"])
+      .executeTakeFirst();
+    if (busy) {
+      const fresh = await sql<{ fresh: boolean }>`
+        select now() - max(created_at) < make_interval(secs => ${MEDIA_WAIT_MAX_SECONDS}) as fresh
+          from public.messages where id = any(${reading.map((m) => m.id)}::uuid[])`.execute(trx);
+      if (fresh.rows[0]?.fresh) return { kind: "wait" };
+    }
+  }
 
   const agentRow = await trx
     .selectFrom("ai_agents as a")
@@ -185,6 +216,7 @@ async function prepare(trx: Tx, org: string, conversationId: string): Promise<Pr
       "v.effort",
       "v.tools",
       "v.guardrails",
+      "v.knowledge_source_ids",
     ])
     .where("a.organization_id", "=", org)
     .where("a.id", "=", conv.assignee_agent_id)
@@ -292,13 +324,14 @@ async function prepare(trx: Tx, org: string, conversationId: string): Promise<Pr
   if (!pricing) logger.warn({ org, model, provider: credential.provider }, "modelo sem preço em ai_pricing: custo gravado como zero");
 
   const runId = await openRun("running", null);
-  const tools = enabledTools(agentRow.tools ?? []);
+  const knowledgeSourceIds = await readySources(trx, org, agentRow.knowledge_source_ids ?? []);
+  const tools = enabledTools(agentRow.tools ?? [], { knowledge: knowledgeSourceIds.length > 0 });
 
   // Histórico: últimas mensagens, em ordem.
   const history = (
     await trx
       .selectFrom("messages")
-      .select(["direction", "body", "type", "created_at"])
+      .select(["direction", "body", "type", "created_at", "derived_text"])
       .where("organization_id", "=", org)
       .where("conversation_id", "=", conv.id)
       .where("created_at", "<=", sql<Date>`(select created_at from public.messages where id = ${lastTriggerId})`)
@@ -325,9 +358,8 @@ async function prepare(trx: Tx, org: string, conversationId: string): Promise<Pr
     pipelines: await pipelinesForContext(trx, org),
     enabledTools: tools,
   });
-  const messages: AiMessage[] = [...conversation];
-  // Contexto que muda a cada turno vai depois do prompt fixo (cache), antes da última fala do cliente.
-  messages.splice(Math.max(0, messages.length - 1), 0, { role: "system", content: context });
+  // Contexto que muda a cada turno vai depois do prompt fixo (cache), logo após a última fala do cliente.
+  const messages: AiMessage[] = withTurnContext(conversation, context);
 
   const state: TurnState = {
     org,
@@ -338,6 +370,7 @@ async function prepare(trx: Tx, org: string, conversationId: string): Promise<Pr
     agent,
     versionId: agentRow.version_id,
     tools,
+    knowledgeSourceIds,
     guardrails: guardrailsOf(agentRow.guardrails),
     provider: credential.provider,
     apiKeyEnc: credential.api_key_enc,
@@ -359,6 +392,33 @@ async function prepare(trx: Tx, org: string, conversationId: string): Promise<Pr
     maxTokens: MAX_TOKENS,
   };
   return { kind: "run", state, request };
+}
+
+/**
+ * Trechos da base que respondem às mensagens do cliente entram no contexto do turno (a
+ * mensagem de sistema logo depois da última fala dele). Falha na busca não impede a resposta.
+ */
+async function addKnowledge(state: TurnState, request: ChatRequest) {
+  if (!state.knowledgeSourceIds.length) return;
+  try {
+    const found = await searchKnowledge(state.org, state.knowledgeSourceIds, state.pendingText, state.runId, KNOWLEDGE_AUTO_TOP_K);
+    state.steps.push(
+      step("conhecimento", {
+        consulta: state.pendingText.slice(0, 500),
+        modo: found.mode,
+        aviso: found.note,
+        trechos: found.hits.map((h) => ({ fonte: h.sourceTitle, pontos: Number(h.score.toFixed(4)), texto: h.content.slice(0, 300) })),
+      }),
+    );
+    const block = formatKnowledgeHits(found.hits);
+    const last = request.messages.at(-1);
+    if (block && last?.role === "system" && typeof last.content === "string") {
+      request.messages[request.messages.length - 1] = { role: "system", content: `${last.content}\n\n${block}` };
+    }
+  } catch (e) {
+    logger.warn({ err: e, org: state.org }, "busca na base de conhecimento falhou");
+    state.steps.push(step("conhecimento", { erro: (e instanceof Error ? e.message : String(e)).slice(0, 300) }));
+  }
 }
 
 // ============================================================================
@@ -430,6 +490,16 @@ async function runTool(state: TurnState, use: ToolUse): Promise<ToolExecution> {
   const name = use.name;
   const parsed = parseToolInput(name, use.input);
   if (!parsed.ok) return { content: `Entrada inválida: ${parsed.error}`, isError: true };
+
+  if (name === "buscar_conhecimento") {
+    const { consulta } = parsed.data as { consulta: string };
+    const found = await searchKnowledge(state.org, state.knowledgeSourceIds, consulta, state.runId, KNOWLEDGE_AUTO_TOP_K);
+    return {
+      content: found.hits.length
+        ? formatKnowledgeHits(found.hits)
+        : `Nada encontrado na base para "${consulta}". Se não souber responder com segurança, passe para a equipe.`,
+    };
+  }
 
   if (name === "transferir_para_humano") {
     const data = parsed.data as { motivo: string; resumo: string };
@@ -804,11 +874,19 @@ async function providerFailed(state: TurnState, job: Job, e: unknown) {
     }
     if (err.kind === "auth") {
       await raiseAlert(trx, org, "credential_invalid", null, "A chave de IA foi recusada pelo provedor: o agente parou de responder. Confira em Configurações → IA.");
+    } else if (err.kind === "billing") {
+      await raiseAlert(trx, org, "credential_invalid", null, `${err.message} Enquanto isso, as conversas vão para a equipe.`.slice(0, 500));
     } else {
       await raiseAlert(trx, org, "provider_error", null, `O provedor de IA falhou ${job.attempts} vez(es) seguidas: ${err.message}`.slice(0, 500));
     }
-    const reason = `Falha do provedor de IA: ${err.message}`.slice(0, 500);
-    await finishRun(trx, state, "failed", reason, []);
+    // O detalhe técnico fica na execução; no chat e no caso, só uma frase para a equipe.
+    await finishRun(trx, state, "failed", `Falha do provedor de IA: ${err.message}`.slice(0, 500), []);
+    const reason =
+      err.kind === "auth"
+        ? "A chave de IA foi recusada; a IA não conseguiu responder."
+        : err.kind === "billing"
+          ? "A conta de IA está sem crédito; a IA não conseguiu responder."
+          : "A IA não conseguiu responder agora.";
     const conv = await trx
       .selectFrom("conversations")
       .select(["assignee_kind", "assignee_agent_id"])
@@ -856,7 +934,7 @@ export async function handoff(trx: Tx, org: string, conversationId: string, agen
   await trx.deleteFrom("jobs").where("dedupe_key", "=", `agent.turn:${conversationId}`).where("status", "=", "pending").execute();
 }
 
-async function raiseAlert(trx: Tx, org: string, kind: "budget_warning" | "budget_exceeded" | "credential_invalid" | "provider_error", period: string | null, message: string) {
+export async function raiseAlert(trx: Tx, org: string, kind: "budget_warning" | "budget_exceeded" | "credential_invalid" | "provider_error", period: string | null, message: string) {
   if (period) {
     await trx
       .insertInto("ai_alerts")
@@ -876,7 +954,7 @@ async function raiseAlert(trx: Tx, org: string, kind: "budget_warning" | "budget
   if (!open) await trx.insertInto("ai_alerts").values({ organization_id: org, kind, message }).execute();
 }
 
-async function budgetState(trx: Tx, org: string, timeZone: string, now = new Date()) {
+export async function budgetState(trx: Tx, org: string, timeZone: string, now = new Date()) {
   const { start, end, period } = monthPeriod(now, timeZone);
   const spent = await trx
     .selectFrom("llm_calls")
