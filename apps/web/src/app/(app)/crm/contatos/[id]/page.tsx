@@ -27,6 +27,7 @@ import {
   setContactBlockedAction,
   updateContactAction,
 } from "../../actions";
+import { setForceHumanAction } from "../../../ia/actions";
 import { CpfReveal } from "./contact-client";
 
 export const metadata = { title: "Contato" };
@@ -50,6 +51,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
   const canWrite = can(ctx.role, "contacts.write") && !contact.anonymized_at;
   const canAssign = can(ctx.role, "leads.assign");
   const isManager = can(ctx.role, "contacts.delete");
+  const canToggleAi = can(ctx.role, "conversation.ai_toggle");
   const custom = (contact.custom_fields ?? {}) as Record<string, unknown>;
 
   if (contact.merged_into) {
@@ -335,7 +337,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
             </CardContent>
           </Card>
 
-          {(canWrite || isManager) && !contact.anonymized_at ? (
+          {(canWrite || isManager || canToggleAi) && !contact.anonymized_at ? (
             <Card>
               <CardHeader>
                 <CardTitle>Ações</CardTitle>
@@ -349,6 +351,22 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
                     <div>
                       <SubmitButton size="sm" variant="outline">
                         {contact.blocked_at ? "Desbloquear" : "Bloquear contato"}
+                      </SubmitButton>
+                    </div>
+                  </ActionForm>
+                ) : null}
+                {canToggleAi ? (
+                  <ActionForm action={setForceHumanAction} className="grid gap-2" toastErrors>
+                    <input type="hidden" name="contact_id" value={contact.id} />
+                    <input type="hidden" name="value" value={contact.force_human ? "false" : "true"} />
+                    <p className="text-muted-foreground text-xs">
+                      {contact.force_human
+                        ? "A IA nunca responde este contato: as conversas dele vão direto para a equipe."
+                        : "Marque se este contato deve ser atendido só por pessoas (a IA sai das conversas dele agora)."}
+                    </p>
+                    <div>
+                      <SubmitButton size="sm" variant="outline">
+                        {contact.force_human ? "Deixar a IA atender de novo" : "IA nunca responde"}
                       </SubmitButton>
                     </div>
                   </ActionForm>

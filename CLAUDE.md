@@ -14,10 +14,11 @@ Idioma do produto, dos commits e da documentação: **pt-BR**.
 ```
 apps/web            Next.js: telas, /api/v1, server actions, proxy.ts
   src/server/       DAL: session.ts (requireOrg/requireUser), context.ts, api.ts (wrapper REST + rate limit), services/*
-apps/worker         processo contínuo da fila `jobs` (importação, CNPJ, WhatsApp: channel.event, message.send, message.fetch_media; rodízio conversation.distribute; media.cleanup) — ADR 0003/0008/0014
+apps/worker         processo contínuo da fila `jobs` (importação, CNPJ, WhatsApp: channel.event, message.send, message.fetch_media; rodízio conversation.distribute; media.cleanup; IA: agent.turn, ai.credential_check, ai.trace_cleanup) — ADR 0003/0008/0014/0018
 packages/core       domínio puro: RBAC (can/PERMISSIONS), erros, envelope, crypto, dinheiro, schemas Zod
 packages/db         Kysely: withUser / withOrg / withService, tipos (schema.ts), testes de RLS (test/)
 packages/channels   adaptadores de canal: WAHA (cliente HTTP, normalização dos eventos, HMAC do webhook) — ADR 0012
+packages/ai         camada própria de LLM: provedor Anthropic (SDK oficial) e falso, loop de ferramentas — ADR 0016
 infra/              docker-compose.dev.yml (WAHA local)
 supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates de e-mail, config.jsonc
 ```
@@ -78,6 +79,15 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - STOP/opt-out: `opt_outs.address_hash` = `blindIndex(piiKeys, 'whatsapp', telefone canônico ou chatId)` via `optOutAddresses()`. Nunca grave o telefone em claro. Reverter é do gerente.
 - Notas internas (`conversation_notes`) nunca vão ao cliente; o rascunho (`conversation_drafts`) é por pessoa e some ao enviar.
 - Rate limit da API em `api_rate_limits` (unlogged) via `app.hit_rate_limit` (só service role): 120/min por token, 300/min por usuário + `daily_request_limit` do token → 429 `rate_limited` com `Retry-After`.
+
+### Agente de IA (Fase 4a)
+- Chave **por empresa** (ADR 0016): `ai_provider_credentials.api_key_enc` cifrada com `integrationSecretKeys`, nunca com grant de SELECT; só admin cadastra. Finalidade `conversa` em `ai_purpose_bindings`. Sem chave da plataforma. Modelo padrão `DEFAULT_AI_MODEL` (`claude-sonnet-5-5`).
+- Provedor só por `@leadify/ai` (`providerFor`, `runToolLoop`); nunca `new Anthropic()` fora do pacote. O provedor `fake` (seed, testes, E2E) é recusado em produção.
+- Turno = job `agent.turn` (debounce pelo `run_at`, um por conversa), nunca na rota do webhook (ADR 0018). Ações do agente rodam em `withOrg` com `actorKind: 'ai_agent'`. Comparar horários de mensagem **no SQL** (µs), não com `Date` do JS.
+- Versão publicada do agente é **imutável** (trigger); mudar prompt = novo rascunho + publicar. Toda resposta passa por `checkReply` (guardrails) e grava `before_send_traces`; reprovou → passa para humano, não envia.
+- Conversa com a IA = `assignee_kind='ai_agent'` + `assignee_agent_id`. Assumir/devolver **só** pelas RPCs `take_over_conversation` / `return_conversation_to_ai`; passar para humano = `handoff()` do worker (caso em `agent_cases`, bot silenciado). `contacts.force_human` = IA nunca responde.
+- Custo em **micro-dólares** inteiros (`*_usd_micros`, `costMicros` com BigInt) por `llm_calls`; orçamento em `ai_budgets` (centavos de dólar), mês no fuso da organização (`monthPeriod`); estouro com parada → `budget_blocked` + handoff + `ai_alerts` (ADR 0019). Traces somem em 90 dias.
+- Recusa (`refusal`) ou `max_tokens` → passa para humano (sem fallback de modelo).
 
 ### Idempotência e filas
 - Fila `jobs` + worker (`apps/worker`) desde a Fase 2: job criado por **trigger** no mesmo commit, `dedupe_key`, `SKIP LOCKED` + `NOTIFY`, backoff, `status='dead'` (ADR 0003/0008). **Trigger de banco nunca faz HTTP.**

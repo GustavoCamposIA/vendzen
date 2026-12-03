@@ -274,3 +274,90 @@ insert into public.quick_replies (id, organization_id, shortcut, title, body, se
 insert into public.opt_outs (organization_id, address_hash, source, reason) values
   ('00000000-0000-4000-b000-00000000000a', repeat('a', 64), 'manual', 'Exemplo do seed'),
   ('00000000-0000-4000-b000-00000000000b', repeat('b', 64), 'manual', 'Exemplo do seed');
+
+-- =============================================================================
+-- Fase 4a · Agente de IA. IDs f4… = credenciais, f5… = agentes, f6… = versões,
+-- f7… = execuções. A credencial do seed é do provedor falso (só funciona fora de
+-- produção, ADR 0016): o agente responde sem chave real. Nenhum número começa com
+-- agente padrão; ligue em Canais → Conexões.
+-- =============================================================================
+
+insert into public.ai_provider_credentials (id, organization_id, provider, name, api_key_enc, key_last4, created_by) values
+  ('00000000-0000-4000-f400-0000000000a1', '00000000-0000-4000-b000-00000000000a', 'fake', 'Provedor de teste (falso)',
+   'v1.seed.seed.seed', 'test', '00000000-0000-4000-a000-0000000000a1'),
+  ('00000000-0000-4000-f400-0000000000b1', '00000000-0000-4000-b000-00000000000b', 'fake', 'Provedor de teste (falso)',
+   'v1.seed.seed.seed', 'test', '00000000-0000-4000-a000-0000000000b1');
+update public.ai_provider_credentials set status = 'valid', checked_at = now()
+ where id in ('00000000-0000-4000-f400-0000000000a1', '00000000-0000-4000-f400-0000000000b1');
+delete from public.jobs where type = 'ai.credential_check';
+
+insert into public.ai_purpose_bindings (organization_id, purpose, credential_id, model) values
+  ('00000000-0000-4000-b000-00000000000a', 'conversa', '00000000-0000-4000-f400-0000000000a1', null),
+  ('00000000-0000-4000-b000-00000000000b', 'conversa', '00000000-0000-4000-f400-0000000000b1', null);
+
+insert into public.ai_agents (id, organization_id, name, description, handoff_sector_id, created_by) values
+  ('00000000-0000-4000-f500-0000000000a1', '00000000-0000-4000-b000-00000000000a', 'Assistente da clínica',
+   'Tira dúvidas, agenda avaliações e passa para a recepção quando precisa.',
+   '00000000-0000-4000-f200-0000000000a1', '00000000-0000-4000-a000-0000000000a2'),
+  ('00000000-0000-4000-f500-0000000000b1', '00000000-0000-4000-b000-00000000000b', 'Assistente de vendas',
+   'Qualifica interessados em imóveis e agenda visitas.',
+   '00000000-0000-4000-f200-0000000000b1', '00000000-0000-4000-a000-0000000000b2');
+
+insert into public.ai_agent_versions (id, organization_id, agent_id, system_prompt, model, created_by) values
+  ('00000000-0000-4000-f600-0000000000a1', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f500-0000000000a1',
+   E'Você é a assistente virtual da Clínica Sorriso, uma clínica odontológica.\n'
+   '- Atendemos de segunda a sábado, das 8h às 18h, na Rua das Flores, 123 — Centro.\n'
+   '- A avaliação é gratuita e leva cerca de 30 minutos.\n'
+   '- Não informe preços de tratamento: eles dependem da avaliação.\n'
+   '- Quando a pessoa quiser agendar, pergunte o melhor dia e horário e registre o lead na etapa "Qualificação".',
+   'claude-sonnet-5-5', '00000000-0000-4000-a000-0000000000a2'),
+  ('00000000-0000-4000-f600-0000000000b1', '00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-f500-0000000000b1',
+   E'Você é o assistente de vendas da Imobiliária Horizonte.\n'
+   '- Pergunte o bairro, o número de quartos e a faixa de preço que a pessoa procura.\n'
+   '- Ofereça agendar uma visita e registre o lead.',
+   'claude-sonnet-5-5', '00000000-0000-4000-a000-0000000000b2');
+
+update public.ai_agents set published_version_id = '00000000-0000-4000-f600-0000000000a1'
+ where id = '00000000-0000-4000-f500-0000000000a1';
+update public.ai_agents set published_version_id = '00000000-0000-4000-f600-0000000000b1'
+ where id = '00000000-0000-4000-f500-0000000000b1';
+
+insert into public.ai_budgets (organization_id, monthly_limit_cents) values
+  ('00000000-0000-4000-b000-00000000000a', 5000),
+  ('00000000-0000-4000-b000-00000000000b', 5000);
+
+-- Uma execução de teste por tenant (aba "Testar"), com chamada, passos e guardrail.
+insert into public.ai_agent_runs (id, organization_id, agent_id, version_id, is_test, status, reason, cost_usd_micros,
+                                  latency_ms, finished_at) values
+  ('00000000-0000-4000-f700-0000000000a1', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f500-0000000000a1',
+   '00000000-0000-4000-f600-0000000000a1', true, 'replied', null, 2500, 900, now()),
+  ('00000000-0000-4000-f700-0000000000b1', '00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-f500-0000000000b1',
+   '00000000-0000-4000-f600-0000000000b1', true, 'replied', null, 2500, 900, now());
+
+insert into public.agent_turn_traces (organization_id, run_id, steps) values
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f700-0000000000a1',
+   '[{"kind":"reply","text":"Olá! Como posso ajudar?"}]'),
+  ('00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-f700-0000000000b1',
+   '[{"kind":"reply","text":"Olá! Que imóvel você procura?"}]');
+
+insert into public.llm_calls (organization_id, run_id, provider, model, purpose, input_tokens, output_tokens,
+                              cost_usd_micros, stop_reason, latency_ms) values
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f700-0000000000a1', 'fake', 'fake', 'conversa',
+   1000, 50, 2500, 'end_turn', 900),
+  ('00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-f700-0000000000b1', 'fake', 'fake', 'conversa',
+   1000, 50, 2500, 'end_turn', 900);
+
+insert into public.before_send_traces (organization_id, run_id, guardrail, passed) values
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f700-0000000000a1', 'tamanho', true),
+  ('00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-f700-0000000000b1', 'tamanho', true);
+
+-- Já vistos/resolvidos: não aparecem como faixa nem como caso aberto.
+insert into public.ai_alerts (organization_id, kind, message, acknowledged_by, acknowledged_at) values
+  ('00000000-0000-4000-b000-00000000000a', 'provider_error', 'Exemplo do seed.', '00000000-0000-4000-a000-0000000000a2', now()),
+  ('00000000-0000-4000-b000-00000000000b', 'provider_error', 'Exemplo do seed.', '00000000-0000-4000-a000-0000000000b2', now());
+
+insert into public.agent_cases (organization_id, conversation_id, agent_id, reason, summary, status, resolved_by, resolved_at) values
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f100-0000000000a3', '00000000-0000-4000-f500-0000000000a1',
+   'Exemplo do seed', 'Perguntou sobre convênio.', 'resolved', '00000000-0000-4000-a000-0000000000a2', now()),
+  ('00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-f100-0000000000b1', '00000000-0000-4000-f500-0000000000b1',
+   'Exemplo do seed', 'Quer visitar no sábado.', 'resolved', '00000000-0000-4000-a000-0000000000b2', now());

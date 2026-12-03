@@ -1,3 +1,4 @@
+import { AiAlerts } from "@/components/ai/ai-alerts";
 import { RealtimeProvider } from "@/components/realtime";
 import { AppSidebar } from "@/components/app-shell/app-sidebar";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
@@ -30,6 +31,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <Separator orientation="vertical" className="h-4" />
             <span className="text-muted-foreground text-sm">{session.membership.name}</span>
           </header>
+          <AiAlerts ctx={session.ctx} />
           <div className="mx-auto grid w-full max-w-6xl gap-6 p-6">{children}</div>
         </SidebarInset>
       </SidebarProvider>

@@ -72,6 +72,12 @@ export const PERMISSIONS = {
   "quick_replies.manage": "manager",
   "opt_outs.create": "agent",
   "opt_outs.revoke": "manager",
+  // Agente de IA (Fase 4a). Ligar/desligar a IA numa conversa = assumir ou devolver.
+  "ai.manage": "manager",
+  "ai.runs.view": "manager",
+  "ai.credentials": "admin",
+  "ai.budget": "admin",
+  "conversation.ai_toggle": "agent",
 } as const satisfies Record<string, OrgRole>;
 
 export type Permission = keyof typeof PERMISSIONS;

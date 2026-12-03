@@ -9,7 +9,7 @@ import { logger } from "@/lib/logger";
  */
 
 export type RealtimeSignal = {
-  kind: "lead" | "conversation" | "message" | "channel" | "availability" | "resync";
+  kind: "lead" | "conversation" | "message" | "channel" | "availability" | "ai_run" | "ai_alert" | "resync";
   id: string | null;
   conversation?: string | null;
 };
@@ -26,7 +26,7 @@ type Bus = {
 const globalBus = globalThis as unknown as { __leadifyRealtime?: Bus };
 const bus: Bus = (globalBus.__leadifyRealtime ??= { subscribers: new Map(), stop: null, starting: null });
 
-const KINDS = new Set(["lead", "conversation", "message", "channel", "availability"]);
+const KINDS = new Set(["lead", "conversation", "message", "channel", "availability", "ai_run", "ai_alert"]);
 
 function dispatch(raw: string) {
   let parsed: { org?: unknown; kind?: unknown; id?: unknown; conversation?: unknown };

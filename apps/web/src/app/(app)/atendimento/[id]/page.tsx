@@ -10,6 +10,7 @@ import { Thread } from "@/components/inbox/thread";
 import { formatDateTime } from "@/lib/datetime";
 import { requireOrg } from "@/server/session";
 import { orgPrefs } from "@/server/services/crm-common";
+import { aiRunsByMessage, conversationAiState, listActiveAgents } from "@/server/services/ai";
 import { getConversation, listMessages } from "@/server/services/conversations";
 import { contactOptOut } from "@/server/services/opt-outs";
 import { listPipelines } from "@/server/services/pipelines";
@@ -36,7 +37,8 @@ export default async function ConversationPage({
     throw e;
   });
   const canReply = can(ctx.role, "inbox.reply");
-  const [page, prefs, pipelines, sectors, attendants, quickReplies, optOut] = await Promise.all([
+  const canToggleAi = can(ctx.role, "conversation.ai_toggle");
+  const [page, prefs, pipelines, sectors, attendants, quickReplies, optOut, aiAgents, aiState, aiRuns] = await Promise.all([
     listMessages(ctx, id, { limit: 50 }),
     orgPrefs(ctx),
     can(ctx.role, "leads.write") ? listPipelines(ctx) : Promise.resolve([]),
@@ -44,6 +46,9 @@ export default async function ConversationPage({
     canReply ? listAttendants(ctx) : Promise.resolve([]),
     canReply ? listQuickReplies(ctx) : Promise.resolve([]),
     contactOptOut(ctx, conversation.contact_id),
+    canToggleAi ? listActiveAgents(ctx) : Promise.resolve([]),
+    conversationAiState(ctx, id),
+    aiRunsByMessage(ctx, id),
   ]);
   const backParams = new URLSearchParams(Object.entries(sp).filter(([k, v]) => k !== "cursor" && typeof v === "string" && v) as [string, string][]);
   const backHref = backParams.size ? `/atendimento?${backParams}` : "/atendimento";
@@ -67,6 +72,11 @@ export default async function ConversationPage({
         quickReplies={quickReplies.map((q) => ({ id: q.id, shortcut: q.shortcut, title: q.title, body: q.body }))}
         optOut={optOut ? { source: optOut.source, created_at: optOut.created_at } : null}
         backHref={backHref}
+        canToggleAi={canToggleAi}
+        canViewAiRuns={can(ctx.role, "ai.runs.view")}
+        aiAgents={aiAgents.map((a) => ({ id: a.id, name: a.name }))}
+        aiCase={aiState.openCase}
+        aiRuns={aiRuns}
       />
       <aside aria-label="Contato" className="hidden w-72 shrink-0 overflow-y-auto border-l p-4 text-sm xl:block">
         <h2 className="text-base font-semibold">

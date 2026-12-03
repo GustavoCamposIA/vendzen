@@ -187,7 +187,7 @@ export async function InboxLayout({
                     </span>
                     <span className="text-muted-foreground flex items-center gap-1 truncate text-xs">
                       <span className="truncate">
-                        {c.assignee_name ? `Com ${c.assignee_name}` : "Sem responsável"}
+                        {c.assignee_kind === "ai_agent" ? `Com a IA${c.assignee_agent_name ? ` (${c.assignee_agent_name})` : ""}` : c.assignee_name ? `Com ${c.assignee_name}` : "Sem responsável"}
                         {c.sector_name ? ` · ${c.sector_name}` : ""}
                         {channels.length > 1 ? ` · ${c.channel_name}` : ""}
                       </span>

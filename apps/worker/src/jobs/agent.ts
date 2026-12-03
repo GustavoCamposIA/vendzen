@@ -1,0 +1,963 @@
+import {
+  providerFor,
+  ProviderError,
+  runToolLoop,
+  toConversation,
+  type AiMessage,
+  type AiProviderName,
+  type ChatRequest,
+  type ChatResponse,
+  type LoopResult,
+  type ToolExecution,
+  type ToolUse,
+} from "@leadify/ai";
+import {
+  AI_TOOL_DEFINITIONS,
+  AppError,
+  PLATFORM_RULES,
+  buildTurnContext,
+  checkReply,
+  costMicros,
+  enabledTools,
+  evaluateBudget,
+  formatUsdMicros,
+  guardrailsOf,
+  inboundText,
+  isAiToolName,
+  monthPeriod,
+  normalizeForMatch,
+  parseToolInput,
+  rankForTop,
+  validateCustomFields,
+  wantsHuman,
+  type AiToolName,
+  type CustomFieldDefLike,
+  type ModelPricing,
+} from "@leadify/core";
+import { decryptPii } from "@leadify/core/pii";
+import { sql, withOrg, type Job, type Tx } from "@leadify/db";
+import { integrationSecretKeys } from "../integrations";
+import { logger } from "../logger";
+import { payloadOf, PermanentError, RescheduleError } from "./shared";
+
+/**
+ * Turno do agente de IA (ADR 0018). Três etapas:
+ * 1. Preparar (transação, conversa travada): reconfere tudo, abre a execução, monta o contexto.
+ * 2. Modelo + ferramentas, fora da transação (cada ferramenta numa transação própria, com
+ *    ator `ai_agent`). Cada chamada grava o custo na hora.
+ * 3. Concluir (transação, conversa travada): se chegou mensagem nova, refaz depois; senão
+ *    passa nos guardrails, enfileira a resposta e, se for o caso, passa para humano.
+ */
+
+export const MAX_TOOL_ROUNDS = 5;
+const MAX_TOKENS = 4000;
+const HISTORY_LIMIT = 30;
+/** Depois desta tentativa com erro do provedor, a conversa vai para humano. */
+const FINAL_ATTEMPT = 3;
+
+type TraceStep = { at: string; kind: string } & Record<string, unknown>;
+
+type Agent = {
+  id: string;
+  name: string;
+  handoff_sector_id: string | null;
+  silence_hours: number;
+  reply_delay_seconds: number;
+  max_replies_per_hour: number;
+};
+
+type TurnState = {
+  org: string;
+  conversationId: string;
+  contactId: string;
+  channelSessionId: string;
+  runId: string;
+  agent: Agent;
+  versionId: string;
+  tools: AiToolName[];
+  guardrails: ReturnType<typeof guardrailsOf>;
+  provider: AiProviderName;
+  apiKeyEnc: string;
+  model: string;
+  pricing: ModelPricing | null;
+  timeZone: string;
+  /** Última mensagem do cliente respondida neste turno. */
+  lastTriggerId: string;
+  pendingText: string;
+  steps: TraceStep[];
+  handoff: { reason: string; summary: string } | null;
+  started: number;
+};
+
+const step = (kind: string, data: Record<string, unknown> = {}): TraceStep => ({ at: new Date().toISOString(), kind, ...data });
+const lockKey = (conversationId: string) => `agent:${conversationId}`;
+const lock = (trx: Tx, key: string) => sql`select pg_advisory_xact_lock(hashtext(${key}))`.execute(trx);
+
+export async function runAgentTurn(job: Job): Promise<void> {
+  const orgId = job.organization_id;
+  const { conversation_id: conversationId } = payloadOf<{ conversation_id?: string }>(job);
+  if (!orgId || !conversationId) throw new PermanentError("Job sem organização ou conversa.");
+
+  const prep = await withOrg({ orgId, actorKind: "ai_agent" }, (trx, org) => prepare(trx, org, conversationId));
+  if (prep.kind === "stop") return;
+  const { state, request } = prep;
+
+  let loop: LoopResult;
+  try {
+    const apiKey = state.provider === "fake" ? null : decryptPii(integrationSecretKeys(), state.apiKeyEnc);
+    const provider = providerFor(state.provider, apiKey);
+    loop = await runToolLoop({
+      provider,
+      request,
+      maxToolRounds: MAX_TOOL_ROUNDS,
+      executeTool: (use) => executeTool(state, use),
+      onResponse: (res, ms) => recordCall(state, res, ms),
+      onError: (e, ms) => recordFailedCall(state, e, ms),
+    });
+  } catch (e) {
+    await providerFailed(state, job, e);
+    return;
+  }
+
+  const outcome = await withOrg({ orgId, actorKind: "ai_agent", actorId: state.agent.id }, (trx) => complete(trx, state, loop));
+  if (outcome === "superseded") {
+    // Chegou mensagem durante o turno: o job da conversa estava rodando, então ninguém o
+    // empurrou. Refaz já com todas as mensagens.
+    throw new RescheduleError(new Date(Date.now() + state.agent.reply_delay_seconds * 1000), "nova mensagem durante o turno");
+  }
+}
+
+// ============================================================================
+// 1. Preparar
+// ============================================================================
+
+type Prepared = { kind: "stop" } | { kind: "run"; state: TurnState; request: ChatRequest };
+
+async function prepare(trx: Tx, org: string, conversationId: string): Promise<Prepared> {
+  await lock(trx, lockKey(conversationId));
+  const now = new Date();
+
+  const conv = await trx
+    .selectFrom("conversations")
+    .select(["id", "assignee_kind", "assignee_agent_id", "bot_silenced_until", "contact_id", "channel_session_id", "sector_id"])
+    .where("organization_id", "=", org)
+    .where("id", "=", conversationId)
+    .executeTakeFirst();
+  if (!conv || conv.assignee_kind !== "ai_agent" || !conv.assignee_agent_id) return { kind: "stop" };
+  if (conv.bot_silenced_until && new Date(conv.bot_silenced_until) > now) return { kind: "stop" };
+
+  // Mensagens do cliente desde a última mensagem enviada (pela IA ou por gente). As
+  // comparações de horário ficam no banco: o Date do JS perde os microssegundos.
+  const pending = await trx
+    .selectFrom("messages as m")
+    .select(["m.id", "m.body", "m.type", "m.created_at"])
+    .where("m.organization_id", "=", org)
+    .where("m.conversation_id", "=", conv.id)
+    .where("m.direction", "=", "in")
+    .where(
+      "m.created_at",
+      ">",
+      sql<Date>`coalesce((select max(o.created_at) from public.messages o
+                           where o.conversation_id = ${conv.id} and o.direction = 'out'), '-infinity')`,
+    )
+    .orderBy("m.created_at")
+    .orderBy("m.id")
+    .limit(50)
+    .execute();
+  if (pending.length === 0) return { kind: "stop" };
+  const triggerIds = pending.map((m) => m.id);
+  const lastTriggerId = triggerIds.at(-1)!;
+
+  const agentRow = await trx
+    .selectFrom("ai_agents as a")
+    .leftJoin("ai_agent_versions as v", "v.id", "a.published_version_id")
+    .select([
+      "a.id",
+      "a.name",
+      "a.status",
+      "a.handoff_sector_id",
+      "a.silence_hours",
+      "a.reply_delay_seconds",
+      "a.max_replies_per_hour",
+      "v.id as version_id",
+      "v.system_prompt",
+      "v.model",
+      "v.effort",
+      "v.tools",
+      "v.guardrails",
+    ])
+    .where("a.organization_id", "=", org)
+    .where("a.id", "=", conv.assignee_agent_id)
+    .executeTakeFirst();
+  if (!agentRow) return { kind: "stop" };
+  // Daqui em diante o ator da auditoria é o agente (passagem para humano, execução).
+  await sql`select set_config('app.actor_id', ${agentRow.id}, true)`.execute(trx);
+  const agent: Agent = {
+    id: agentRow.id,
+    name: agentRow.name,
+    handoff_sector_id: agentRow.handoff_sector_id,
+    silence_hours: agentRow.silence_hours,
+    reply_delay_seconds: agentRow.reply_delay_seconds,
+    max_replies_per_hour: agentRow.max_replies_per_hour,
+  };
+
+  const openRun = async (status: "running" | "skipped" | "handoff" | "budget_blocked", reason: string | null) => {
+    const run = await trx
+      .insertInto("ai_agent_runs")
+      .values({
+        organization_id: org,
+        conversation_id: conv.id,
+        agent_id: agent.id,
+        version_id: agentRow.version_id,
+        status,
+        reason,
+        trigger_message_ids: triggerIds,
+        finished_at: status === "running" ? null : now,
+        latency_ms: status === "running" ? null : 0,
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    return run.id;
+  };
+
+  /** Encerra sem chamar o modelo, com ou sem passar para humano. */
+  const stopWith = async (status: "skipped" | "handoff" | "budget_blocked", reason: string, toHuman: boolean): Promise<Prepared> => {
+    const runId = await openRun(status, reason);
+    await trx.insertInto("agent_turn_traces").values({ organization_id: org, run_id: runId, steps: JSON.stringify([step("parou", { motivo: reason })]) }).execute();
+    if (toHuman) await handoff(trx, org, conv.id, agent, runId, reason, "");
+    return { kind: "stop" };
+  };
+
+  if (agentRow.status !== "active" || !agentRow.version_id) {
+    return stopWith("handoff", agentRow.status !== "active" ? "O agente está pausado." : "O agente não tem versão publicada.", true);
+  }
+
+  const contact = await trx
+    .selectFrom("contacts")
+    .select(["id", "name", "email", "custom_fields", "force_human", "ai_authorized_at", "anonymized_at", "blocked_at", "owner_user_id"])
+    .where("organization_id", "=", org)
+    .where("id", "=", conv.contact_id)
+    .executeTakeFirst();
+  if (!contact || contact.anonymized_at) return stopWith("skipped", "Contato anonimizado.", false);
+  if (contact.blocked_at) return stopWith("skipped", "Contato bloqueado.", false);
+  const optedOut = await trx
+    .selectFrom("opt_outs")
+    .select("id")
+    .where("organization_id", "=", org)
+    .where("contact_id", "=", contact.id)
+    .where("revoked_at", "is", null)
+    .executeTakeFirst();
+  if (optedOut) return stopWith("skipped", "O contato pediu para não receber mensagens (STOP).", false);
+  if (contact.force_human) return stopWith("handoff", "Contato marcado para atendimento só por humanos.", true);
+  if (!contact.ai_authorized_at) return stopWith("handoff", "Contato sem autorização para atendimento pela IA.", true);
+
+  const credential = await trx
+    .selectFrom("ai_purpose_bindings as b")
+    .innerJoin("ai_provider_credentials as c", (j) => j.onRef("c.id", "=", "b.credential_id").onRef("c.organization_id", "=", "b.organization_id"))
+    .select(["c.id", "c.provider", "c.api_key_enc", "c.status"])
+    .where("b.organization_id", "=", org)
+    .where("b.purpose", "=", "conversa")
+    .executeTakeFirst();
+  if (!credential) return stopWith("handoff", "Nenhuma chave de IA configurada (Configurações → IA).", true);
+  if (credential.status === "invalid") {
+    await raiseAlert(trx, org, "credential_invalid", null, "A chave de IA foi recusada pelo provedor: o agente parou de responder. Confira em Configurações → IA.");
+    return stopWith("handoff", "A chave de IA foi recusada pelo provedor.", true);
+  }
+
+  const orgRow = await trx.selectFrom("organizations").select(["timezone", "currency"]).where("id", "=", org).executeTakeFirstOrThrow();
+  const budget = await budgetState(trx, org, orgRow.timezone, now);
+  if (budget.state.blocked) {
+    await raiseAlert(trx, org, "budget_exceeded", budget.period, budgetMessage("exceeded", budget.state.spentMicros, budget.state.limitMicros));
+    return stopWith("budget_blocked", "Orçamento de IA do mês estourado.", true);
+  }
+
+  const model = agentRow.model!;
+  const priceRow = await trx
+    .selectFrom("ai_pricing")
+    .select(["input_per_mtok_micros", "output_per_mtok_micros", "cache_read_per_mtok_micros", "cache_write_per_mtok_micros"])
+    .where("provider", "=", credential.provider)
+    .where("model", "=", credential.provider === "fake" ? "fake" : model)
+    .where("effective_from", "<=", now)
+    .orderBy("effective_from", "desc")
+    .limit(1)
+    .executeTakeFirst();
+  const pricing: ModelPricing | null = priceRow
+    ? {
+        inputPerMtok: Number(priceRow.input_per_mtok_micros),
+        outputPerMtok: Number(priceRow.output_per_mtok_micros),
+        cacheReadPerMtok: Number(priceRow.cache_read_per_mtok_micros),
+        cacheWritePerMtok: Number(priceRow.cache_write_per_mtok_micros),
+      }
+    : null;
+  if (!pricing) logger.warn({ org, model, provider: credential.provider }, "modelo sem preço em ai_pricing: custo gravado como zero");
+
+  const runId = await openRun("running", null);
+  const tools = enabledTools(agentRow.tools ?? []);
+
+  // Histórico: últimas mensagens, em ordem.
+  const history = (
+    await trx
+      .selectFrom("messages")
+      .select(["direction", "body", "type", "created_at"])
+      .where("organization_id", "=", org)
+      .where("conversation_id", "=", conv.id)
+      .where("created_at", "<=", sql<Date>`(select created_at from public.messages where id = ${lastTriggerId})`)
+      .where("status", "not in", ["failed"])
+      .orderBy("created_at", "desc")
+      .limit(HISTORY_LIMIT)
+      .execute()
+  ).reverse();
+  const conversation = toConversation(
+    history.map((m) =>
+      m.direction === "in"
+        ? { role: "user" as const, text: inboundText(m) }
+        : { role: "assistant" as const, text: (m.body ?? "").trim() || "[mídia enviada pela equipe]" },
+    ),
+  );
+  const pendingText = pending.map(inboundText).join("\n");
+
+  const context = buildTurnContext({
+    now,
+    timeZone: orgRow.timezone,
+    contact: { name: contact.name, email: contact.email, customFields: (contact.custom_fields ?? {}) as Record<string, unknown> },
+    customFieldDefs: await contactFieldDefs(trx, org),
+    lead: await openLeadSummary(trx, org, contact.id, orgRow.currency),
+    pipelines: await pipelinesForContext(trx, org),
+    enabledTools: tools,
+  });
+  const messages: AiMessage[] = [...conversation];
+  // Contexto que muda a cada turno vai depois do prompt fixo (cache), antes da última fala do cliente.
+  messages.splice(Math.max(0, messages.length - 1), 0, { role: "system", content: context });
+
+  const state: TurnState = {
+    org,
+    conversationId: conv.id,
+    contactId: contact.id,
+    channelSessionId: conv.channel_session_id,
+    runId,
+    agent,
+    versionId: agentRow.version_id,
+    tools,
+    guardrails: guardrailsOf(agentRow.guardrails),
+    provider: credential.provider,
+    apiKeyEnc: credential.api_key_enc,
+    model,
+    pricing,
+    timeZone: orgRow.timezone,
+    lastTriggerId,
+    pendingText,
+    steps: [step("contexto", { mensagens_do_cliente: pending.length, historico: conversation.length, contexto: context, modelo: model })],
+    handoff: null,
+    started: Date.now(),
+  };
+  const request: ChatRequest = {
+    model: credential.provider === "fake" ? "fake" : model,
+    system: [PLATFORM_RULES, `Instruções da empresa para o agente "${agent.name}":\n\n${agentRow.system_prompt}`],
+    messages,
+    tools: tools.map((t) => AI_TOOL_DEFINITIONS[t]),
+    effort: (agentRow.effort ?? "low") as ChatRequest["effort"],
+    maxTokens: MAX_TOKENS,
+  };
+  return { kind: "run", state, request };
+}
+
+// ============================================================================
+// 2. Chamadas e ferramentas
+// ============================================================================
+
+async function recordCall(state: TurnState, res: ChatResponse, latencyMs: number) {
+  const cost = state.pricing ? costMicros(res.usage, state.pricing) : 0;
+  await withOrg({ orgId: state.org, actorKind: "ai_agent", actorId: state.agent.id }, (trx, org) =>
+    trx
+      .insertInto("llm_calls")
+      .values({
+        organization_id: org,
+        run_id: state.runId,
+        provider: state.provider,
+        model: res.model,
+        purpose: "conversa",
+        input_tokens: res.usage.inputTokens,
+        output_tokens: res.usage.outputTokens,
+        cache_read_tokens: res.usage.cacheReadTokens,
+        cache_write_tokens: res.usage.cacheWriteTokens,
+        cost_usd_micros: cost,
+        stop_reason: res.stopReason,
+        request_id: res.requestId,
+        latency_ms: latencyMs,
+      })
+      .execute(),
+  );
+  state.steps.push(
+    step("modelo", {
+      parada: res.stopReason,
+      tokens: res.usage,
+      custo: formatUsdMicros(cost),
+      ms: latencyMs,
+      texto: res.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("\n").slice(0, 2000),
+    }),
+  );
+}
+
+async function recordFailedCall(state: TurnState, e: unknown, latencyMs: number) {
+  const message = e instanceof Error ? e.message : String(e);
+  await withOrg({ orgId: state.org, actorKind: "ai_agent", actorId: state.agent.id }, (trx, org) =>
+    trx
+      .insertInto("llm_calls")
+      .values({
+        organization_id: org,
+        run_id: state.runId,
+        provider: state.provider,
+        model: state.model,
+        purpose: "conversa",
+        latency_ms: latencyMs,
+        error: message.slice(0, 500),
+      })
+      .execute(),
+  );
+  state.steps.push(step("erro_do_provedor", { erro: message.slice(0, 500), ms: latencyMs }));
+}
+
+async function executeTool(state: TurnState, use: ToolUse): Promise<ToolExecution> {
+  const result = await runTool(state, use);
+  state.steps.push(step("ferramenta", { nome: use.name, entrada: use.input, saida: result.content, erro: result.isError ?? false }));
+  return result;
+}
+
+async function runTool(state: TurnState, use: ToolUse): Promise<ToolExecution> {
+  if (!isAiToolName(use.name) || !state.tools.includes(use.name)) {
+    return { content: `A ferramenta ${use.name} não está disponível para este agente.`, isError: true };
+  }
+  const name = use.name;
+  const parsed = parseToolInput(name, use.input);
+  if (!parsed.ok) return { content: `Entrada inválida: ${parsed.error}`, isError: true };
+
+  if (name === "transferir_para_humano") {
+    const data = parsed.data as { motivo: string; resumo: string };
+    state.handoff = { reason: data.motivo, summary: data.resumo };
+    return {
+      content:
+        "Transferência registrada: depois da sua resposta, a conversa vai para a equipe. Despeça-se avisando que uma pessoa vai continuar o atendimento.",
+    };
+  }
+
+  try {
+    return await withOrg({ orgId: state.org, actorKind: "ai_agent", actorId: state.agent.id }, async (trx, org) => {
+      switch (name) {
+        case "atualizar_contato":
+          return updateContact(trx, org, state, parsed.data as ToolData<"atualizar_contato">);
+        case "salvar_lead":
+          return saveLead(trx, org, state, parsed.data as ToolData<"salvar_lead">);
+        case "criar_tarefa":
+          return createTask(trx, org, state, parsed.data as ToolData<"criar_tarefa">);
+      }
+    });
+  } catch (e) {
+    if (e instanceof AppError) {
+      const details = Array.isArray(e.details) ? (e.details as { message: string }[]).map((d) => d.message).join("; ") : "";
+      return { content: `${e.message} ${details}`.trim().slice(0, 500), isError: true };
+    }
+    throw e;
+  }
+}
+
+type ToolData<T extends AiToolName> = Extract<ReturnType<typeof parseToolInput<T>>, { ok: true }>["data"];
+
+async function updateContact(trx: Tx, org: string, state: TurnState, data: ToolData<"atualizar_contato">): Promise<ToolExecution> {
+  const contact = await trx
+    .selectFrom("contacts")
+    .select(["custom_fields"])
+    .where("organization_id", "=", org)
+    .where("id", "=", state.contactId)
+    .executeTakeFirstOrThrow();
+  const changes: Record<string, unknown> = {};
+  const changed: string[] = [];
+  if (data.nome) {
+    changes.name = data.nome;
+    changed.push("nome");
+  }
+  if (data.email) {
+    changes.email = data.email;
+    changed.push("e-mail");
+  }
+  if (data.campos.length) {
+    const defs = await contactFieldDefs(trx, org);
+    const known = new Set(defs.map((d) => d.key));
+    const unknown = data.campos.filter((c) => !known.has(c.chave)).map((c) => c.chave);
+    if (unknown.length) return { content: `Campos desconhecidos: ${unknown.join(", ")}. Use só as chaves da lista do contexto.`, isError: true };
+    const input = Object.fromEntries(data.campos.map((c) => [c.chave, c.valor]));
+    changes.custom_fields = JSON.stringify(
+      validateCustomFields(defs, input, { partial: true, current: (contact.custom_fields ?? {}) as Record<string, unknown> }),
+    );
+    changed.push(...data.campos.map((c) => c.chave));
+  }
+  if (changed.length === 0) return { content: "Nada para atualizar." };
+  await trx.updateTable("contacts").set(changes).where("organization_id", "=", org).where("id", "=", state.contactId).execute();
+  return { content: `Contato atualizado: ${changed.join(", ")}.` };
+}
+
+async function saveLead(trx: Tx, org: string, state: TurnState, data: ToolData<"salvar_lead">): Promise<ToolExecution> {
+  const pipelines = await trx
+    .selectFrom("pipelines")
+    .select(["id", "name", "is_default"])
+    .where("organization_id", "=", org)
+    .where("archived_at", "is", null)
+    .orderBy("position")
+    .execute();
+  if (pipelines.length === 0) return { content: "A empresa não tem funil configurado.", isError: true };
+  const same = (a: string, b: string) => normalizeForMatch(a.trim()) === normalizeForMatch(b.trim());
+
+  const openLeads = await trx
+    .selectFrom("leads")
+    .select(["id", "pipeline_id", "stage_id", "title"])
+    .where("organization_id", "=", org)
+    .where("contact_id", "=", state.contactId)
+    .where("status", "=", "open")
+    .orderBy("updated_at", "desc")
+    .execute();
+
+  let pipeline = data.funil ? pipelines.find((p) => same(p.name, data.funil!)) : undefined;
+  if (data.funil && !pipeline) {
+    return { content: `Funil "${data.funil}" não existe. Funis: ${pipelines.map((p) => p.name).join(", ")}.`, isError: true };
+  }
+  pipeline ??= pipelines.find((p) => p.id === openLeads[0]?.pipeline_id) ?? pipelines.find((p) => p.is_default) ?? pipelines[0]!;
+
+  const stages = await trx
+    .selectFrom("stages")
+    .select(["id", "name", "requires_human"])
+    .where("organization_id", "=", org)
+    .where("pipeline_id", "=", pipeline.id)
+    .where("is_won", "=", false)
+    .where("is_lost", "=", false)
+    .orderBy("position")
+    .execute();
+  if (stages.length === 0) return { content: `O funil ${pipeline.name} não tem etapas abertas.`, isError: true };
+  const stage = data.etapa ? stages.find((s) => same(s.name, data.etapa!)) : undefined;
+  if (data.etapa && !stage) {
+    return {
+      content: `Etapa "${data.etapa}" não existe no funil ${pipeline.name} (ganho e perda ficam com a equipe). Etapas: ${stages.map((s) => s.name).join(", ")}.`,
+      isError: true,
+    };
+  }
+
+  const topRank = async (stageId: string) =>
+    rankForTop(
+      (
+        await trx
+          .selectFrom("leads")
+          .select("rank")
+          .where("organization_id", "=", org)
+          .where("stage_id", "=", stageId)
+          .orderBy("rank")
+          .limit(1)
+          .executeTakeFirst()
+      )?.rank ?? null,
+    );
+
+  const existing = openLeads.find((l) => l.pipeline_id === pipeline.id);
+  let leadId: string;
+  let finalStage: { name: string; requires_human: boolean };
+  let action: string;
+  if (existing) {
+    const changes: Record<string, unknown> = {};
+    if (data.titulo) changes.title = data.titulo;
+    if (data.valor_centavos != null) changes.value_cents = data.valor_centavos;
+    if (stage && stage.id !== existing.stage_id) {
+      changes.stage_id = stage.id;
+      changes.rank = await topRank(stage.id);
+    }
+    if (Object.keys(changes).length) {
+      await trx.updateTable("leads").set(changes).where("organization_id", "=", org).where("id", "=", existing.id).execute();
+    }
+    leadId = existing.id;
+    finalStage = stage ?? stages.find((s) => s.id === existing.stage_id) ?? stages[0]!;
+    action = "atualizado";
+  } else {
+    const target = stage ?? stages[0]!;
+    const contact = await trx
+      .selectFrom("contacts")
+      .select(["name", "owner_user_id"])
+      .where("organization_id", "=", org)
+      .where("id", "=", state.contactId)
+      .executeTakeFirstOrThrow();
+    const created = await trx
+      .insertInto("leads")
+      .values({
+        organization_id: org,
+        pipeline_id: pipeline.id,
+        stage_id: target.id,
+        contact_id: state.contactId,
+        title: data.titulo ?? contact.name,
+        rank: await topRank(target.id),
+        value_cents: data.valor_centavos ?? 0,
+        owner_user_id: contact.owner_user_id,
+        source: "whatsapp",
+        source_meta: JSON.stringify({ via: "ai_agent", agent_id: state.agent.id, conversation_id: state.conversationId }),
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    leadId = created.id;
+    finalStage = target;
+    action = "criado";
+  }
+  if (data.observacao) {
+    await trx.insertInto("lead_notes").values({ organization_id: org, lead_id: leadId, body: `🤖 ${data.observacao}` }).execute();
+  }
+  if (finalStage.requires_human && !state.handoff) {
+    state.handoff = { reason: `Lead na etapa "${finalStage.name}", que exige atendimento humano.`, summary: data.observacao ?? "" };
+    return { content: `Lead ${action} no funil ${pipeline.name}, etapa ${finalStage.name}. Esta etapa é com a equipe: despeça-se avisando que uma pessoa vai continuar.` };
+  }
+  return { content: `Lead ${action} no funil ${pipeline.name}, etapa ${finalStage.name}.` };
+}
+
+async function createTask(trx: Tx, org: string, state: TurnState, data: ToolData<"criar_tarefa">): Promise<ToolExecution> {
+  const contact = await trx
+    .selectFrom("contacts")
+    .select(["owner_user_id"])
+    .where("organization_id", "=", org)
+    .where("id", "=", state.contactId)
+    .executeTakeFirstOrThrow();
+  const lead = await trx
+    .selectFrom("leads")
+    .select(["id", "owner_user_id"])
+    .where("organization_id", "=", org)
+    .where("contact_id", "=", state.contactId)
+    .where("status", "=", "open")
+    .orderBy("updated_at", "desc")
+    .executeTakeFirst();
+  const assignee = contact.owner_user_id ?? lead?.owner_user_id ?? null;
+  await trx
+    .insertInto("tasks")
+    .values({
+      organization_id: org,
+      title: data.titulo,
+      description: data.descricao ?? "",
+      due_at: data.prazo ? new Date(data.prazo) : null,
+      contact_id: state.contactId,
+      lead_id: lead?.id ?? null,
+      assignee_user_id: assignee,
+    })
+    .execute();
+  return { content: `Tarefa criada${assignee ? " para o responsável pelo contato" : " (sem responsável: a equipe distribui)"}.` };
+}
+
+// ============================================================================
+// 3. Concluir
+// ============================================================================
+
+async function complete(trx: Tx, state: TurnState, loop: LoopResult): Promise<"done" | "superseded"> {
+  const { org } = state;
+  await lock(trx, lockKey(state.conversationId));
+  const now = new Date();
+
+  const conv = await trx
+    .selectFrom("conversations")
+    .select(["assignee_kind", "assignee_agent_id", "bot_silenced_until"])
+    .where("organization_id", "=", org)
+    .where("id", "=", state.conversationId)
+    .executeTakeFirst();
+  if (
+    !conv ||
+    conv.assignee_kind !== "ai_agent" ||
+    conv.assignee_agent_id !== state.agent.id ||
+    (conv.bot_silenced_until && new Date(conv.bot_silenced_until) > now)
+  ) {
+    state.steps.push(step("descartada", { motivo: "Um atendente assumiu a conversa durante o turno." }));
+    await finishRun(trx, state, "skipped", "Um atendente assumiu a conversa durante o turno.", []);
+    return "done";
+  }
+
+  const newer = await trx
+    .selectFrom("messages")
+    .select("id")
+    .where("organization_id", "=", org)
+    .where("conversation_id", "=", state.conversationId)
+    .where("direction", "=", "in")
+    .where("created_at", ">", sql<Date>`(select created_at from public.messages where id = ${state.lastTriggerId})`)
+    .limit(1)
+    .executeTakeFirst();
+  if (newer) {
+    state.steps.push(step("refeita", { motivo: "O cliente mandou mensagem durante o turno: a resposta foi descartada." }));
+    await finishRun(trx, state, "superseded", "O cliente escreveu de novo durante o turno.", []);
+    return "superseded";
+  }
+
+  const stopProblem =
+    loop.stopReason === "refusal"
+      ? "O modelo se recusou a responder."
+      : loop.stopReason === "max_tokens"
+        ? "A resposta do modelo foi cortada pelo limite de tamanho."
+        : loop.exhausted
+          ? `Mais de ${MAX_TOOL_ROUNDS} voltas de ferramenta no mesmo turno.`
+          : null;
+  if (stopProblem) {
+    state.steps.push(step("parada_do_modelo", { motivo: stopProblem }));
+    await finishRun(trx, state, "handoff", stopProblem, []);
+    await handoff(trx, org, state.conversationId, state.agent, state.runId, stopProblem, state.handoff?.summary ?? "");
+    return "done";
+  }
+
+  const text = loop.finalText.trim();
+  const replyIds: string[] = [];
+  if (text || !state.handoff) {
+    const replies = await trx
+      .selectFrom("messages")
+      .select((eb) => eb.fn.countAll<string>().as("n"))
+      .where("organization_id", "=", org)
+      .where("conversation_id", "=", state.conversationId)
+      .where("sent_via", "=", "ai_agent")
+      .where("created_at", ">", new Date(now.getTime() - 3600_000))
+      .executeTakeFirstOrThrow();
+    const verdict = checkReply(text, state.guardrails, {
+      repliesLastHour: Number(replies.n),
+      maxRepliesPerHour: state.agent.max_replies_per_hour,
+    });
+    await trx
+      .insertInto("before_send_traces")
+      .values(verdict.checks.map((c) => ({ organization_id: org, run_id: state.runId, guardrail: c.name, passed: c.passed, detail: c.detail })))
+      .execute();
+    state.steps.push(step("guardrails", { aprovado: verdict.ok, motivo: verdict.reason, baloes: verdict.bubbles.length }));
+    if (!verdict.ok) {
+      const reason = `Resposta barrada: ${verdict.reason}`.slice(0, 500);
+      await finishRun(trx, state, "handoff", reason, []);
+      await handoff(trx, org, state.conversationId, state.agent, state.runId, reason, state.handoff?.summary ?? "");
+      return "done";
+    }
+    for (const [i, body] of verdict.bubbles.entries()) {
+      const msg = await trx
+        .insertInto("messages")
+        .values({
+          organization_id: org,
+          conversation_id: state.conversationId,
+          channel_session_id: state.channelSessionId,
+          direction: "out",
+          type: "text",
+          body,
+          status: "queued",
+          sent_via: "ai_agent",
+          // Balões em ordem: o envio pega sempre a mais antiga da fila (created_at, id).
+          created_at: new Date(now.getTime() + i),
+          sent_at: new Date(now.getTime() + i),
+        })
+        .returning("id")
+        .executeTakeFirstOrThrow();
+      replyIds.push(msg.id);
+    }
+  }
+
+  // Rede de segurança: o cliente pediu gente e o modelo não chamou a ferramenta.
+  if (!state.handoff && wantsHuman(state.pendingText)) {
+    state.handoff = { reason: "O cliente pediu atendimento humano.", summary: "" };
+    state.steps.push(step("pedido_de_humano", { origem: "checagem de palavras" }));
+  }
+  if (state.handoff) {
+    await finishRun(trx, state, "handoff", state.handoff.reason, replyIds);
+    await handoff(trx, org, state.conversationId, state.agent, state.runId, state.handoff.reason, state.handoff.summary);
+  } else {
+    await finishRun(trx, state, "replied", null, replyIds);
+  }
+  return "done";
+}
+
+async function finishRun(
+  trx: Tx,
+  state: TurnState,
+  status: "replied" | "handoff" | "skipped" | "failed" | "superseded",
+  reason: string | null,
+  replyIds: string[],
+) {
+  const cost = await trx
+    .selectFrom("llm_calls")
+    .select((eb) => eb.fn.coalesce(eb.fn.sum<string>("cost_usd_micros"), sql<string>`0`).as("total"))
+    .where("organization_id", "=", state.org)
+    .where("run_id", "=", state.runId)
+    .executeTakeFirstOrThrow();
+  await trx
+    .updateTable("ai_agent_runs")
+    .set({
+      status,
+      reason: reason?.slice(0, 500) ?? null,
+      reply_message_ids: replyIds,
+      cost_usd_micros: cost.total,
+      latency_ms: Date.now() - state.started,
+      finished_at: new Date(),
+    })
+    .where("organization_id", "=", state.org)
+    .where("id", "=", state.runId)
+    .execute();
+  await trx
+    .insertInto("agent_turn_traces")
+    .values({ organization_id: state.org, run_id: state.runId, steps: JSON.stringify(state.steps) })
+    .onConflict((oc) => oc.column("run_id").doUpdateSet({ steps: JSON.stringify(state.steps) }))
+    .execute();
+  await budgetAlerts(trx, state.org, state.timeZone);
+}
+
+/** Erro do provedor: tenta de novo (com backoff do job) até a última tentativa, depois passa para humano. */
+async function providerFailed(state: TurnState, job: Job, e: unknown) {
+  const err = e instanceof ProviderError ? e : new ProviderError("other", e instanceof Error ? e.message : String(e), true);
+  const final = !err.retryable || job.attempts >= Math.min(job.max_attempts, FINAL_ATTEMPT);
+  await withOrg({ orgId: state.org, actorKind: "ai_agent", actorId: state.agent.id }, async (trx, org) => {
+    await lock(trx, lockKey(state.conversationId));
+    if (!final) {
+      await finishRun(trx, state, "failed", `${err.message} Tentando de novo.`, []);
+      return;
+    }
+    if (err.kind === "auth") {
+      await raiseAlert(trx, org, "credential_invalid", null, "A chave de IA foi recusada pelo provedor: o agente parou de responder. Confira em Configurações → IA.");
+    } else {
+      await raiseAlert(trx, org, "provider_error", null, `O provedor de IA falhou ${job.attempts} vez(es) seguidas: ${err.message}`.slice(0, 500));
+    }
+    const reason = `Falha do provedor de IA: ${err.message}`.slice(0, 500);
+    await finishRun(trx, state, "failed", reason, []);
+    const conv = await trx
+      .selectFrom("conversations")
+      .select(["assignee_kind", "assignee_agent_id"])
+      .where("organization_id", "=", org)
+      .where("id", "=", state.conversationId)
+      .executeTakeFirst();
+    if (conv?.assignee_kind === "ai_agent" && conv.assignee_agent_id === state.agent.id) {
+      await handoff(trx, org, state.conversationId, state.agent, state.runId, reason, "");
+    }
+  });
+  if (!final) throw new Error(err.message);
+}
+
+// ============================================================================
+// Passagem para humano, alertas e orçamento
+// ============================================================================
+
+/**
+ * Passa para humano (ADR 0018 §7): fila do setor do agente (ou o atual), silencia a IA,
+ * abre um caso. O trigger de atribuição grava o evento com o motivo; o rodízio distribui.
+ */
+export async function handoff(trx: Tx, org: string, conversationId: string, agent: Agent, runId: string | null, reason: string, summary: string) {
+  const why = reason.slice(0, 500);
+  await sql`select set_config('app.assignment_reason', ${`IA: ${why}`.slice(0, 500)}, true)`.execute(trx);
+  await trx
+    .updateTable("conversations")
+    .set({
+      assignee_kind: null,
+      assignee_user_id: null,
+      assignee_agent_id: null,
+      sector_id: agent.handoff_sector_id ? agent.handoff_sector_id : sql`sector_id`,
+      bot_silenced_until: new Date(Date.now() + agent.silence_hours * 3600_000),
+      last_handoff_at: new Date(),
+      last_handoff_reason: why,
+    })
+    .where("organization_id", "=", org)
+    .where("id", "=", conversationId)
+    .execute();
+  await sql`select set_config('app.assignment_reason', '', true)`.execute(trx);
+  await trx
+    .insertInto("agent_cases")
+    .values({ organization_id: org, conversation_id: conversationId, agent_id: agent.id, run_id: runId, reason: why || "Passou para humano", summary: summary.slice(0, 2000) })
+    .execute();
+  // Turno pendente (de uma mensagem que chegou agora) não roda mais.
+  await trx.deleteFrom("jobs").where("dedupe_key", "=", `agent.turn:${conversationId}`).where("status", "=", "pending").execute();
+}
+
+async function raiseAlert(trx: Tx, org: string, kind: "budget_warning" | "budget_exceeded" | "credential_invalid" | "provider_error", period: string | null, message: string) {
+  if (period) {
+    await trx
+      .insertInto("ai_alerts")
+      .values({ organization_id: org, kind, period, message })
+      .onConflict((oc) => oc.columns(["organization_id", "kind", "period"]).where("period", "is not", null).doNothing())
+      .execute();
+    return;
+  }
+  // Sem período: um aviso aberto por tipo basta.
+  const open = await trx
+    .selectFrom("ai_alerts")
+    .select("id")
+    .where("organization_id", "=", org)
+    .where("kind", "=", kind)
+    .where("acknowledged_at", "is", null)
+    .executeTakeFirst();
+  if (!open) await trx.insertInto("ai_alerts").values({ organization_id: org, kind, message }).execute();
+}
+
+async function budgetState(trx: Tx, org: string, timeZone: string, now = new Date()) {
+  const { start, end, period } = monthPeriod(now, timeZone);
+  const spent = await trx
+    .selectFrom("llm_calls")
+    .select((eb) => eb.fn.coalesce(eb.fn.sum<string>("cost_usd_micros"), sql<string>`0`).as("total"))
+    .where("organization_id", "=", org)
+    .where("created_at", ">=", start)
+    .where("created_at", "<", end)
+    .executeTakeFirstOrThrow();
+  const budget = await trx
+    .selectFrom("ai_budgets")
+    .select(["monthly_limit_cents", "alert_percent", "hard_stop"])
+    .where("organization_id", "=", org)
+    .executeTakeFirst();
+  const state = evaluateBudget(
+    budget ? { monthlyLimitCents: Number(budget.monthly_limit_cents), alertPercent: budget.alert_percent, hardStop: budget.hard_stop } : null,
+    Number(spent.total),
+  );
+  return { state, period };
+}
+
+function budgetMessage(level: "warning" | "exceeded", spent: number, limit: number | null): string {
+  const of = limit ? ` de ${formatUsdMicros(limit)}` : "";
+  return level === "exceeded"
+    ? `Orçamento de IA do mês atingido (${formatUsdMicros(spent)}${of}): o agente parou de responder e as conversas vão para a equipe.`
+    : `A IA já gastou ${formatUsdMicros(spent)}${of} neste mês.`;
+}
+
+/** Avisos de 80% e 100% do mês (um de cada por mês). */
+export async function budgetAlerts(trx: Tx, org: string, timeZone: string) {
+  const { state, period } = await budgetState(trx, org, timeZone);
+  if (state.level === "ok") return;
+  if (state.level === "exceeded") await raiseAlert(trx, org, "budget_exceeded", period, budgetMessage("exceeded", state.spentMicros, state.limitMicros));
+  await raiseAlert(trx, org, "budget_warning", period, budgetMessage("warning", state.spentMicros, state.limitMicros));
+}
+
+// ============================================================================
+// Dados do contexto
+// ============================================================================
+
+async function contactFieldDefs(trx: Tx, org: string): Promise<(CustomFieldDefLike & { key: string })[]> {
+  return trx
+    .selectFrom("custom_field_defs")
+    .select(["key", "label", "type", "options", "required", "archived_at"])
+    .where("organization_id", "=", org)
+    .where("entity", "=", "contact")
+    .where("archived_at", "is", null)
+    .orderBy("position")
+    .execute();
+}
+
+async function openLeadSummary(trx: Tx, org: string, contactId: string, currency: string) {
+  const lead = await trx
+    .selectFrom("leads as l")
+    .innerJoin("pipelines as p", "p.id", "l.pipeline_id")
+    .innerJoin("stages as s", "s.id", "l.stage_id")
+    .select(["l.title", "l.value_cents", "l.currency", "p.name as pipeline", "s.name as stage"])
+    .where("l.organization_id", "=", org)
+    .where("l.contact_id", "=", contactId)
+    .where("l.status", "=", "open")
+    .orderBy("l.updated_at", "desc")
+    .executeTakeFirst();
+  return lead ? { title: lead.title, pipeline: lead.pipeline, stage: lead.stage, valueCents: Number(lead.value_cents), currency: lead.currency || currency } : null;
+}
+
+async function pipelinesForContext(trx: Tx, org: string) {
+  const rows = await trx
+    .selectFrom("pipelines as p")
+    .innerJoin("stages as s", "s.pipeline_id", "p.id")
+    .select(["p.id", "p.name", "p.is_default", "p.position", "s.name as stage", "s.agent_stage_hint", "s.requires_human", "s.position as stage_position"])
+    .where("p.organization_id", "=", org)
+    .where("p.archived_at", "is", null)
+    .where("s.is_won", "=", false)
+    .where("s.is_lost", "=", false)
+    .orderBy("p.position")
+    .orderBy("s.position")
+    .execute();
+  const out = new Map<string, { name: string; isDefault: boolean; stages: { name: string; hint: string; requiresHuman: boolean }[] }>();
+  for (const r of rows) {
+    const p = out.get(r.id) ?? { name: r.name, isDefault: r.is_default, stages: [] };
+    p.stages.push({ name: r.stage, hint: r.agent_stage_hint, requiresHuman: r.requires_human });
+    out.set(r.id, p);
+  }
+  return [...out.values()];
+}

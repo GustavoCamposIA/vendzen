@@ -55,11 +55,13 @@ export async function listConversations(ctx: RequestCtx, input: unknown) {
       .innerJoin("channel_sessions as ch", "ch.id", "cv.channel_session_id")
       .leftJoin("profiles as a", "a.id", "cv.assignee_user_id")
       .leftJoin("sectors as s", "s.id", "cv.sector_id")
+      .leftJoin("ai_agents as ag", "ag.id", "cv.assignee_agent_id")
       .select([
         "cv.id",
         "cv.status",
         "cv.unread_count",
         "cv.awaiting_since",
+        "ag.name as assignee_agent_name",
         "cv.snooze_until",
         "cv.sector_id",
         "s.name as sector_name",
@@ -120,6 +122,7 @@ export async function getConversation(ctx: RequestCtx, conversationId: string) {
       .innerJoin("channel_sessions as ch", "ch.id", "cv.channel_session_id")
       .leftJoin("profiles as a", "a.id", "cv.assignee_user_id")
       .leftJoin("sectors as s", "s.id", "cv.sector_id")
+      .leftJoin("ai_agents as ag", "ag.id", "cv.assignee_agent_id")
       .select([
         "cv.id",
         "cv.status",
@@ -127,6 +130,12 @@ export async function getConversation(ctx: RequestCtx, conversationId: string) {
         "cv.assignee_kind",
         "cv.assignee_user_id",
         "a.full_name as assignee_name",
+        "cv.assignee_agent_id",
+        "ag.name as assignee_agent_name",
+        "cv.bot_silenced_until",
+        "cv.last_handoff_at",
+        "cv.last_handoff_reason",
+        "c.force_human as contact_force_human",
         "cv.sector_id",
         "s.name as sector_name",
         "cv.snooze_until",

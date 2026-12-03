@@ -1,0 +1,120 @@
+import { ProviderError, textOf, type AiBlock, type AiMessage, type ChatRequest, type ChatResponse, type LlmProvider } from "./types";
+
+/**
+ * Provedor falso e determinístico, para testes, seed e desenvolvimento sem chave (ADR 0016).
+ * Recusado em produção. Regras, pela última mensagem do cliente:
+ * - "humano" / "atendente" → ferramenta `transferir_para_humano`;
+ * - "meu nome é X" → `atualizar_contato` com o nome;
+ * - "agendar" / "orçamento" / "avaliação" → `salvar_lead`;
+ * - "cpf" → resposta com um CPF (para o guardrail barrar);
+ * - "[falha]" → erro do provedor que vale tentar de novo;
+ * - "[auth]" → chave recusada;
+ * - senão, eco.
+ * Depois de um resultado de ferramenta, devolve um texto final fixo.
+ */
+
+export const FAKE_USAGE = { inputTokens: 1000, outputTokens: 50, cacheReadTokens: 0, cacheWriteTokens: 0 } as const;
+
+export function createFakeProvider(): LlmProvider {
+  if (process.env.NODE_ENV === "production") {
+    throw new ProviderError("auth", "O provedor de teste não roda em produção.", false);
+  }
+  let seq = 0;
+  const id = () => `fake_tool_${++seq}`;
+
+  return {
+    name: "fake",
+
+    async verify() {},
+
+    async chat(req: ChatRequest): Promise<ChatResponse> {
+      const last = req.messages.filter((m) => m.role !== "system").at(-1);
+      const toolNames = new Set(req.tools.map((t) => t.name));
+      const respond = (content: AiBlock[], stop: ChatResponse["stopReason"]): ChatResponse => ({
+        content,
+        stopReason: stop,
+        usage: { ...FAKE_USAGE },
+        requestId: `fake_req_${Date.now()}`,
+        model: req.model,
+      });
+
+      // Depois de executar ferramentas: texto final conforme a ferramenta.
+      if (last && last.role === "user" && Array.isArray(last.content) && last.content.some((b) => b.type === "tool_result")) {
+        const prev = req.messages.filter((m) => m.role === "assistant").at(-1);
+        const used = prev && Array.isArray(prev.content) ? prev.content.find((b) => b.type === "tool_use") : undefined;
+        const name = used && used.type === "tool_use" ? used.name : "";
+        const text =
+          name === "transferir_para_humano"
+            ? "Certo! Vou chamar uma pessoa da equipe para continuar com você."
+            : name === "atualizar_contato"
+              ? "Prazer! Anotei seu nome. Como posso ajudar?"
+              : name === "salvar_lead"
+                ? "Perfeito, registrei seu interesse. Em breve confirmamos os detalhes."
+                : "Feito.";
+        return respond([{ type: "text", text }], "end_turn");
+      }
+
+      const said = userText(req.messages).toLowerCase();
+
+      if (said.includes("[falha]")) throw new ProviderError("overloaded", "Falha simulada do provedor de teste.", true, 529);
+      if (said.includes("[auth]")) throw new ProviderError("auth", "Chave recusada (simulação).", false, 401);
+
+      if (/\b(humano|atendente|pessoa de verdade)\b/.test(said) && toolNames.has("transferir_para_humano")) {
+        return respond(
+          [
+            { type: "text", text: "Vou te passar para a equipe." },
+            { type: "tool_use", id: id(), name: "transferir_para_humano", input: { motivo: "Cliente pediu atendimento humano", resumo: said.slice(0, 200) } },
+          ],
+          "tool_use",
+        );
+      }
+
+      const name = /meu nome (?:é|e)\s+([a-zà-ú]+(?:\s+[a-zà-ú]+)?)/i.exec(userText(req.messages));
+      if (name && toolNames.has("atualizar_contato")) {
+        return respond(
+          [{ type: "tool_use", id: id(), name: "atualizar_contato", input: { nome: capitalize(name[1]!), email: null } }],
+          "tool_use",
+        );
+      }
+
+      if (/\b(agendar|orçamento|orcamento|avaliação|avaliacao)\b/.test(said) && toolNames.has("salvar_lead")) {
+        return respond(
+          [
+            {
+              type: "tool_use",
+              id: id(),
+              name: "salvar_lead",
+              input: { titulo: "Interesse via WhatsApp", funil: null, etapa: null, valor_centavos: null, observacao: said.slice(0, 200) },
+            },
+          ],
+          "tool_use",
+        );
+      }
+
+      if (said.includes("cpf")) {
+        return respond([{ type: "text", text: "Claro, o CPF cadastrado é 123.456.789-09." }], "end_turn");
+      }
+
+      return respond([{ type: "text", text: `Olá! Sou o assistente de teste. Você disse: ${userText(req.messages).slice(0, 300)}` }], "end_turn");
+    },
+  };
+}
+
+/** Texto das mensagens do cliente desde a última resposta do assistente. */
+function userText(messages: AiMessage[]): string {
+  const out: string[] = [];
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    if (m.role === "assistant") break;
+    if (m.role !== "user") continue;
+    out.unshift(typeof m.content === "string" ? m.content : textOf(m.content));
+  }
+  return out.join("\n").trim();
+}
+
+function capitalize(s: string): string {
+  return s
+    .split(/\s+/)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(" ");
+}

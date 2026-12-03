@@ -492,6 +492,7 @@ export interface ChannelSessionsTable {
   min_interval_ms: Generated<number>;
   jitter_ms: Generated<number>;
   last_dispatched_at: Timestamp | null;
+  default_ai_agent_id: string | null;
   archived_at: Timestamp | null;
   created_by: string | null;
   created_at: Generated<CreatedAt>;
@@ -529,6 +530,8 @@ export interface ConversationsTable {
   resolved_at: Timestamp | null;
   sector_id: string | null;
   awaiting_since: Timestamp | null;
+  last_handoff_at: Timestamp | null;
+  last_handoff_reason: string | null;
   created_at: Generated<CreatedAt>;
   updated_at: Generated<Timestamp>;
 }
@@ -671,6 +674,175 @@ export interface OptOutsTable {
   updated_at: Generated<Timestamp>;
 }
 
+// Fase 4a · agente de IA (ADR 0016/0018/0019)
+
+export type AiProvider = "anthropic" | "openai" | "fake";
+export type AiPurpose = "conversa" | "embedding" | "transcricao" | "leitura_midia";
+export type AiCredentialStatus = "unchecked" | "valid" | "invalid";
+export type AiAgentStatus = "active" | "paused" | "archived";
+export type AiRunStatus = "running" | "replied" | "handoff" | "skipped" | "failed" | "budget_blocked" | "superseded";
+export type AiAlertKind = "budget_warning" | "budget_exceeded" | "credential_invalid" | "provider_error";
+export type AgentCaseStatus = "open" | "resolved";
+/** bigint do Postgres: chega como string (precisão), entra como número ou string. */
+type BigIntCol = ColumnType<string, number | string | bigint, number | string | bigint>;
+
+export interface AiProviderCredentialsTable {
+  id: Generated<string>;
+  organization_id: string;
+  provider: AiProvider;
+  name: string;
+  api_key_enc: string;
+  key_last4: Generated<string>;
+  status: Generated<AiCredentialStatus>;
+  status_detail: string | null;
+  checked_at: Timestamp | null;
+  created_by: string | null;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface AiPurposeBindingsTable {
+  organization_id: string;
+  purpose: AiPurpose;
+  credential_id: string;
+  model: string | null;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface AiAgentsTable {
+  id: Generated<string>;
+  organization_id: string;
+  name: string;
+  description: Generated<string>;
+  status: Generated<AiAgentStatus>;
+  published_version_id: string | null;
+  operation_mode: Generated<"autonomous">;
+  handoff_sector_id: string | null;
+  silence_hours: Generated<number>;
+  reply_delay_seconds: Generated<number>;
+  max_replies_per_hour: Generated<number>;
+  created_by: string | null;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface AiAgentVersionsTable {
+  id: Generated<string>;
+  organization_id: string;
+  agent_id: string;
+  version: Generated<number>;
+  system_prompt: string;
+  model: Generated<string>;
+  effort: Generated<"low" | "medium" | "high">;
+  tools: Generated<string[]>;
+  guardrails: Generated<Json>;
+  notes: Generated<string>;
+  published_at: Timestamp | null;
+  created_by: string | null;
+  created_at: Generated<CreatedAt>;
+}
+
+export interface AiAgentRunsTable {
+  id: Generated<string>;
+  organization_id: string;
+  conversation_id: string | null;
+  agent_id: string;
+  version_id: string | null;
+  is_test: Generated<boolean>;
+  status: Generated<AiRunStatus>;
+  reason: string | null;
+  trigger_message_ids: Generated<string[]>;
+  reply_message_ids: Generated<string[]>;
+  cost_usd_micros: Generated<BigIntCol>;
+  latency_ms: number | null;
+  started_at: Generated<Timestamp>;
+  finished_at: Timestamp | null;
+}
+
+export interface AgentTurnTracesTable {
+  id: Generated<string>;
+  organization_id: string;
+  run_id: string;
+  steps: Generated<Json>;
+  created_at: Generated<CreatedAt>;
+}
+
+export interface LlmCallsTable {
+  id: Generated<string>;
+  organization_id: string;
+  run_id: string | null;
+  provider: AiProvider;
+  model: string;
+  purpose: AiPurpose;
+  input_tokens: Generated<number>;
+  output_tokens: Generated<number>;
+  cache_read_tokens: Generated<number>;
+  cache_write_tokens: Generated<number>;
+  cost_usd_micros: Generated<BigIntCol>;
+  stop_reason: string | null;
+  request_id: string | null;
+  latency_ms: number | null;
+  error: string | null;
+  created_at: Generated<CreatedAt>;
+}
+
+export interface BeforeSendTracesTable {
+  id: Generated<string>;
+  organization_id: string;
+  run_id: string;
+  guardrail: string;
+  passed: boolean;
+  detail: string | null;
+  created_at: Generated<CreatedAt>;
+}
+
+export interface AiPricingTable {
+  id: Generated<string>;
+  provider: AiProvider;
+  model: string;
+  input_per_mtok_micros: BigIntCol;
+  output_per_mtok_micros: BigIntCol;
+  cache_read_per_mtok_micros: BigIntCol;
+  cache_write_per_mtok_micros: BigIntCol;
+  effective_from: Generated<Timestamp>;
+  created_at: Generated<CreatedAt>;
+}
+
+export interface AiBudgetsTable {
+  organization_id: string;
+  monthly_limit_cents: BigIntCol;
+  currency: Generated<string>;
+  alert_percent: Generated<number>;
+  hard_stop: Generated<boolean>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface AiAlertsTable {
+  id: Generated<string>;
+  organization_id: string;
+  kind: AiAlertKind;
+  period: string | null;
+  message: string;
+  created_at: Generated<CreatedAt>;
+  acknowledged_by: string | null;
+  acknowledged_at: Timestamp | null;
+}
+
+export interface AgentCasesTable {
+  id: Generated<string>;
+  organization_id: string;
+  conversation_id: string;
+  agent_id: string;
+  run_id: string | null;
+  reason: string;
+  summary: Generated<string>;
+  status: Generated<AgentCaseStatus>;
+  resolved_by: string | null;
+  resolved_at: Timestamp | null;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
 /** Leitura de auth.users (somente via service role). */
 export interface AuthUsersTable {
   id: string;
@@ -721,6 +893,18 @@ export interface Database {
   conversation_drafts: ConversationDraftsTable;
   quick_replies: QuickRepliesTable;
   opt_outs: OptOutsTable;
+  ai_provider_credentials: AiProviderCredentialsTable;
+  ai_purpose_bindings: AiPurposeBindingsTable;
+  ai_agents: AiAgentsTable;
+  ai_agent_versions: AiAgentVersionsTable;
+  ai_agent_runs: AiAgentRunsTable;
+  agent_turn_traces: AgentTurnTracesTable;
+  llm_calls: LlmCallsTable;
+  before_send_traces: BeforeSendTracesTable;
+  ai_pricing: AiPricingTable;
+  ai_budgets: AiBudgetsTable;
+  ai_alerts: AiAlertsTable;
+  agent_cases: AgentCasesTable;
   "auth.users": AuthUsersTable;
 }
 
@@ -740,6 +924,9 @@ export type QuickReply = Selectable<QuickRepliesTable>;
 export type ConversationNote = Selectable<ConversationNotesTable>;
 export type AssignmentEvent = Selectable<AssignmentEventsTable>;
 export type CustomFieldDef = Selectable<CustomFieldDefsTable>;
+export type AiAgent = Selectable<AiAgentsTable>;
+export type AiAgentVersion = Selectable<AiAgentVersionsTable>;
+export type AiAgentRun = Selectable<AiAgentRunsTable>;
 
 export type Organization = Selectable<OrganizationsTable>;
 export type OrganizationMember = Selectable<OrganizationMembersTable>;

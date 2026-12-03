@@ -75,7 +75,7 @@ test("mensagem recebida aparece na inbox em menos de 2 s e a resposta chega ao W
     await page.getByRole("textbox", { name: "Mensagem" }).press("Enter");
     await expect(thread.getByText("Abrimos sim, das 8h às 12h.")).toBeVisible();
     await expect
-      .poll(() => fake.calls.find((c) => c.path === "/api/sendText")?.body, { timeout: 10_000 })
+      .poll(() => fake.calls.find((c) => c.path === "/api/sendText" && c.body?.chatId === chatId)?.body, { timeout: 10_000 })
       .toMatchObject({ chatId, text: "Abrimos sim, das 8h às 12h.", session: ch.session });
     await expect(thread.getByTitle("Enviada").last()).toBeVisible({ timeout: 5_000 });
   } finally {

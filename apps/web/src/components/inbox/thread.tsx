@@ -8,6 +8,7 @@ import {
   AlertCircleIcon,
   ArrowLeftIcon,
   BanIcon,
+  BotIcon,
   CheckCheckIcon,
   CheckIcon,
   ClockIcon,
@@ -43,6 +44,7 @@ import {
   transferConversationAction,
   updateConversationAction,
 } from "@/app/(app)/atendimento/actions";
+import { resolveCaseAction, returnToAiAction, takeOverAction } from "@/app/(app)/ia/actions";
 import type { AssignmentEventItem, ConversationDetail, MessageItem, NoteItem } from "@/server/services/conversations";
 
 type Option = { id: string; name: string };
@@ -65,7 +67,19 @@ type Props = {
   quickReplies: QuickReplyOption[];
   optOut: { source: string; created_at: Date | string } | null;
   backHref: string;
+  /** IA: pode assumir/devolver, agentes para devolver, caso aberto e execução de cada resposta da IA. */
+  canToggleAi: boolean;
+  canViewAiRuns: boolean;
+  aiAgents: Option[];
+  aiCase: { id: string; reason: string; summary: string | null; agent_name: string; run_id: string | null } | null;
+  aiRuns: Record<string, string>;
 };
+
+function formData(entries: Record<string, string>) {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(entries)) fd.set(k, v);
+  return fd;
+}
 
 const TYPE_LABELS: Record<string, string> = {
   image: "Foto",
@@ -196,6 +210,7 @@ export function Thread(props: Props) {
   }
 
   const mine = conversation.assignee_user_id === userId;
+  const withAi = conversation.assignee_kind === "ai_agent";
   const resolved = conversation.status === "resolved" || conversation.status === "closed";
   const channelDown = conversation.channel_status !== "working";
   const snoozed = !resolved && isFuture(conversation.snooze_until);
@@ -203,9 +218,13 @@ export function Thread(props: Props) {
 
   const details = [
     conversation.channel_name,
-    conversation.assignee_name ? `Com ${mine ? "você" : conversation.assignee_name}` : "Sem responsável",
+    withAi
+      ? `Com a IA (${conversation.assignee_agent_name ?? "agente"})`
+      : conversation.assignee_name
+        ? `Com ${mine ? "você" : conversation.assignee_name}`
+        : "Sem responsável",
     conversation.sector_name ? `Setor ${conversation.sector_name}` : null,
-    !conversation.assignee_name && conversation.queue_position ? `${conversation.queue_position}º na fila` : null,
+    !withAi && !conversation.assignee_name && conversation.queue_position ? `${conversation.queue_position}º na fila` : null,
     resolved ? "Resolvida" : null,
   ].filter(Boolean);
 
@@ -229,7 +248,18 @@ export function Thread(props: Props) {
         </div>
         {canReply ? (
           <div className="flex flex-wrap gap-1">
-            {!mine ? (
+            {withAi ? (
+              props.canToggleAi ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() => run(() => takeOverAction({ ok: false }, formData({ conversation_id: conversation.id })))}
+                >
+                  <BotIcon aria-hidden /> Assumir da IA
+                </Button>
+              ) : null
+            ) : !mine ? (
               <Button
                 size="sm"
                 variant="outline"
@@ -276,6 +306,30 @@ export function Thread(props: Props) {
               />
               <TextareaField label="Motivo (opcional)" name="reason" rows={2} maxLength={500} />
             </FormDialog>
+            {!withAi && !resolved && props.canToggleAi && props.aiAgents.length && !conversation.contact_force_human ? (
+              <FormDialog
+                action={returnToAiAction}
+                title="Devolver para a IA"
+                description="O agente volta a responder esta conversa a partir da próxima mensagem do contato."
+                trigger={
+                  <>
+                    <BotIcon aria-hidden /> Devolver para a IA
+                  </>
+                }
+                triggerVariant="ghost"
+                triggerSize="sm"
+                submitLabel="Devolver"
+              >
+                <input type="hidden" name="conversation_id" value={conversation.id} />
+                <SelectField
+                  label="Agente"
+                  name="agent_id"
+                  defaultValue={props.aiAgents[0]!.id}
+                  options={props.aiAgents.map((a) => ({ value: a.id, label: a.name }))}
+                />
+                <TextareaField label="Motivo (opcional)" name="reason" rows={2} maxLength={500} />
+              </FormDialog>
+            ) : null}
             {!resolved ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -337,6 +391,34 @@ export function Thread(props: Props) {
         ) : null}
       </header>
 
+      {props.aiCase ? (
+        <div role="status" className="bg-highlight/15 flex flex-wrap items-start gap-2 border-b px-3 py-2 text-sm">
+          <BotIcon className="text-primary mt-0.5 size-4 shrink-0" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <p>
+              <span className="font-medium">{props.aiCase.agent_name} passou para a equipe:</span> {props.aiCase.reason}
+            </p>
+            {props.aiCase.summary ? <p className="text-muted-foreground text-xs">{props.aiCase.summary}</p> : null}
+          </div>
+          {props.aiCase.run_id && props.canViewAiRuns ? (
+            <Link href={`/ia/execucoes/${props.aiCase.run_id}`} className="text-xs underline underline-offset-4">
+              Ver execução
+            </Link>
+          ) : null}
+          {canReply ? (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7"
+              disabled={pending}
+              onClick={() => run(() => resolveCaseAction({ ok: false }, formData({ case_id: props.aiCase!.id, conversation_id: conversation.id })))}
+            >
+              Caso resolvido
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
       {props.optOut ? (
         <div role="status" className="flex flex-wrap items-center gap-2 border-b bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
           <BanIcon className="size-4 shrink-0" aria-hidden />
@@ -373,7 +455,7 @@ export function Thread(props: Props) {
         <ol className="grid gap-2">
           {entries.map((e) =>
             e.kind === "message" ? (
-              <Bubble key={e.id} m={e.m} timezone={timezone} canReply={canReply} onReply={() => setReplyTo(e.m)} />
+              <Bubble key={e.id} m={e.m} timezone={timezone} canReply={canReply} onReply={() => setReplyTo(e.m)} runId={props.aiRuns[e.m.id] ?? null} />
             ) : e.kind === "note" ? (
               <NoteRow key={e.id} n={e.n} timezone={timezone} userId={userId} />
             ) : (
@@ -504,7 +586,19 @@ function Media({ m }: { m: MessageItem }) {
   );
 }
 
-function Bubble({ m, timezone, canReply, onReply }: { m: MessageItem; timezone: string; canReply: boolean; onReply: () => void }) {
+function Bubble({
+  m,
+  timezone,
+  canReply,
+  onReply,
+  runId,
+}: {
+  m: MessageItem;
+  timezone: string;
+  canReply: boolean;
+  onReply: () => void;
+  runId: string | null;
+}) {
   const out = m.direction === "out";
   const [retrying, startRetry] = useTransition();
   const router = useRouter();
@@ -534,7 +628,19 @@ function Bubble({ m, timezone, canReply, onReply }: { m: MessageItem; timezone: 
           </>
         )}
         <div className="text-muted-foreground mt-1 flex items-center justify-end gap-1 text-[11px]">
-          {out && m.sender_name ? <span className="mr-1 truncate">{m.sender_name}</span> : null}
+          {out && m.sent_via === "ai_agent" ? (
+            runId ? (
+              <Link href={`/ia/execucoes/${runId}`} className="mr-1 inline-flex items-center gap-0.5 underline-offset-2 hover:underline" title="Ver execução da IA">
+                <BotIcon className="size-3" aria-hidden /> IA
+              </Link>
+            ) : (
+              <span className="mr-1 inline-flex items-center gap-0.5">
+                <BotIcon className="size-3" aria-hidden /> IA
+              </span>
+            )
+          ) : out && m.sender_name ? (
+            <span className="mr-1 truncate">{m.sender_name}</span>
+          ) : null}
           {m.edited_at && !m.revoked_at ? <span>editada ·</span> : null}
           <time dateTime={new Date(m.sent_at).toISOString()} title={formatDateTime(m.sent_at, timezone)}>
             {formatChatTime(m.sent_at, timezone)}

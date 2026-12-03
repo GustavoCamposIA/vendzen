@@ -48,6 +48,7 @@ type Channel = Pick<
   | "entry_pipeline_id"
   | "entry_stage_id"
   | "default_sector_id"
+  | "default_ai_agent_id"
   | "hourly_limit"
   | "daily_limit"
   | "send_window"
@@ -69,6 +70,7 @@ const CHANNEL_COLUMNS = [
   "entry_pipeline_id",
   "entry_stage_id",
   "default_sector_id",
+  "default_ai_agent_id",
   "hourly_limit",
   "daily_limit",
   "send_window",
@@ -383,7 +385,7 @@ async function resolveConversation(
 ): Promise<{ id: string; created: boolean }> {
   const existing = await trx
     .selectFrom("conversations")
-    .select(["id", "external_chat_id"])
+    .select(["id", "external_chat_id", "status", "assignee_kind"])
     .where("organization_id", "=", org)
     .where("channel_session_id", "=", channel.id)
     .where("contact_id", "=", contactId)
@@ -393,21 +395,75 @@ async function resolveConversation(
     if (!m.fromMe && existing.external_chat_id !== m.chatId) {
       await trx.updateTable("conversations").set({ external_chat_id: m.chatId }).where("id", "=", existing.id).execute();
     }
+    // Resolvida e sem responsável humano: o contato voltou, a IA do número atende (ADR 0018).
+    // Na fila depois de passar para humano (aberta), não volta sozinha.
+    if (!m.fromMe && (existing.status === "resolved" || existing.status === "closed") && existing.assignee_kind == null) {
+      const agentId = await aiAgentFor(trx, org, channel, contactId);
+      if (agentId) {
+        await withAssignmentReason(trx, "Contato voltou: atendido pela IA do número", () =>
+          trx
+            .updateTable("conversations")
+            .set({ assignee_kind: "ai_agent", assignee_agent_id: agentId, bot_silenced_until: null })
+            .where("organization_id", "=", org)
+            .where("id", "=", existing.id)
+            .execute(),
+        );
+      }
+    }
     return { id: existing.id, created: false };
   }
-  const created = await trx
-    .insertInto("conversations")
-    .values({
-      organization_id: org,
-      channel_session_id: channel.id,
-      contact_id: contactId,
-      external_chat_id: m.chatId,
-      // Conversa iniciada pelo contato entra na fila do setor padrão (o rodízio distribui).
-      sector_id: m.fromMe ? null : channel.default_sector_id,
-    })
-    .returning("id")
-    .executeTakeFirstOrThrow();
+  // Conversa iniciada pelo contato: com agente padrão no número, nasce com a IA; senão entra
+  // na fila do setor padrão (o rodízio distribui). O setor fica para a passagem para humano.
+  const agentId = m.fromMe ? null : await aiAgentFor(trx, org, channel, contactId);
+  const created = await withAssignmentReason(trx, agentId ? "Conversa nova: atendida pela IA do número" : null, () =>
+    trx
+      .insertInto("conversations")
+      .values({
+        organization_id: org,
+        channel_session_id: channel.id,
+        contact_id: contactId,
+        external_chat_id: m.chatId,
+        sector_id: m.fromMe ? null : channel.default_sector_id,
+        ...(agentId ? { assignee_kind: "ai_agent" as const, assignee_agent_id: agentId } : {}),
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow(),
+  );
   return { id: created.id, created: true };
+}
+
+/**
+ * Agente padrão do número, se puder atender este contato (ativo, publicado, contato sem
+ * `force_human`). Quem inicia a conversa num número com agente fica autorizado para a IA.
+ */
+async function aiAgentFor(trx: Tx, org: string, channel: Channel, contactId: string): Promise<string | null> {
+  if (!channel.default_ai_agent_id) return null;
+  const agent = await trx
+    .selectFrom("ai_agents")
+    .select("id")
+    .where("organization_id", "=", org)
+    .where("id", "=", channel.default_ai_agent_id)
+    .where("status", "=", "active")
+    .where("published_version_id", "is not", null)
+    .executeTakeFirst();
+  if (!agent) return null;
+  const contact = await trx
+    .updateTable("contacts")
+    .set({ ai_authorized_at: sql`coalesce(ai_authorized_at, now())` })
+    .where("organization_id", "=", org)
+    .where("id", "=", contactId)
+    .where("force_human", "=", false)
+    .returning("id")
+    .executeTakeFirst();
+  return contact ? agent.id : null;
+}
+
+async function withAssignmentReason<T>(trx: Tx, reason: string | null, fn: () => Promise<T>): Promise<T> {
+  if (!reason) return fn();
+  await sql`select set_config('app.assignment_reason', ${reason}, true)`.execute(trx);
+  const out = await fn();
+  await sql`select set_config('app.assignment_reason', '', true)`.execute(trx);
+  return out;
 }
 
 /** Conversa nova cria lead na etapa de entrada, se não houver lead aberto no mesmo funil. */

@@ -12,6 +12,7 @@
     "test:db": "vitest run --dir test"
   },
   "dependencies": {
+    "@leadify/ai": "workspace:*",
     "@leadify/channels": "workspace:*",
     "@leadify/core": "workspace:*",
     "@leadify/db": "workspace:*",

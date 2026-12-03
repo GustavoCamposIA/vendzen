@@ -1,0 +1,390 @@
+/**
+ * Turno do agente de IA (Fase 4a) contra o banco local, com o provedor falso: entrada da
+ * conversa na IA, espera que junta mensagens, ferramentas com ator `ai_agent`, guardrails,
+ * passagem para humano, humano assumindo, orçamento, chave recusada e falha do provedor.
+ * Cada teste usa uma organização temporária. Nenhum envio ao WhatsApp roda aqui.
+ */
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { normalizeWahaEnvelope } from "@leadify/channels";
+import { closeDb, sql } from "@leadify/db";
+import { SEED, closeTestDb, getTestDb } from "@leadify/db/testing";
+import { drain } from "../src/worker";
+
+const db = () => getTestDb();
+let orgId: string;
+let channelId: string;
+let session: string;
+let sectorId: string;
+let agentId: string;
+let seq = 0;
+
+/** Custo de uma chamada do provedor falso: 1000 × US$ 2 + 50 × US$ 10 por milhão = 2500 micros. */
+const CALL_COST = 2500;
+
+beforeAll(async () => {
+  const r = await sql<{ n: number }>`
+    select count(*)::int as n from pg_stat_activity where query ilike 'listen leadify_jobs%'`.execute(db());
+  if (r.rows[0]!.n > 0) throw new Error("Há um worker escutando a fila (pnpm dev?). Pare o worker e rode de novo.");
+});
+
+beforeEach(async () => {
+  orgId = (
+    await db()
+      .insertInto("organizations")
+      .values({ name: "IA Teste", slug: `ia-${Date.now()}-${seq++}`, created_by: SEED.a.admin })
+      .returning("id")
+      .executeTakeFirstOrThrow()
+  ).id;
+  await db().insertInto("organization_members").values({ organization_id: orgId, user_id: SEED.a.manager, role: "admin" }).execute();
+  await sql`select app.seed_default_crm(${orgId})`.execute(db());
+  sectorId = (await db().insertInto("sectors").values({ organization_id: orgId, name: "Comercial" }).returning("id").executeTakeFirstOrThrow()).id;
+
+  const channel = await db()
+    .insertInto("channel_sessions")
+    .values({
+      organization_id: orgId,
+      name: "Recepção",
+      webhook_secret_enc: "v1.x.y.z",
+      status: "working",
+      min_interval_ms: 0,
+      jitter_ms: 0,
+      create_lead_on_new_conversation: false,
+    })
+    .returning(["id", "external_name"])
+    .executeTakeFirstOrThrow();
+  channelId = channel.id;
+  session = channel.external_name;
+
+  // Chave (provedor falso): o trigger cria o job de verificação.
+  const cred = await db()
+    .insertInto("ai_provider_credentials")
+    .values({ organization_id: orgId, provider: "fake", name: "Teste", api_key_enc: "v1.fake.fake.fake", key_last4: "fake" })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  await drain(4, ["ai.credential_check"]);
+  await db().insertInto("ai_purpose_bindings").values({ organization_id: orgId, purpose: "conversa", credential_id: cred.id }).execute();
+
+  agentId = (
+    await db()
+      .insertInto("ai_agents")
+      .values({ organization_id: orgId, name: "Assistente", handoff_sector_id: sectorId, reply_delay_seconds: 0 })
+      .returning("id")
+      .executeTakeFirstOrThrow()
+  ).id;
+  const version = await db()
+    .insertInto("ai_agent_versions")
+    .values({
+      organization_id: orgId,
+      agent_id: agentId,
+      version: 1,
+      system_prompt: "Você atende a clínica de teste.",
+      guardrails: JSON.stringify({ allowed_domains: ["clinica.test"], blocked_terms: ["garantido"] }),
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  await db().updateTable("ai_agents").set({ published_version_id: version.id }).where("id", "=", agentId).execute();
+  await db().updateTable("channel_sessions").set({ default_ai_agent_id: agentId, default_sector_id: sectorId }).where("id", "=", channelId).execute();
+});
+
+afterEach(async () => {
+  await db().deleteFrom("organizations").where("id", "=", orgId).execute();
+});
+
+afterAll(async () => {
+  await closeDb();
+  await closeTestDb();
+});
+
+/** Mensagem do contato chegando pelo webhook (event_log → channel.event). */
+async function receive(body: string, from = "5511987650001@c.us") {
+  const payload = {
+    id: `false_${from}_M${seq++}`,
+    timestamp: Math.floor(Date.now() / 1000),
+    from,
+    fromMe: false,
+    source: "app",
+    body,
+    hasMedia: false,
+    _data: { Info: { PushName: "Ana Paula" } },
+  };
+  const envelope = { id: `evt_${seq++}`, timestamp: Date.now(), event: "message", session, payload, engine: "GOWS" };
+  const n = normalizeWahaEnvelope(envelope);
+  await db()
+    .insertInto("event_log")
+    .values({
+      organization_id: orgId,
+      source: "waha",
+      channel_session_id: channelId,
+      external_id: n.dedupeKey,
+      type: n.type,
+      payload: JSON.stringify(envelope),
+    })
+    .execute();
+  await drain(4, ["channel.event"]);
+}
+
+const turn = () => drain(4, ["agent.turn"]);
+
+async function conversation() {
+  return db()
+    .selectFrom("conversations")
+    .select(["id", "contact_id", "assignee_kind", "assignee_agent_id", "assignee_user_id", "sector_id", "bot_silenced_until", "last_handoff_reason"])
+    .where("organization_id", "=", orgId)
+    .executeTakeFirstOrThrow();
+}
+
+async function aiReplies() {
+  return db()
+    .selectFrom("messages")
+    .select(["body", "status", "sent_by"])
+    .where("organization_id", "=", orgId)
+    .where("sent_via", "=", "ai_agent")
+    .orderBy("created_at")
+    .orderBy("id")
+    .execute();
+}
+
+async function runs() {
+  return db()
+    .selectFrom("ai_agent_runs")
+    .select(["id", "status", "reason", "cost_usd_micros", "reply_message_ids", "trigger_message_ids"])
+    .where("organization_id", "=", orgId)
+    .orderBy("started_at")
+    .execute();
+}
+
+describe("entrada na IA", () => {
+  it("conversa nova num número com agente nasce com a IA, autoriza o contato e não vai para o rodízio", async () => {
+    await receive("Oi");
+    const conv = await conversation();
+    expect(conv).toMatchObject({ assignee_kind: "ai_agent", assignee_agent_id: agentId, sector_id: sectorId });
+    const contact = await db().selectFrom("contacts").select("ai_authorized_at").where("id", "=", conv.contact_id).executeTakeFirstOrThrow();
+    expect(contact.ai_authorized_at).not.toBeNull();
+    const ev = await db().selectFrom("assignment_events").select(["reason"]).where("conversation_id", "=", conv.id).execute();
+    expect(ev.map((e) => e.reason)).toContain("Conversa nova: atendida pela IA do número");
+    const jobs = await db().selectFrom("jobs").select("type").where("organization_id", "=", orgId).where("status", "=", "pending").execute();
+    expect(jobs.map((j) => j.type)).toContain("agent.turn");
+    expect(jobs.map((j) => j.type)).not.toContain("conversation.distribute");
+  });
+
+  it("contato com force_human não entra na IA", async () => {
+    await receive("Oi");
+    const first = await conversation();
+    await db().updateTable("contacts").set({ force_human: true }).where("id", "=", first.contact_id).execute();
+    await db().deleteFrom("conversations").where("id", "=", first.id).execute();
+    await receive("Oi de novo");
+    expect((await conversation()).assignee_kind).toBeNull();
+  });
+
+  it("conversa resolvida sem responsável volta para a IA quando o contato escreve", async () => {
+    await receive("Oi");
+    await turn();
+    const conv = await conversation();
+    await db()
+      .updateTable("conversations")
+      .set({ assignee_kind: null, assignee_agent_id: null, status: "resolved" })
+      .where("id", "=", conv.id)
+      .execute();
+    await receive("Voltei");
+    expect(await conversation()).toMatchObject({ assignee_kind: "ai_agent", assignee_agent_id: agentId });
+  });
+});
+
+describe("turno do agente", () => {
+  it("responde com a mensagem na fila (sent_via ai_agent), grava execução, chamada, custo e trace", async () => {
+    await receive("Qual o horário de vocês?");
+    await turn();
+    const replies = await aiReplies();
+    expect(replies).toHaveLength(1);
+    expect(replies[0]).toMatchObject({ status: "queued", sent_by: null });
+    expect(replies[0]!.body).toContain("Qual o horário de vocês?");
+
+    const [run] = await runs();
+    expect(run).toMatchObject({ status: "replied", cost_usd_micros: String(CALL_COST) });
+    expect(run!.reply_message_ids).toHaveLength(1);
+    const calls = await db().selectFrom("llm_calls").select(["input_tokens", "output_tokens", "cost_usd_micros", "purpose"]).where("run_id", "=", run!.id).execute();
+    expect(calls).toEqual([{ input_tokens: 1000, output_tokens: 50, cost_usd_micros: String(CALL_COST), purpose: "conversa" }]);
+    const trace = await db().selectFrom("agent_turn_traces").select("steps").where("run_id", "=", run!.id).executeTakeFirstOrThrow();
+    expect((trace.steps as { kind: string }[]).map((s) => s.kind)).toEqual(["contexto", "modelo", "guardrails"]);
+    const checks = await db().selectFrom("before_send_traces").select(["guardrail", "passed"]).where("run_id", "=", run!.id).execute();
+    expect(checks).toHaveLength(7);
+    expect(checks.every((c) => c.passed)).toBe(true);
+    // O envio segue pela fila normal (anti-ban, ADR 0014).
+    const send = await db().selectFrom("jobs").select("id").where("organization_id", "=", orgId).where("type", "=", "message.send").execute();
+    expect(send).toHaveLength(1);
+  });
+
+  it("várias mensagens seguidas viram uma resposta só", async () => {
+    await db().updateTable("ai_agents").set({ reply_delay_seconds: 60 }).where("id", "=", agentId).execute();
+    await receive("oi");
+    await receive("tudo bem?");
+    expect(await turn()).toBe(0); // ainda na espera
+    await db().updateTable("jobs").set({ run_at: new Date() }).where("organization_id", "=", orgId).where("type", "=", "agent.turn").execute();
+    await turn();
+    const replies = await aiReplies();
+    expect(replies).toHaveLength(1);
+    expect(replies[0]!.body).toContain("oi\ntudo bem?");
+    expect((await runs())[0]!.trigger_message_ids).toHaveLength(2);
+  });
+
+  it("atualizar_contato grava o nome com o agente como ator na auditoria", async () => {
+    await receive("Oi, meu nome é maria souza");
+    await turn();
+    const conv = await conversation();
+    const contact = await db().selectFrom("contacts").select("name").where("id", "=", conv.contact_id).executeTakeFirstOrThrow();
+    expect(contact.name).toBe("Maria Souza");
+    const audit = await db()
+      .selectFrom("audit_log")
+      .select(["actor_kind", "actor_id"])
+      .where("organization_id", "=", orgId)
+      .where("entity", "=", "contacts")
+      .where("entity_id", "=", conv.contact_id)
+      .where("action", "=", "update")
+      .execute();
+    expect(audit.some((a) => a.actor_kind === "ai_agent" && a.actor_id === agentId)).toBe(true);
+    expect((await aiReplies())[0]!.body).toBe("Prazer! Anotei seu nome. Como posso ajudar?");
+    const [run] = await runs();
+    expect(run!.cost_usd_micros).toBe(String(CALL_COST * 2)); // duas chamadas: ferramenta + resposta
+  });
+
+  it("salvar_lead cria o lead no funil padrão com observação, e a IA aparece como autora da mudança", async () => {
+    await receive("Quero agendar uma avaliação");
+    await turn();
+    const conv = await conversation();
+    const lead = await db()
+      .selectFrom("leads")
+      .select(["id", "title", "last_change_actor_kind", "source"])
+      .where("contact_id", "=", conv.contact_id)
+      .executeTakeFirstOrThrow();
+    expect(lead).toMatchObject({ title: "Interesse via WhatsApp", last_change_actor_kind: "ai_agent", source: "whatsapp" });
+    const notes = await db().selectFrom("lead_notes").select("body").where("lead_id", "=", lead.id).execute();
+    expect(notes[0]!.body).toMatch(/^🤖 quero agendar/);
+    expect((await runs())[0]!.status).toBe("replied");
+  });
+
+  it("pedido de humano: despede-se, passa para a fila do setor, silencia a IA e abre um caso", async () => {
+    await receive("Quero falar com um atendente");
+    await turn();
+    const conv = await conversation();
+    expect(conv).toMatchObject({ assignee_kind: null, assignee_agent_id: null, sector_id: sectorId, last_handoff_reason: "Cliente pediu atendimento humano" });
+    expect(conv.bot_silenced_until).not.toBeNull();
+    expect((await aiReplies())[0]!.body).toBe("Certo! Vou chamar uma pessoa da equipe para continuar com você.");
+    expect((await runs())[0]!.status).toBe("handoff");
+    const cases = await db().selectFrom("agent_cases").select(["status", "reason"]).where("conversation_id", "=", conv.id).execute();
+    expect(cases).toEqual([{ status: "open", reason: "Cliente pediu atendimento humano" }]);
+    const ev = await db()
+      .selectFrom("assignment_events")
+      .select(["actor_kind", "actor_id", "reason"])
+      .where("conversation_id", "=", conv.id)
+      .orderBy("created_at", "desc")
+      .executeTakeFirstOrThrow();
+    expect(ev).toMatchObject({ actor_kind: "ai_agent", actor_id: agentId, reason: "IA: Cliente pediu atendimento humano" });
+    const jobs = await db().selectFrom("jobs").select("type").where("organization_id", "=", orgId).where("status", "=", "pending").execute();
+    expect(jobs.map((j) => j.type)).toContain("conversation.distribute");
+
+    // Silenciada: nova mensagem não chama a IA.
+    await receive("alô?");
+    expect(await turn()).toBe(0);
+  });
+
+  it("guardrail barra CPF na resposta: nada é enviado e a conversa vai para humano com o motivo", async () => {
+    await receive("me diz o cpf cadastrado");
+    await turn();
+    expect(await aiReplies()).toHaveLength(0);
+    const [run] = await runs();
+    expect(run!.status).toBe("handoff");
+    expect(run!.reason).toMatch(/CPF/);
+    const failed = await db().selectFrom("before_send_traces").select("guardrail").where("run_id", "=", run!.id).where("passed", "=", false).execute();
+    expect(failed.map((f) => f.guardrail)).toEqual(["cpf"]);
+    expect((await conversation()).assignee_kind).toBeNull();
+  });
+
+  it("atendente que responde assume a conversa e a IA para de responder", async () => {
+    await receive("Oi");
+    await turn();
+    const conv = await conversation();
+    await db()
+      .insertInto("messages")
+      .values({
+        organization_id: orgId,
+        conversation_id: conv.id,
+        channel_session_id: channelId,
+        direction: "out",
+        type: "text",
+        body: "Oi, aqui é a Paula!",
+        status: "queued",
+        sent_via: "user",
+        sent_by: SEED.a.manager,
+      })
+      .execute();
+    expect(await conversation()).toMatchObject({ assignee_kind: "user", assignee_user_id: SEED.a.manager });
+    await receive("Oi Paula");
+    expect(await turn()).toBe(0);
+    expect(await aiReplies()).toHaveLength(1);
+  });
+
+  it("agente pausado: passa para humano sem chamar o modelo", async () => {
+    await receive("Oi");
+    await db().updateTable("ai_agents").set({ status: "paused" }).where("id", "=", agentId).execute();
+    await turn();
+    expect(await runs()).toMatchObject([{ status: "handoff", reason: "O agente está pausado.", cost_usd_micros: "0" }]);
+    expect((await conversation()).assignee_kind).toBeNull();
+  });
+});
+
+describe("orçamento, chave e provedor", () => {
+  it("orçamento estourado: não chama o modelo, passa para humano e cria o aviso do mês", async () => {
+    await db().insertInto("ai_budgets").values({ organization_id: orgId, monthly_limit_cents: 0 }).execute();
+    await receive("Oi");
+    await turn();
+    expect(await runs()).toMatchObject([{ status: "budget_blocked", cost_usd_micros: "0" }]);
+    expect(await aiReplies()).toHaveLength(0);
+    const alerts = await db().selectFrom("ai_alerts").select(["kind", "period"]).where("organization_id", "=", orgId).execute();
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]!.kind).toBe("budget_exceeded");
+  });
+
+  it("passar de 80% do teto cria o aviso uma vez por mês", async () => {
+    // Teto de 1 centavo = 10.000 micros; cada resposta custa 2.500.
+    await db().insertInto("ai_budgets").values({ organization_id: orgId, monthly_limit_cents: 1, alert_percent: 20 }).execute();
+    await receive("Oi");
+    await turn();
+    await receive("Tudo bem?");
+    await turn();
+    const alerts = await db().selectFrom("ai_alerts").select("kind").where("organization_id", "=", orgId).execute();
+    expect(alerts.map((a) => a.kind)).toEqual(["budget_warning"]);
+  });
+
+  it("chave recusada: passa para humano e avisa o admin", async () => {
+    await db().updateTable("ai_provider_credentials").set({ status: "invalid" }).where("organization_id", "=", orgId).execute();
+    await receive("Oi");
+    await turn();
+    expect((await runs())[0]!.status).toBe("handoff");
+    const alerts = await db().selectFrom("ai_alerts").select("kind").where("organization_id", "=", orgId).execute();
+    expect(alerts.map((a) => a.kind)).toEqual(["credential_invalid"]);
+  });
+
+  it("falha do provedor: tenta de novo e, na terceira, passa para humano com aviso", async () => {
+    await receive("[falha] oi");
+    for (let i = 0; i < 3; i++) {
+      await db().updateTable("jobs").set({ run_at: new Date() }).where("organization_id", "=", orgId).where("type", "=", "agent.turn").where("status", "=", "pending").execute();
+      await turn();
+    }
+    const all = await runs();
+    expect(all.map((r) => r.status)).toEqual(["failed", "failed", "failed"]);
+    expect((await conversation()).assignee_kind).toBeNull();
+    const alerts = await db().selectFrom("ai_alerts").select("kind").where("organization_id", "=", orgId).execute();
+    expect(alerts.map((a) => a.kind)).toEqual(["provider_error"]);
+    const calls = await db().selectFrom("llm_calls").select(["error", "cost_usd_micros"]).where("organization_id", "=", orgId).execute();
+    expect(calls).toHaveLength(3);
+    expect(calls.every((c) => c.error && c.cost_usd_micros === "0")).toBe(true);
+    const job = await db().selectFrom("jobs").select("status").where("organization_id", "=", orgId).where("type", "=", "agent.turn").executeTakeFirstOrThrow();
+    expect(job.status).toBe("done");
+  });
+
+  it("verificação da chave marca a credencial como válida", async () => {
+    const cred = await db().selectFrom("ai_provider_credentials").select(["status", "checked_at"]).where("organization_id", "=", orgId).executeTakeFirstOrThrow();
+    expect(cred.status).toBe("valid");
+    expect(cred.checked_at).not.toBeNull();
+  });
+});

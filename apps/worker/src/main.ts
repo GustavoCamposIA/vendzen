@@ -47,7 +47,8 @@ let stopListening: () => Promise<void> = async () => undefined;
 /** Jobs diários de plataforma (dedupe pelo dia: rodar de hora em hora não duplica). */
 async function scheduleDailyJobs() {
   await withService("worker:schedule", (trx) =>
-    sql`select app.enqueue_job(null, 'media.cleanup', '{}'::jsonb, 'media.cleanup:' || to_char(now(), 'YYYY-MM-DD'))`.execute(trx),
+    sql`select app.enqueue_job(null, 'media.cleanup', '{}'::jsonb, 'media.cleanup:' || to_char(now(), 'YYYY-MM-DD')),
+               app.enqueue_job(null, 'ai.trace_cleanup', '{}'::jsonb, 'ai.trace_cleanup:' || to_char(now(), 'YYYY-MM-DD'))`.execute(trx),
   );
 }
 

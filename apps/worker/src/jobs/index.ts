@@ -1,4 +1,6 @@
 import type { Job } from "@leadify/db";
+import { runAgentTurn } from "./agent";
+import { checkCredential, cleanupTraces } from "./ai-maintenance";
 import { enrichCompany } from "./company-enrich";
 import { importContacts } from "./contacts-import";
 import { distributeConversations } from "./distribute";
@@ -18,4 +20,7 @@ export const HANDLERS: Record<string, JobHandler> = {
   "message.fetch_media": fetchMedia,
   "conversation.distribute": distributeConversations,
   "media.cleanup": cleanupMedia,
+  "agent.turn": runAgentTurn,
+  "ai.credential_check": checkCredential,
+  "ai.trace_cleanup": cleanupTraces,
 };

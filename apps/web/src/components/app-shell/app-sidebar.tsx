@@ -27,6 +27,9 @@ import {
   TagsIcon,
   NetworkIcon,
   ZapIcon,
+  ActivityIcon,
+  GaugeIcon,
+  SparklesIcon,
 } from "lucide-react";
 import { can, ROLE_LABELS, type OrgRole } from "@leadify/core";
 import {
@@ -69,6 +72,9 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   key: KeyRoundIcon,
   sectors: NetworkIcon,
   quickReplies: ZapIcon,
+  aiRuns: ActivityIcon,
+  aiUsage: GaugeIcon,
+  aiProvider: SparklesIcon,
 };
 
 function initials(name: string) {

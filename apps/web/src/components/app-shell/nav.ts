@@ -4,7 +4,7 @@ import type { Permission } from "@leadify/core";
  * Navegação lateral. TODA tela do app precisa de uma entrada aqui (spec §4: nenhuma
  * tela só acessível por URL). Itens com `phase` maior que a atual ficam ocultos.
  */
-export const CURRENT_PHASE = 3;
+export const CURRENT_PHASE = 4;
 
 export type NavItem = {
   /** Chave em messages/*.json → nav.<key>. */
@@ -29,7 +29,14 @@ export const NAV: NavGroup[] = [
       { key: "companies", href: "/crm/empresas", icon: "companies", permission: "companies.read", phase: 2 },
     ],
   },
-  { key: "ai", items: [{ key: "agents", href: "/ia/agentes", icon: "bot", phase: 4 }] },
+  {
+    key: "ai",
+    items: [
+      { key: "agents", href: "/ia/agentes", icon: "bot", permission: "ai.manage", phase: 4 },
+      { key: "aiRuns", href: "/ia/execucoes", icon: "aiRuns", permission: "ai.runs.view", phase: 4 },
+      { key: "aiUsage", href: "/ia/uso", icon: "aiUsage", permission: "ai.runs.view", phase: 4 },
+    ],
+  },
   { key: "channels", items: [{ key: "connections", href: "/canais/conexoes", icon: "plug", permission: "channels.read", phase: 3 }] },
   { key: "analytics", items: [{ key: "audit", href: "/analise/auditoria", icon: "audit", permission: "audit.read", phase: 1 }] },
   {
@@ -41,6 +48,7 @@ export const NAV: NavGroup[] = [
       { key: "quickReplies", href: "/configuracoes/respostas-rapidas", icon: "quickReplies", permission: "quick_replies.manage", phase: 3 },
       { key: "pipelines", href: "/configuracoes/funis", icon: "pipelines", permission: "pipelines.manage", phase: 2 },
       { key: "fields", href: "/configuracoes/campos", icon: "fields", permission: "crm_settings.manage", phase: 2 },
+      { key: "aiProvider", href: "/configuracoes/ia", icon: "aiProvider", permission: "ai.credentials", phase: 4 },
       { key: "apiTokens", href: "/configuracoes/api-tokens", icon: "key", permission: "api_tokens.manage", phase: 1 },
     ],
   },

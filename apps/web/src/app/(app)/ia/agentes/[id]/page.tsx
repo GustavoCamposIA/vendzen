@@ -1,0 +1,229 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ArrowLeftIcon } from "lucide-react";
+import { AI_AGENT_STATUS_LABELS, AI_MODELS, AI_TOOL_LABELS, formatPhone, guardrailsOf, isAiToolName, isAppError, uuidSchema } from "@leadify/core";
+import { PageHeader } from "@/components/app-shell/page-header";
+import { AgentSettingsFields, VersionFields } from "@/components/ai/agent-fields";
+import { ActionForm, ConfirmSubmit, SubmitButton } from "@/components/form";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { formatDateTime } from "@/lib/datetime";
+import { requireOrg } from "@/server/session";
+import { getAgent } from "@/server/services/ai";
+import { orgPrefs } from "@/server/services/crm-common";
+import { listSectors } from "@/server/services/sectors";
+import { publishVersionAction, saveDraftAction, setAgentStatusAction, setChannelAgentAction, updateAgentAction } from "../../actions";
+import { TestChat } from "./test-chat";
+
+export const metadata = { title: "Agente de IA" };
+
+const modelLabel = (id: string) => AI_MODELS.find((m) => m.id === id)?.label.replace(/ \(.*\)$/, "") ?? id;
+
+export default async function AgentPage({ params }: { params: Promise<{ id: string }> }) {
+  const { ctx } = await requireOrg("ai.manage");
+  const { id } = await params;
+  if (!uuidSchema.safeParse(id).success) notFound();
+  const detail = await getAgent(ctx, id).catch((e) => {
+    if (isAppError(e) && e.code === "not_found") notFound();
+    throw e;
+  });
+  const [sectors, prefs] = await Promise.all([listSectors(ctx), orgPrefs(ctx)]);
+  const { agent, versions, channels } = detail;
+  const published = versions.find((v) => v.id === agent.published_version_id) ?? null;
+  const latest = versions[0] ?? null;
+  const draft = latest && !latest.published_at ? latest : null;
+  const base = draft ?? published ?? latest;
+  const versionLabel = (v: (typeof versions)[number]) =>
+    `v${v.version}${v.id === agent.published_version_id ? " · no ar" : v.published_at ? " · publicada antes" : " · rascunho"}`;
+
+  return (
+    <div className="grid gap-6">
+      <Link href="/ia/agentes" className="text-muted-foreground inline-flex items-center gap-1 text-sm hover:underline">
+        <ArrowLeftIcon className="size-4" /> Agentes
+      </Link>
+      <PageHeader
+        title={agent.name}
+        description={
+          published
+            ? `No ar: versão ${published.version} (${modelLabel(published.model)}).${draft ? ` Rascunho v${draft.version} ainda não publicado.` : ""}`
+            : "Ainda não publicado: o agente só responde no WhatsApp depois de publicar uma versão."
+        }
+        actions={
+          <div className="flex items-center gap-2">
+            <Badge variant={agent.status === "active" ? "default" : "secondary"}>{AI_AGENT_STATUS_LABELS[agent.status]}</Badge>
+            <ActionForm action={setAgentStatusAction} toastErrors>
+              <input type="hidden" name="id" value={agent.id} />
+              <input type="hidden" name="status" value={agent.status === "active" ? "paused" : "active"} />
+              {agent.status === "active" ? (
+                <ConfirmSubmit size="sm" variant="outline" message="Pausar o agente? As conversas dele vão para a equipe na próxima mensagem.">
+                  Pausar
+                </ConfirmSubmit>
+              ) : (
+                <Button type="submit" size="sm" variant="outline">
+                  Ativar
+                </Button>
+              )}
+            </ActionForm>
+          </div>
+        }
+      />
+
+      <Tabs defaultValue={published ? "instrucoes" : "testar"}>
+        <TabsList>
+          <TabsTrigger value="instrucoes">Instruções</TabsTrigger>
+          <TabsTrigger value="testar">Testar</TabsTrigger>
+          <TabsTrigger value="versoes">Versões ({versions.length})</TabsTrigger>
+          <TabsTrigger value="numeros">Números</TabsTrigger>
+          <TabsTrigger value="comportamento">Comportamento</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="instrucoes" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>{draft ? `Rascunho (v${draft.version})` : "Nova versão"}</CardTitle>
+              <CardDescription>
+                Salvar cria (ou atualiza) um rascunho. A versão no ar só muda quando você publica, e dá para voltar a qualquer versão anterior.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ActionForm action={saveDraftAction} className="grid gap-4">
+                <input type="hidden" name="agent_id" value={agent.id} />
+                <VersionFields
+                  key={base?.id ?? "nova"}
+                  initial={
+                    base
+                      ? { system_prompt: base.system_prompt, model: base.model, effort: base.effort, tools: base.tools, guardrails: base.guardrails, notes: draft ? draft.notes : "" }
+                      : undefined
+                  }
+                />
+                <div className="flex flex-wrap gap-2">
+                  <SubmitButton>Salvar rascunho</SubmitButton>
+                </div>
+              </ActionForm>
+              {draft ? (
+                <ActionForm action={publishVersionAction} toastErrors className="mt-3 border-t pt-3">
+                  <input type="hidden" name="agent_id" value={agent.id} />
+                  <input type="hidden" name="version_id" value={draft.id} />
+                  <p className="text-muted-foreground mb-2 text-sm">Testou o rascunho? Publique para o agente passar a usar ele nas conversas.</p>
+                  <ConfirmSubmit message={`Publicar a versão ${draft.version}? As próximas respostas já usam ela.`}>Publicar v{draft.version}</ConfirmSubmit>
+                </ActionForm>
+              ) : null}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="testar" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Testar</CardTitle>
+              <CardDescription>Converse com o agente antes de publicar. Salve o rascunho antes para testar a última edição.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {versions.length ? (
+                <TestChat agentId={agent.id} versions={versions.map((v) => ({ id: v.id, label: versionLabel(v) }))} />
+              ) : (
+                <p className="text-muted-foreground text-sm">Salve as instruções primeiro.</p>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="versoes" className="mt-4">
+          <Card>
+            <CardContent className="grid gap-3">
+              {versions.map((v) => {
+                const g = guardrailsOf(v.guardrails);
+                return (
+                  <div key={v.id} className="grid gap-1 rounded-lg border p-3 text-sm">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium">Versão {v.version}</span>
+                      {v.id === agent.published_version_id ? <Badge>No ar</Badge> : v.published_at ? <Badge variant="secondary">Publicada antes</Badge> : <Badge variant="outline">Rascunho</Badge>}
+                      <span className="text-muted-foreground text-xs">
+                        {modelLabel(v.model)} · criada em {formatDateTime(v.created_at, prefs.timezone)}
+                        {v.published_at ? ` · publicada em ${formatDateTime(v.published_at, prefs.timezone)}` : ""}
+                      </span>
+                      {v.id !== agent.published_version_id ? (
+                        <ActionForm action={publishVersionAction} toastErrors className="ml-auto">
+                          <input type="hidden" name="agent_id" value={agent.id} />
+                          <input type="hidden" name="version_id" value={v.id} />
+                          <ConfirmSubmit size="sm" variant="outline" message={`Colocar a versão ${v.version} no ar?`}>
+                            {v.published_at ? "Voltar para esta" : "Publicar"}
+                          </ConfirmSubmit>
+                        </ActionForm>
+                      ) : null}
+                    </div>
+                    {v.notes ? <p>{v.notes}</p> : null}
+                    <p className="text-muted-foreground text-xs">
+                      Ferramentas: {v.tools.filter(isAiToolName).map((t) => AI_TOOL_LABELS[t].label).join(", ")}
+                      {g.allowedDomains.length ? ` · links: ${g.allowedDomains.join(", ")}` : " · sem links"}
+                      {g.blockedTerms.length ? ` · ${g.blockedTerms.length} termo(s) proibido(s)` : ""}
+                    </p>
+                    <details>
+                      <summary className="text-muted-foreground cursor-pointer text-xs">Ver instruções</summary>
+                      <pre className="bg-muted mt-2 max-h-64 overflow-auto rounded p-2 text-xs whitespace-pre-wrap">{v.system_prompt}</pre>
+                    </details>
+                  </div>
+                );
+              })}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="numeros" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Números atendidos</CardTitle>
+              <CardDescription>
+                Conversas novas que chegam num número ligado a este agente começam com a IA. Conversas já em andamento não mudam.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-2">
+              {channels.length === 0 ? <p className="text-muted-foreground text-sm">Nenhuma conexão de WhatsApp ainda (Canais → Conexões).</p> : null}
+              {channels.map((ch) => {
+                const mine = ch.default_ai_agent_id === agent.id;
+                const other = ch.default_ai_agent_id && !mine;
+                return (
+                  <div key={ch.id} className="flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm">
+                    <span className="font-medium">{ch.name}</span>
+                    <span className="text-muted-foreground">{ch.phone_e164 ? formatPhone(ch.phone_e164) : "sem número pareado"}</span>
+                    {mine ? <Badge>Este agente atende</Badge> : other ? <Badge variant="secondary">Outro agente atende</Badge> : null}
+                    <ActionForm action={setChannelAgentAction} toastErrors className="ml-auto">
+                      <input type="hidden" name="channel_id" value={ch.id} />
+                      <input type="hidden" name="agent_id" value={mine ? "" : agent.id} />
+                      {mine ? (
+                        <ConfirmSubmit size="sm" variant="outline" message="Desligar o agente deste número? Conversas novas vão para a equipe.">
+                          Desligar
+                        </ConfirmSubmit>
+                      ) : (
+                        <ConfirmSubmit size="sm" disabled={!published || agent.status !== "active"} message={`Ligar ${agent.name} ao número ${ch.name}? Conversas novas começam com a IA.`}>
+                          Ligar a este número
+                        </ConfirmSubmit>
+                      )}
+                    </ActionForm>
+                  </div>
+                );
+              })}
+              {!published ? <p className="text-muted-foreground text-xs">Publique uma versão para poder ligar o agente a um número.</p> : null}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="comportamento" className="mt-4">
+          <Card>
+            <CardContent>
+              <ActionForm action={updateAgentAction} className="grid gap-4">
+                <input type="hidden" name="id" value={agent.id} />
+                <AgentSettingsFields sectors={sectors.map((s) => ({ id: s.id, name: s.name }))} initial={agent} />
+                <div>
+                  <SubmitButton>Salvar</SubmitButton>
+                </div>
+              </ActionForm>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

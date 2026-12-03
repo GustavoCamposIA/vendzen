@@ -1,0 +1,97 @@
+import { textOf, toolUsesOf, type AiBlock, type AiMessage, type ChatRequest, type ChatResponse, type LlmProvider, type StopReason } from "./types";
+
+/**
+ * Laço de ferramentas de um turno (ADR 0018 §4): chama o modelo, executa as ferramentas
+ * pedidas, devolve os resultados e repete, até o modelo terminar ou acabar o limite de voltas.
+ * O conteúdo de cada resposta volta inteiro na chamada seguinte.
+ */
+
+export type ToolUse = Extract<AiBlock, { type: "tool_use" }>;
+export type ToolExecution = { content: string; isError?: boolean };
+
+export type LoopResult = {
+  /** Texto a enviar: o da última resposta ou, se vazio, os textos do turno juntos. */
+  finalText: string;
+  stopReason: StopReason;
+  responses: ChatResponse[];
+  toolRounds: number;
+  /** Parou porque passou do limite de voltas de ferramenta. */
+  exhausted: boolean;
+};
+
+export async function runToolLoop(opts: {
+  provider: LlmProvider;
+  request: ChatRequest;
+  maxToolRounds: number;
+  executeTool: (use: ToolUse) => Promise<ToolExecution>;
+  /** Chamado depois de cada resposta (gravar custo já, mesmo que o turno falhe depois). */
+  onResponse?: (res: ChatResponse, latencyMs: number) => Promise<void>;
+  /** Chamado se o provedor falhar, com a latência até a falha. */
+  onError?: (error: unknown, latencyMs: number) => Promise<void>;
+}): Promise<LoopResult> {
+  const messages: AiMessage[] = [...opts.request.messages];
+  const responses: ChatResponse[] = [];
+  let toolRounds = 0;
+
+  for (;;) {
+    const started = Date.now();
+    let res: ChatResponse;
+    try {
+      res = await opts.provider.chat({ ...opts.request, messages });
+    } catch (e) {
+      await opts.onError?.(e, Date.now() - started);
+      throw e;
+    }
+    responses.push(res);
+    await opts.onResponse?.(res, Date.now() - started);
+
+    const uses = toolUsesOf(res.content);
+    if (res.stopReason !== "tool_use" || uses.length === 0) {
+      return { finalText: finalTextOf(responses), stopReason: res.stopReason, responses, toolRounds, exhausted: false };
+    }
+    if (toolRounds >= opts.maxToolRounds) {
+      return { finalText: finalTextOf(responses), stopReason: "other", responses, toolRounds, exhausted: true };
+    }
+    toolRounds++;
+
+    const results: AiBlock[] = [];
+    for (const use of uses) {
+      let out: ToolExecution;
+      try {
+        out = await opts.executeTool(use);
+      } catch (e) {
+        out = { content: `Erro ao executar: ${e instanceof Error ? e.message : String(e)}`.slice(0, 500), isError: true };
+      }
+      results.push({ type: "tool_result", tool_use_id: use.id, content: out.content, ...(out.isError ? { is_error: true } : {}) });
+    }
+    messages.push({ role: "assistant", content: res.content }, { role: "user", content: results });
+  }
+}
+
+function finalTextOf(responses: ChatResponse[]): string {
+  const last = responses.at(-1);
+  const text = last ? textOf(last.content) : "";
+  if (text) return text;
+  return responses
+    .map((r) => textOf(r.content))
+    .filter(Boolean)
+    .join("\n\n")
+    .trim();
+}
+
+/**
+ * Histórico → mensagens do modelo: junta mensagens seguidas do mesmo papel e descarta
+ * respostas antes da primeira mensagem do cliente.
+ */
+export function toConversation(items: { role: "user" | "assistant"; text: string }[]): AiMessage[] {
+  const out: { role: "user" | "assistant"; text: string }[] = [];
+  for (const it of items) {
+    const text = it.text.trim();
+    if (!text) continue;
+    if (out.length === 0 && it.role === "assistant") continue;
+    const prev = out.at(-1);
+    if (prev && prev.role === it.role) prev.text = `${prev.text}\n${text}`;
+    else out.push({ role: it.role, text });
+  }
+  return out.map((m) => ({ role: m.role, content: m.text }));
+}

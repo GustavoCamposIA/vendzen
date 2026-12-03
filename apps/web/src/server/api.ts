@@ -38,7 +38,7 @@ type Handler<P extends RouteParams> = (args: {
 }) => Promise<{ data: unknown; status?: number; meta?: Record<string, unknown> }>;
 
 /**
- * Dinheiro sai como inteiro em `*_cents` (contrato da API). As colunas são bigint e o
+ * Dinheiro sai como inteiro em `*_cents` (e o custo de IA em `*_usd_micros`) (contrato da API). As colunas são bigint e o
  * driver as entrega como string para não perder precisão; aqui viram number quando cabem
  * com segurança (até ~90 trilhões de reais).
  */
@@ -47,7 +47,7 @@ function centsAsNumbers(value: unknown): unknown {
   if (value && typeof value === "object" && !(value instanceof Date)) {
     return Object.fromEntries(
       Object.entries(value).map(([k, v]) => {
-        if (k.endsWith("_cents") && typeof v === "string" && /^-?\d+$/.test(v) && Number.isSafeInteger(Number(v))) {
+        if ((k.endsWith("_cents") || k.endsWith("_micros")) && typeof v === "string" && /^-?\d+$/.test(v) && Number.isSafeInteger(Number(v))) {
           return [k, Number(v)];
         }
         return [k, centsAsNumbers(v)];

@@ -1,0 +1,898 @@
+import "server-only";
+import { providerFor, ProviderError, runToolLoop, toConversation, type AiMessage, type ChatRequest } from "@leadify/ai";
+import {
+  AI_TOOL_DEFINITIONS,
+  AI_TOOL_LABELS,
+  AppError,
+  PLATFORM_RULES,
+  aiAgentSchema,
+  aiBudgetSchema,
+  aiCredentialSchema,
+  aiHandoffSchema,
+  aiResumeSchema,
+  aiRunFiltersSchema,
+  aiTestMessageSchema,
+  aiVersionSchema,
+  buildTurnContext,
+  can,
+  checkReply,
+  costMicros,
+  enabledTools,
+  evaluateBudget,
+  guardrailsOf,
+  isAiToolName,
+  keyLast4,
+  monthPeriod,
+  paginationSchema,
+  parseToolInput,
+  periodRange,
+  updateAiAgentSchema,
+  uuidSchema,
+  type ModelPricing,
+} from "@leadify/core";
+import { decryptPii, encryptPii } from "@leadify/core/pii";
+import { sql, type Tx } from "@leadify/db";
+import { assertCan, db, type RequestCtx } from "../context";
+import { integrationSecretKeys } from "../integrations";
+import { asOrg, notFound, pg } from "./crm-common";
+
+/**
+ * Agente de IA (Fase 4a, ADR 0016/0018/0019): chave do cliente, agentes e versões, teste na
+ * tela, execuções, uso e orçamento, e assumir/devolver conversas. O turno de verdade roda no
+ * worker; aqui só a aba "Testar" chama o modelo, e conta no orçamento como teste.
+ */
+
+// ============================================================================
+// Chave do provedor (BYOK) — só admin
+// ============================================================================
+
+const CREDENTIAL_COLUMNS = ["id", "provider", "name", "key_last4", "status", "status_detail", "checked_at", "created_at", "updated_at"] as const;
+
+export async function getAiSetup(ctx: RequestCtx) {
+  assertCan(ctx, "ai.manage");
+  return db(ctx, async (trx) => {
+    const binding = await trx
+      .selectFrom("ai_purpose_bindings")
+      .select(["credential_id", "model"])
+      .where("organization_id", "=", ctx.orgId)
+      .where("purpose", "=", "conversa")
+      .executeTakeFirst();
+    return { hasCredential: Boolean(binding) };
+  });
+}
+
+export async function listCredentials(ctx: RequestCtx) {
+  assertCan(ctx, "ai.credentials");
+  return db(ctx, async (trx) => {
+    const rows = await trx
+      .selectFrom("ai_provider_credentials")
+      .select([...CREDENTIAL_COLUMNS])
+      .where("organization_id", "=", ctx.orgId)
+      .orderBy("created_at")
+      .execute();
+    const binding = await trx
+      .selectFrom("ai_purpose_bindings")
+      .select("credential_id")
+      .where("organization_id", "=", ctx.orgId)
+      .where("purpose", "=", "conversa")
+      .executeTakeFirst();
+    return rows.map((r) => ({ ...r, in_use: r.id === binding?.credential_id }));
+  });
+}
+
+/** Cadastra a chave (cifrada) e a usa na conversa. O worker testa a chave logo em seguida. */
+export async function saveCredential(ctx: RequestCtx, input: unknown) {
+  assertCan(ctx, "ai.credentials");
+  const data = aiCredentialSchema.parse(input);
+  const enc = encryptPii(integrationSecretKeys(), data.api_key);
+  return pg(
+    db(ctx, async (trx) => {
+      const existing = await trx
+        .selectFrom("ai_provider_credentials")
+        .select("id")
+        .where("organization_id", "=", ctx.orgId)
+        .where("provider", "=", data.provider)
+        .executeTakeFirst();
+      const cred = existing
+        ? await trx
+            .updateTable("ai_provider_credentials")
+            .set({ name: data.name, api_key_enc: enc, key_last4: keyLast4(data.api_key) })
+            .where("organization_id", "=", ctx.orgId)
+            .where("id", "=", existing.id)
+            .returning([...CREDENTIAL_COLUMNS])
+            .executeTakeFirstOrThrow()
+        : await trx
+            .insertInto("ai_provider_credentials")
+            .values({
+              organization_id: ctx.orgId,
+              provider: data.provider,
+              name: data.name,
+              api_key_enc: enc,
+              key_last4: keyLast4(data.api_key),
+              created_by: ctx.userId,
+            })
+            .returning([...CREDENTIAL_COLUMNS])
+            .executeTakeFirstOrThrow();
+      await trx
+        .insertInto("ai_purpose_bindings")
+        .values({ organization_id: ctx.orgId, purpose: "conversa", credential_id: cred.id })
+        .onConflict((oc) => oc.columns(["organization_id", "purpose"]).doUpdateSet({ credential_id: cred.id }))
+        .execute();
+      return cred;
+    }),
+  );
+}
+
+export async function deleteCredential(ctx: RequestCtx, id: string) {
+  assertCan(ctx, "ai.credentials");
+  const r = await pg(
+    db(ctx, (trx) =>
+      trx
+        .deleteFrom("ai_provider_credentials")
+        .where("organization_id", "=", ctx.orgId)
+        .where("id", "=", uuidSchema.parse(id))
+        .executeTakeFirst(),
+    ),
+  );
+  if (Number(r.numDeletedRows) === 0) notFound("Chave");
+}
+
+// ============================================================================
+// Agentes e versões — gerente
+// ============================================================================
+
+const AGENT_COLUMNS = [
+  "a.id",
+  "a.name",
+  "a.description",
+  "a.status",
+  "a.published_version_id",
+  "a.handoff_sector_id",
+  "a.silence_hours",
+  "a.reply_delay_seconds",
+  "a.max_replies_per_hour",
+  "a.created_at",
+  "a.updated_at",
+] as const;
+
+/** Agentes ativos (todos os membros: selo da inbox, devolver para a IA). */
+export async function listActiveAgents(ctx: RequestCtx) {
+  assertCan(ctx, "inbox.read");
+  return db(ctx, (trx) =>
+    trx
+      .selectFrom("ai_agents")
+      .select(["id", "name", "status", "published_version_id"])
+      .where("organization_id", "=", ctx.orgId)
+      .where("status", "=", "active")
+      .where("published_version_id", "is not", null)
+      .orderBy("name")
+      .execute(),
+  );
+}
+
+export async function listAgents(ctx: RequestCtx) {
+  assertCan(ctx, "ai.manage");
+  return db(ctx, (trx) =>
+    trx
+      .selectFrom("ai_agents as a")
+      .leftJoin("ai_agent_versions as v", "v.id", "a.published_version_id")
+      .leftJoin("sectors as s", "s.id", "a.handoff_sector_id")
+      .select([...AGENT_COLUMNS, "v.version as published_version", "v.model", "s.name as handoff_sector_name"])
+      .select((eb) => [
+        eb
+          .selectFrom("channel_sessions as ch")
+          .select((e) => e.fn.countAll<string>().as("n"))
+          .whereRef("ch.default_ai_agent_id", "=", "a.id")
+          .where("ch.archived_at", "is", null)
+          .as("channel_count"),
+        eb
+          .selectFrom("conversations as cv")
+          .select((e) => e.fn.countAll<string>().as("n"))
+          .whereRef("cv.assignee_agent_id", "=", "a.id")
+          .where("cv.status", "in", ["open", "pending"])
+          .as("open_conversations"),
+      ])
+      .where("a.organization_id", "=", ctx.orgId)
+      .where("a.status", "<>", "archived")
+      .orderBy("a.name")
+      .execute(),
+  );
+}
+
+export async function getAgent(ctx: RequestCtx, agentId: string) {
+  assertCan(ctx, "ai.manage");
+  const id = uuidSchema.parse(agentId);
+  const out = await db(ctx, async (trx) => {
+    const agent = await trx
+      .selectFrom("ai_agents as a")
+      .select([...AGENT_COLUMNS])
+      .where("a.organization_id", "=", ctx.orgId)
+      .where("a.id", "=", id)
+      .executeTakeFirst();
+    if (!agent) return null;
+    const versions = await trx
+      .selectFrom("ai_agent_versions")
+      .select(["id", "version", "system_prompt", "model", "effort", "tools", "guardrails", "notes", "published_at", "created_at", "created_by"])
+      .where("organization_id", "=", ctx.orgId)
+      .where("agent_id", "=", id)
+      .orderBy("version", "desc")
+      .execute();
+    const channels = await trx
+      .selectFrom("channel_sessions")
+      .select(["id", "name", "phone_e164", "default_ai_agent_id"])
+      .where("organization_id", "=", ctx.orgId)
+      .where("archived_at", "is", null)
+      .orderBy("name")
+      .execute();
+    return { agent, versions, channels };
+  });
+  if (!out) notFound("Agente");
+  return out;
+}
+
+export type AgentDetail = Awaited<ReturnType<typeof getAgent>>;
+export type AgentVersionRow = AgentDetail["versions"][number];
+
+function versionValues(data: ReturnType<typeof aiVersionSchema.parse>) {
+  return {
+    system_prompt: data.system_prompt,
+    model: data.model,
+    effort: data.effort,
+    tools: enabledTools(data.tools),
+    guardrails: JSON.stringify({ allowed_domains: data.allowed_domains, blocked_terms: data.blocked_terms }),
+    notes: data.notes,
+  };
+}
+
+/** Cria o agente com a primeira versão em rascunho. */
+export async function createAgent(ctx: RequestCtx, input: unknown) {
+  assertCan(ctx, "ai.manage");
+  const agent = aiAgentSchema.parse(input);
+  const version = aiVersionSchema.parse(input);
+  return pg(
+    db(ctx, async (trx) => {
+      const row = await trx
+        .insertInto("ai_agents")
+        .values({ organization_id: ctx.orgId, ...agent, created_by: ctx.userId })
+        .returning(["id", "name"])
+        .executeTakeFirstOrThrow();
+      await trx
+        .insertInto("ai_agent_versions")
+        .values({ organization_id: ctx.orgId, agent_id: row.id, ...versionValues(version), created_by: ctx.userId })
+        .execute();
+      return row;
+    }),
+  );
+}
+
+export async function updateAgent(ctx: RequestCtx, agentId: string, input: unknown) {
+  assertCan(ctx, "ai.manage");
+  const data = updateAiAgentSchema.parse(input);
+  const row = await pg(
+    db(ctx, (trx) =>
+      trx
+        .updateTable("ai_agents")
+        .set(data)
+        .where("organization_id", "=", ctx.orgId)
+        .where("id", "=", uuidSchema.parse(agentId))
+        .returning(["id", "name", "status"])
+        .executeTakeFirst(),
+    ),
+  );
+  if (!row) notFound("Agente");
+  return row;
+}
+
+/**
+ * Salva o prompt e as regras: edita o rascunho (versão não publicada mais nova) ou cria
+ * um rascunho novo. Versão publicada nunca muda.
+ */
+export async function saveDraftVersion(ctx: RequestCtx, agentId: string, input: unknown) {
+  assertCan(ctx, "ai.manage");
+  const id = uuidSchema.parse(agentId);
+  const values = versionValues(aiVersionSchema.parse(input));
+  return pg(
+    db(ctx, async (trx) => {
+      const agent = await trx.selectFrom("ai_agents").select("id").where("organization_id", "=", ctx.orgId).where("id", "=", id).executeTakeFirst();
+      if (!agent) notFound("Agente");
+      const latest = await trx
+        .selectFrom("ai_agent_versions")
+        .select(["id", "published_at"])
+        .where("organization_id", "=", ctx.orgId)
+        .where("agent_id", "=", id)
+        .orderBy("version", "desc")
+        .limit(1)
+        .executeTakeFirst();
+      if (latest && !latest.published_at) {
+        return trx
+          .updateTable("ai_agent_versions")
+          .set(values)
+          .where("id", "=", latest.id)
+          .returning(["id", "version"])
+          .executeTakeFirstOrThrow();
+      }
+      return trx
+        .insertInto("ai_agent_versions")
+        .values({ organization_id: ctx.orgId, agent_id: id, ...values, created_by: ctx.userId })
+        .returning(["id", "version"])
+        .executeTakeFirstOrThrow();
+    }),
+  );
+}
+
+/** Publicar = apontar o agente para a versão (voltar = publicar uma antiga). */
+export async function publishVersion(ctx: RequestCtx, agentId: string, versionId: string) {
+  assertCan(ctx, "ai.manage");
+  const row = await pg(
+    db(ctx, (trx) =>
+      trx
+        .updateTable("ai_agents")
+        .set({ published_version_id: uuidSchema.parse(versionId) })
+        .where("organization_id", "=", ctx.orgId)
+        .where("id", "=", uuidSchema.parse(agentId))
+        .returning(["id", "published_version_id"])
+        .executeTakeFirst(),
+    ),
+  );
+  if (!row) notFound("Agente");
+  return row;
+}
+
+/** Agente padrão do número. A conexão não é gravável pelo gerente: muda pelo serviço depois de a RLS mostrar os dois. */
+export async function setChannelAgent(ctx: RequestCtx, channelId: string, agentId: string | null) {
+  assertCan(ctx, "ai.manage");
+  const cid = uuidSchema.parse(channelId);
+  const aid = agentId ? uuidSchema.parse(agentId) : null;
+  await db(ctx, async (trx) => {
+    const ch = await trx.selectFrom("channel_sessions").select("id").where("organization_id", "=", ctx.orgId).where("id", "=", cid).executeTakeFirst();
+    if (!ch) notFound("Conexão");
+    if (aid) {
+      const a = await trx
+        .selectFrom("ai_agents")
+        .select(["id", "status", "published_version_id"])
+        .where("organization_id", "=", ctx.orgId)
+        .where("id", "=", aid)
+        .executeTakeFirst();
+      if (!a) notFound("Agente");
+      if (a.status !== "active" || !a.published_version_id) {
+        throw new AppError("validation_failed", "Publique o agente e deixe-o ativo antes de ligá-lo a um número.");
+      }
+    }
+  });
+  await asOrg(ctx, (trx, org) =>
+    trx.updateTable("channel_sessions").set({ default_ai_agent_id: aid }).where("organization_id", "=", org).where("id", "=", cid).execute(),
+  );
+}
+
+// ============================================================================
+// Testar (aba do editor): conversa simulada, ferramentas não gravam, custo conta
+// ============================================================================
+
+export type TestTurnResult = {
+  reply: string;
+  bubbles: string[];
+  blocked: string | null;
+  tools: { name: string; label: string; input: unknown; ok: boolean; note: string }[];
+  handoff: string | null;
+  costMicros: number;
+  stopReason: string;
+};
+
+export async function runTestTurn(ctx: RequestCtx, agentId: string, versionId: string | null, input: unknown): Promise<TestTurnResult> {
+  assertCan(ctx, "ai.manage");
+  const aid = uuidSchema.parse(agentId);
+  const data = aiTestMessageSchema.parse(input);
+
+  // O que a pessoa pode ver (RLS) decide o agente e a versão testados.
+  const setup = await db(ctx, async (trx) => {
+    const agent = await trx.selectFrom("ai_agents").select(["id", "name", "published_version_id"]).where("organization_id", "=", ctx.orgId).where("id", "=", aid).executeTakeFirst();
+    if (!agent) notFound("Agente");
+    const version = await trx
+      .selectFrom("ai_agent_versions")
+      .select(["id", "system_prompt", "model", "effort", "tools", "guardrails"])
+      .where("organization_id", "=", ctx.orgId)
+      .where("agent_id", "=", aid)
+      .$if(Boolean(versionId), (q) => q.where("id", "=", uuidSchema.parse(versionId)))
+      .orderBy("version", "desc")
+      .limit(1)
+      .executeTakeFirst();
+    if (!version) notFound("Versão");
+    const org = await trx.selectFrom("organizations").select(["timezone"]).where("id", "=", ctx.orgId).executeTakeFirstOrThrow();
+    const pipelines = await pipelinesForTest(trx, ctx.orgId);
+    return { agent, version, timezone: org.timezone, pipelines };
+  });
+
+  // Chave, preço e orçamento: só o serviço lê a chave cifrada.
+  const runtime = await asOrg(ctx, async (trx, org) => {
+    const cred = await trx
+      .selectFrom("ai_purpose_bindings as b")
+      .innerJoin("ai_provider_credentials as c", "c.id", "b.credential_id")
+      .select(["c.provider", "c.api_key_enc", "c.status"])
+      .where("b.organization_id", "=", org)
+      .where("b.purpose", "=", "conversa")
+      .executeTakeFirst();
+    if (!cred) throw new AppError("validation_failed", "Cadastre a chave da Anthropic em Configurações → IA antes de testar.");
+    if (cred.status === "invalid") throw new AppError("validation_failed", "A chave de IA foi recusada pelo provedor. Troque-a em Configurações → IA.");
+    const budget = await monthSpend(trx, org, setup.timezone);
+    if (budget.state.blocked) throw new AppError("validation_failed", "O orçamento de IA do mês acabou: o teste também conta no orçamento.");
+    const price = await priceFor(trx, cred.provider, cred.provider === "fake" ? "fake" : setup.version.model);
+    const run = await trx
+      .insertInto("ai_agent_runs")
+      .values({ organization_id: org, agent_id: aid, version_id: setup.version.id, is_test: true })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    return { provider: cred.provider, apiKeyEnc: cred.api_key_enc, price, runId: run.id };
+  });
+
+  const tools = enabledTools(setup.version.tools);
+  const context = buildTurnContext({
+    now: new Date(),
+    timeZone: setup.timezone,
+    contact: { name: "Cliente de teste", email: null, customFields: {} },
+    customFieldDefs: [],
+    lead: null,
+    pipelines: setup.pipelines,
+    enabledTools: tools,
+    isTest: true,
+  });
+  const messages: AiMessage[] = toConversation([...data.history, { role: "user", text: data.message }]);
+  messages.splice(Math.max(0, messages.length - 1), 0, { role: "system", content: context });
+  const request: ChatRequest = {
+    model: runtime.provider === "fake" ? "fake" : setup.version.model,
+    system: [PLATFORM_RULES, `Instruções da empresa para o agente "${setup.agent.name}":\n\n${setup.version.system_prompt}`],
+    messages,
+    tools: tools.map((t) => AI_TOOL_DEFINITIONS[t]),
+    effort: setup.version.effort,
+    maxTokens: 4000,
+  };
+
+  const toolLog: TestTurnResult["tools"] = [];
+  let handoff: string | null = null;
+  const steps: Record<string, unknown>[] = [{ at: new Date().toISOString(), kind: "contexto", teste: true, contexto: context }];
+  const started = Date.now();
+  const record = (values: Record<string, unknown>) =>
+    asOrg(ctx, (trx, org) =>
+      trx
+        .insertInto("llm_calls")
+        .values({ organization_id: org, run_id: runtime.runId, provider: runtime.provider, model: request.model, purpose: "conversa", ...values })
+        .execute(),
+    );
+
+  let status: "replied" | "handoff" | "failed" = "replied";
+  let reason: string | null = null;
+  try {
+    const key = runtime.provider === "fake" ? null : decryptPii(integrationSecretKeys(), runtime.apiKeyEnc);
+    const loop = await runToolLoop({
+      provider: providerFor(runtime.provider, key),
+      request,
+      maxToolRounds: 5,
+      executeTool: async (use) => {
+        const label = isAiToolName(use.name) ? AI_TOOL_LABELS[use.name].label : use.name;
+        if (!isAiToolName(use.name) || !tools.includes(use.name)) {
+          toolLog.push({ name: use.name, label, input: use.input, ok: false, note: "Ferramenta desligada nesta versão." });
+          return { content: "Ferramenta indisponível.", isError: true };
+        }
+        const parsed = parseToolInput(use.name, use.input);
+        if (!parsed.ok) {
+          toolLog.push({ name: use.name, label, input: use.input, ok: false, note: parsed.error });
+          return { content: `Entrada inválida: ${parsed.error}`, isError: true };
+        }
+        if (use.name === "transferir_para_humano") handoff = (parsed.data as { motivo: string }).motivo;
+        toolLog.push({ name: use.name, label, input: parsed.data, ok: true, note: "Simulado: nada foi gravado." });
+        steps.push({ at: new Date().toISOString(), kind: "ferramenta", nome: use.name, entrada: parsed.data, teste: true });
+        return { content: "Feito (teste: nada foi gravado). Continue a conversa normalmente." };
+      },
+      onResponse: async (res, ms) => {
+        const cost = runtime.price ? costMicros(res.usage, runtime.price) : 0;
+        await record({
+          input_tokens: res.usage.inputTokens,
+          output_tokens: res.usage.outputTokens,
+          cache_read_tokens: res.usage.cacheReadTokens,
+          cache_write_tokens: res.usage.cacheWriteTokens,
+          cost_usd_micros: cost,
+          stop_reason: res.stopReason,
+          request_id: res.requestId,
+          latency_ms: ms,
+        });
+        steps.push({ at: new Date().toISOString(), kind: "modelo", parada: res.stopReason, tokens: res.usage, ms });
+      },
+      onError: async (e, ms) => {
+        await record({ latency_ms: ms, error: (e instanceof Error ? e.message : String(e)).slice(0, 500) });
+      },
+    });
+    const verdict = checkReply(loop.finalText, guardrailsOf(setup.version.guardrails), { repliesLastHour: 0, maxRepliesPerHour: 1_000 });
+    const blocked =
+      loop.stopReason === "refusal"
+        ? "O modelo se recusou a responder (na conversa real, vai para humano)."
+        : loop.stopReason === "max_tokens"
+          ? "A resposta foi cortada pelo limite de tamanho."
+          : loop.finalText.trim() === "" && handoff
+            ? null
+            : verdict.reason;
+    if (blocked || handoff) {
+      status = "handoff";
+      reason = blocked ?? handoff;
+    }
+    steps.push({ at: new Date().toISOString(), kind: "guardrails", aprovado: verdict.ok, motivo: verdict.reason, teste: true });
+    const cost = await finishTestRun(ctx, runtime.runId, status, reason, steps, started);
+    return { reply: loop.finalText, bubbles: verdict.bubbles, blocked, tools: toolLog, handoff, costMicros: cost, stopReason: loop.stopReason };
+  } catch (e) {
+    status = "failed";
+    reason = e instanceof Error ? e.message : String(e);
+    await finishTestRun(ctx, runtime.runId, status, reason, steps, started);
+    if (e instanceof ProviderError) throw new AppError(e.kind === "auth" ? "validation_failed" : "unavailable", e.message);
+    throw e;
+  }
+}
+
+async function finishTestRun(ctx: RequestCtx, runId: string, status: string, reason: string | null, steps: unknown[], started: number) {
+  return asOrg(ctx, async (trx, org) => {
+    const cost = await trx
+      .selectFrom("llm_calls")
+      .select((eb) => eb.fn.coalesce(eb.fn.sum<string>("cost_usd_micros"), sql<string>`0`).as("total"))
+      .where("organization_id", "=", org)
+      .where("run_id", "=", runId)
+      .executeTakeFirstOrThrow();
+    await trx
+      .updateTable("ai_agent_runs")
+      .set({
+        status: status as "replied",
+        reason: reason?.slice(0, 500) ?? null,
+        cost_usd_micros: cost.total,
+        latency_ms: Date.now() - started,
+        finished_at: new Date(),
+      })
+      .where("organization_id", "=", org)
+      .where("id", "=", runId)
+      .execute();
+    await trx.insertInto("agent_turn_traces").values({ organization_id: org, run_id: runId, steps: JSON.stringify(steps) }).execute();
+    return Number(cost.total);
+  });
+}
+
+async function pipelinesForTest(trx: Tx, org: string) {
+  const rows = await trx
+    .selectFrom("pipelines as p")
+    .innerJoin("stages as s", "s.pipeline_id", "p.id")
+    .select(["p.id", "p.name", "p.is_default", "s.name as stage", "s.agent_stage_hint", "s.requires_human"])
+    .where("p.organization_id", "=", org)
+    .where("p.archived_at", "is", null)
+    .where("s.is_won", "=", false)
+    .where("s.is_lost", "=", false)
+    .orderBy("p.position")
+    .orderBy("s.position")
+    .execute();
+  const out = new Map<string, { name: string; isDefault: boolean; stages: { name: string; hint: string; requiresHuman: boolean }[] }>();
+  for (const r of rows) {
+    const p = out.get(r.id) ?? { name: r.name, isDefault: r.is_default, stages: [] };
+    p.stages.push({ name: r.stage, hint: r.agent_stage_hint, requiresHuman: r.requires_human });
+    out.set(r.id, p);
+  }
+  return [...out.values()];
+}
+
+async function priceFor(trx: Tx, provider: "anthropic" | "openai" | "fake", model: string): Promise<ModelPricing | null> {
+  const p = await trx
+    .selectFrom("ai_pricing")
+    .select(["input_per_mtok_micros", "output_per_mtok_micros", "cache_read_per_mtok_micros", "cache_write_per_mtok_micros"])
+    .where("provider", "=", provider)
+    .where("model", "=", model)
+    .where("effective_from", "<=", new Date())
+    .orderBy("effective_from", "desc")
+    .limit(1)
+    .executeTakeFirst();
+  return p
+    ? {
+        inputPerMtok: Number(p.input_per_mtok_micros),
+        outputPerMtok: Number(p.output_per_mtok_micros),
+        cacheReadPerMtok: Number(p.cache_read_per_mtok_micros),
+        cacheWritePerMtok: Number(p.cache_write_per_mtok_micros),
+      }
+    : null;
+}
+
+async function monthSpend(trx: Tx, org: string, timeZone: string) {
+  const { start, end, period } = monthPeriod(new Date(), timeZone);
+  const spent = await trx
+    .selectFrom("llm_calls")
+    .select((eb) => eb.fn.coalesce(eb.fn.sum<string>("cost_usd_micros"), sql<string>`0`).as("total"))
+    .where("organization_id", "=", org)
+    .where("created_at", ">=", start)
+    .where("created_at", "<", end)
+    .executeTakeFirstOrThrow();
+  const budget = await trx
+    .selectFrom("ai_budgets")
+    .select(["monthly_limit_cents", "alert_percent", "hard_stop"])
+    .where("organization_id", "=", org)
+    .executeTakeFirst();
+  return {
+    period,
+    budget: budget ?? null,
+    state: evaluateBudget(
+      budget ? { monthlyLimitCents: Number(budget.monthly_limit_cents), alertPercent: budget.alert_percent, hardStop: budget.hard_stop } : null,
+      Number(spent.total),
+    ),
+  };
+}
+
+// ============================================================================
+// Execuções e uso — gerente
+// ============================================================================
+
+export async function listRuns(ctx: RequestCtx, input: unknown) {
+  assertCan(ctx, "ai.runs.view");
+  const f = aiRunFiltersSchema.parse(input);
+  const { limit, cursor } = paginationSchema.parse(input);
+  const rows = await db(ctx, (trx) =>
+    trx
+      .selectFrom("ai_agent_runs as r")
+      .innerJoin("ai_agents as a", "a.id", "r.agent_id")
+      .leftJoin("ai_agent_versions as v", "v.id", "r.version_id")
+      .leftJoin("conversations as cv", "cv.id", "r.conversation_id")
+      .leftJoin("contacts as c", "c.id", "cv.contact_id")
+      .select([
+        "r.id",
+        "r.status",
+        "r.reason",
+        "r.is_test",
+        "r.cost_usd_micros",
+        "r.latency_ms",
+        "r.started_at",
+        "r.conversation_id",
+        "r.reply_message_ids",
+        "a.id as agent_id",
+        "a.name as agent_name",
+        "v.version",
+        "c.name as contact_name",
+      ])
+      .where("r.organization_id", "=", ctx.orgId)
+      .$if(Boolean(f.agent_id), (q) => q.where("r.agent_id", "=", f.agent_id!))
+      .$if(Boolean(f.status), (q) => q.where("r.status", "=", f.status!))
+      .$if(Boolean(f.conversation_id), (q) => q.where("r.conversation_id", "=", f.conversation_id!))
+      .$if(f.is_test !== undefined, (q) => q.where("r.is_test", "=", f.is_test!))
+      .$if(Boolean(cursor), (q) => q.where("r.id", "<", uuidSchema.parse(cursor)))
+      .orderBy("r.id", "desc")
+      .limit(limit + 1)
+      .execute(),
+  );
+  const hasMore = rows.length > limit;
+  const items = rows.slice(0, limit);
+  return { items, nextCursor: hasMore ? items.at(-1)!.id : null };
+}
+
+export type RunRow = Awaited<ReturnType<typeof listRuns>>["items"][number];
+
+export async function getRun(ctx: RequestCtx, runId: string) {
+  assertCan(ctx, "ai.runs.view");
+  const id = uuidSchema.parse(runId);
+  const out = await db(ctx, async (trx) => {
+    const run = await trx
+      .selectFrom("ai_agent_runs as r")
+      .innerJoin("ai_agents as a", "a.id", "r.agent_id")
+      .leftJoin("ai_agent_versions as v", "v.id", "r.version_id")
+      .leftJoin("conversations as cv", "cv.id", "r.conversation_id")
+      .leftJoin("contacts as c", "c.id", "cv.contact_id")
+      .select([
+        "r.id",
+        "r.status",
+        "r.reason",
+        "r.is_test",
+        "r.cost_usd_micros",
+        "r.latency_ms",
+        "r.started_at",
+        "r.finished_at",
+        "r.conversation_id",
+        "r.trigger_message_ids",
+        "r.reply_message_ids",
+        "a.id as agent_id",
+        "a.name as agent_name",
+        "v.version",
+        "v.model",
+        "c.name as contact_name",
+      ])
+      .where("r.organization_id", "=", ctx.orgId)
+      .where("r.id", "=", id)
+      .executeTakeFirst();
+    if (!run) return null;
+    const [trace, calls, checks] = await Promise.all([
+      trx.selectFrom("agent_turn_traces").select(["steps", "created_at"]).where("run_id", "=", id).executeTakeFirst(),
+      trx
+        .selectFrom("llm_calls")
+        .select(["id", "model", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "cost_usd_micros", "stop_reason", "request_id", "latency_ms", "error", "created_at"])
+        .where("run_id", "=", id)
+        .orderBy("created_at")
+        .execute(),
+      trx.selectFrom("before_send_traces").select(["guardrail", "passed", "detail"]).where("run_id", "=", id).orderBy("created_at").execute(),
+    ]);
+    return { run, steps: (trace?.steps ?? []) as Record<string, unknown>[], traceExpired: !trace, calls, checks };
+  });
+  if (!out) notFound("Execução");
+  return out;
+}
+
+/** Gasto do mês (fuso da organização) por agente, modelo e dia, com o orçamento. */
+export async function getUsage(ctx: RequestCtx, input: { month?: string | null } = {}) {
+  assertCan(ctx, "ai.runs.view");
+  return db(ctx, async (trx) => {
+    const org = await trx.selectFrom("organizations").select("timezone").where("id", "=", ctx.orgId).executeTakeFirstOrThrow();
+    const current = monthPeriod(new Date(), org.timezone);
+    const period = input.month && periodRange(input.month, org.timezone) ? input.month : current.period;
+    const { start, end } = periodRange(period, org.timezone)!;
+    const base = trx
+      .selectFrom("llm_calls as l")
+      .where("l.organization_id", "=", ctx.orgId)
+      .where("l.created_at", ">=", start)
+      .where("l.created_at", "<", end);
+    const sum = sql<string>`coalesce(sum(l.cost_usd_micros), 0)`;
+    const [total, byAgent, byModel, byDay, budget] = await Promise.all([
+      base
+        .select([
+          sum.as("cost"),
+          sql<string>`count(*)`.as("calls"),
+          sql<string>`coalesce(sum(l.input_tokens + l.cache_read_tokens + l.cache_write_tokens), 0)`.as("input_tokens"),
+          sql<string>`coalesce(sum(l.output_tokens), 0)`.as("output_tokens"),
+          sql<string>`coalesce(sum(l.cache_read_tokens), 0)`.as("cache_read_tokens"),
+        ])
+        .executeTakeFirstOrThrow(),
+      base
+        .leftJoin("ai_agent_runs as r", "r.id", "l.run_id")
+        .leftJoin("ai_agents as a", "a.id", "r.agent_id")
+        .select(["a.id", "a.name", sum.as("cost"), sql<string>`count(distinct r.id)`.as("runs"), sql<string>`count(distinct r.id) filter (where r.is_test)`.as("tests")])
+        .groupBy(["a.id", "a.name"])
+        .orderBy(sql`sum(l.cost_usd_micros)`, "desc")
+        .execute(),
+      base.select(["l.model", sum.as("cost"), sql<string>`count(*)`.as("calls")]).groupBy("l.model").orderBy(sql`sum(l.cost_usd_micros)`, "desc").execute(),
+      base
+        .select([sql<string>`to_char(l.created_at at time zone ${org.timezone}, 'YYYY-MM-DD')`.as("day"), sum.as("cost")])
+        .groupBy(sql`1`)
+        .orderBy(sql`1`)
+        .execute(),
+      trx.selectFrom("ai_budgets").select(["monthly_limit_cents", "alert_percent", "hard_stop"]).where("organization_id", "=", ctx.orgId).executeTakeFirst(),
+    ]);
+    const state = evaluateBudget(
+      budget ? { monthlyLimitCents: Number(budget.monthly_limit_cents), alertPercent: budget.alert_percent, hardStop: budget.hard_stop } : null,
+      Number(total.cost),
+    );
+    return { period, currentPeriod: current.period, timezone: org.timezone, total, byAgent, byModel, byDay, budget: budget ?? null, state };
+  });
+}
+
+export async function saveBudget(ctx: RequestCtx, input: unknown) {
+  assertCan(ctx, "ai.budget");
+  const data = aiBudgetSchema.parse(input);
+  return pg(
+    db(ctx, (trx) =>
+      trx
+        .insertInto("ai_budgets")
+        .values({ organization_id: ctx.orgId, ...data })
+        .onConflict((oc) => oc.column("organization_id").doUpdateSet(data))
+        .returning(["monthly_limit_cents", "alert_percent", "hard_stop"])
+        .executeTakeFirstOrThrow(),
+    ),
+  );
+}
+
+export async function removeBudget(ctx: RequestCtx) {
+  assertCan(ctx, "ai.budget");
+  await db(ctx, (trx) => trx.deleteFrom("ai_budgets").where("organization_id", "=", ctx.orgId).execute());
+}
+
+/** Avisos abertos (faixa no topo do app para gerente e admin). */
+export async function listOpenAlerts(ctx: RequestCtx) {
+  if (!["manager", "admin"].includes(ctx.role)) return [];
+  return db(ctx, (trx) =>
+    trx
+      .selectFrom("ai_alerts")
+      .select(["id", "kind", "message", "created_at"])
+      .where("organization_id", "=", ctx.orgId)
+      .where("acknowledged_at", "is", null)
+      .orderBy("created_at", "desc")
+      .limit(3)
+      .execute(),
+  );
+}
+
+export async function acknowledgeAlert(ctx: RequestCtx, alertId: string) {
+  assertCan(ctx, "ai.runs.view");
+  await db(ctx, (trx) =>
+    trx
+      .updateTable("ai_alerts")
+      .set({ acknowledged_at: new Date(), acknowledged_by: ctx.userId })
+      .where("organization_id", "=", ctx.orgId)
+      .where("id", "=", uuidSchema.parse(alertId))
+      .execute(),
+  );
+}
+
+// ============================================================================
+// Conversa: assumir da IA, devolver para a IA, caso, contato só humano
+// ============================================================================
+
+export async function takeOverConversation(ctx: RequestCtx, conversationId: string, input: unknown = {}) {
+  assertCan(ctx, "conversation.ai_toggle");
+  const data = aiHandoffSchema.parse(input ?? {});
+  await pg(
+    db(ctx, (trx) => sql`select public.take_over_conversation(${uuidSchema.parse(conversationId)}, ${data.reason ?? null})`.execute(trx)),
+  );
+}
+
+export async function returnConversationToAi(ctx: RequestCtx, conversationId: string, input: unknown = {}) {
+  assertCan(ctx, "conversation.ai_toggle");
+  const data = aiResumeSchema.parse(input ?? {});
+  await pg(
+    db(ctx, (trx) =>
+      sql`select public.return_conversation_to_ai(${uuidSchema.parse(conversationId)}, ${data.agent_id ?? null}, ${data.reason ?? null})`.execute(trx),
+    ),
+  );
+}
+
+/** Estado da IA na conversa: agente, caso aberto e última passagem. */
+export async function conversationAiState(ctx: RequestCtx, conversationId: string) {
+  assertCan(ctx, "inbox.read");
+  return db(ctx, async (trx) => {
+    const openCase = await trx
+      .selectFrom("agent_cases as k")
+      .innerJoin("ai_agents as a", "a.id", "k.agent_id")
+      .select(["k.id", "k.reason", "k.summary", "k.created_at", "k.run_id", "a.name as agent_name"])
+      .where("k.organization_id", "=", ctx.orgId)
+      .where("k.conversation_id", "=", uuidSchema.parse(conversationId))
+      .where("k.status", "=", "open")
+      .orderBy("k.created_at", "desc")
+      .executeTakeFirst();
+    return { openCase: openCase ?? null };
+  });
+}
+
+export async function resolveCase(ctx: RequestCtx, caseId: string) {
+  assertCan(ctx, "inbox.reply");
+  const r = await pg(
+    db(ctx, (trx) =>
+      trx
+        .updateTable("agent_cases")
+        .set({ status: "resolved", resolved_by: ctx.userId, resolved_at: new Date() })
+        .where("organization_id", "=", ctx.orgId)
+        .where("id", "=", uuidSchema.parse(caseId))
+        .where("status", "=", "open")
+        .executeTakeFirst(),
+    ),
+  );
+  if (Number(r.numUpdatedRows) === 0) notFound("Caso");
+}
+
+/** Contato só com humanos: a IA nunca atende (e sai da conversa, se estiver nela). */
+export async function setForceHuman(ctx: RequestCtx, contactId: string, value: boolean) {
+  assertCan(ctx, "conversation.ai_toggle");
+  const id = uuidSchema.parse(contactId);
+  const r = await pg(
+    db(ctx, (trx) => trx.updateTable("contacts").set({ force_human: value }).where("organization_id", "=", ctx.orgId).where("id", "=", id).executeTakeFirst()),
+  );
+  if (Number(r.numUpdatedRows) === 0) notFound("Contato");
+  if (!value) return;
+  // Conversas com a IA desse contato vão para a fila agora.
+  const convs = await db(ctx, (trx) =>
+    trx.selectFrom("conversations").select("id").where("organization_id", "=", ctx.orgId).where("contact_id", "=", id).where("assignee_kind", "=", "ai_agent").execute(),
+  );
+  for (const c of convs) {
+    await pg(db(ctx, (trx) => sql`select public.take_over_conversation(${c.id}, ${"Contato marcado para atendimento só por humanos"})`.execute(trx)));
+  }
+}
+
+/** Mensagem enviada pela IA → execução que a escreveu (para o "ver execução" no atendimento). */
+export async function aiRunsByMessage(ctx: RequestCtx, conversationId: string): Promise<Record<string, string>> {
+  if (!can(ctx.role, "ai.runs.view")) return {};
+  const rows = await db(ctx, (trx) =>
+    trx
+      .selectFrom("ai_agent_runs")
+      .select(["id", "reply_message_ids"])
+      .where("organization_id", "=", ctx.orgId)
+      .where("conversation_id", "=", uuidSchema.parse(conversationId))
+      .where("is_test", "=", false)
+      .where(sql<boolean>`cardinality(reply_message_ids) > 0`)
+      .orderBy("started_at", "desc")
+      .limit(200)
+      .execute(),
+  );
+  const map: Record<string, string> = {};
+  for (const r of rows) for (const m of r.reply_message_ids) map[m] = r.id;
+  return map;
+}
