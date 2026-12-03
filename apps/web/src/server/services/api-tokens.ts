@@ -98,6 +98,7 @@ export type ResolvedToken = {
   role: OrgRole;
   maxRole: OrgRole;
   scopes: string[];
+  dailyRequestLimit: number | null;
 };
 
 /**
@@ -113,7 +114,16 @@ export async function resolveApiToken(raw: string): Promise<ResolvedToken | null
       .innerJoin("organization_members as m", (j) =>
         j.onRef("m.organization_id", "=", "t.organization_id").onRef("m.user_id", "=", "t.created_by"),
       )
-      .select(["t.id", "t.organization_id", "t.created_by", "t.max_role", "t.scopes", "t.last_used_at", "m.role as member_role"])
+      .select([
+        "t.id",
+        "t.organization_id",
+        "t.created_by",
+        "t.max_role",
+        "t.scopes",
+        "t.daily_request_limit",
+        "t.last_used_at",
+        "m.role as member_role",
+      ])
       .where("t.token_hash", "=", sha256Hex(raw))
       .where("t.revoked_at", "is", null)
       .where((eb) => eb.or([eb("t.expires_at", "is", null), eb("t.expires_at", ">", new Date())]))
@@ -133,6 +143,7 @@ export async function resolveApiToken(raw: string): Promise<ResolvedToken | null
       role: minRole(row.member_role, row.max_role),
       maxRole: row.max_role,
       scopes: row.scopes,
+      dailyRequestLimit: row.daily_request_limit,
     };
   });
 }

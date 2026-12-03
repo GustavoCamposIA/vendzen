@@ -39,6 +39,9 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-highlight: var(--highlight);
+  --color-highlight-foreground: var(--highlight-foreground);
+  --color-bubble-out: var(--bubble-out);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -48,39 +51,48 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/*
+ * Tema "Sálvia e lima" (docs/design/ui/v2): fundo verde-claro, cartões brancos,
+ * verde-floresta como cor principal e lima como destaque. Contrastes conferidos
+ * para WCAG AA (texto ≥ 4,5:1): muted-foreground sobre o fundo ≈ 6:1,
+ * branco sobre o primário ≈ 9:1, texto da barra lateral ≈ 8:1, rótulos a 70% ≈ 4,9:1.
+ */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --background: #edf5ef;
+  --foreground: #12261f;
+  --card: #ffffff;
+  --card-foreground: #12261f;
+  --popover: #ffffff;
+  --popover-foreground: #12261f;
+  --primary: #0b4f3f;
+  --primary-foreground: #ffffff;
+  --secondary: #e1efe6;
+  --secondary-foreground: #0b4f3f;
+  --muted: #e6f0ea;
+  --muted-foreground: #4a6157;
+  --accent: #dcefe3;
+  --accent-foreground: #0b3b2f;
   --destructive: oklch(0.505 0.213 27.518); /* red-700: 4,5:1 também sobre fundos tingidos (WCAG AA) */
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --border: #d3e3d9;
+  --input: #c9dcd0;
+  --ring: #3f9c6b;
+  --highlight: #b9f27c; /* lima: item ativo, contadores, selos */
+  --highlight-foreground: #0b3b2f;
+  --bubble-out: #e3f7d4; /* balão das mensagens enviadas */
+  --chart-1: #0b4f3f;
+  --chart-2: #1f8a5f;
+  --chart-3: #4cbb7a;
+  --chart-4: #8fdc6a;
+  --chart-5: #b9f27c;
+  --radius: 0.75rem;
+  --sidebar: #0b4f3f;
+  --sidebar-foreground: #e3f1e8;
+  --sidebar-primary: #b9f27c;
+  --sidebar-primary-foreground: #0b3b2f;
+  --sidebar-accent: #155f4d;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #1d6452;
+  --sidebar-ring: #b9f27c;
 }
 
 .dark {
@@ -102,6 +114,9 @@
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
+  --highlight: #b9f27c;
+  --highlight-foreground: #0b3b2f;
+  --bubble-out: #1d4d3c;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);

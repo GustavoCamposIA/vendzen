@@ -25,7 +25,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           signOut={signOutAction}
         />
         <SidebarInset>
-          <header className="flex h-12 items-center gap-2 border-b px-4">
+          <header className="bg-card/70 sticky top-0 z-10 flex h-12 items-center gap-2 border-b px-4 backdrop-blur">
             <SidebarTrigger aria-label="Abrir/fechar menu" />
             <Separator orientation="vertical" className="h-4" />
             <span className="text-muted-foreground text-sm">{session.membership.name}</span>

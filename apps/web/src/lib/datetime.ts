@@ -75,3 +75,24 @@ export function formatChatTime(value: Date | string | null | undefined, timeZone
   if (day(d) === day(now)) return new Intl.DateTimeFormat("pt-BR", { timeZone, hour: "2-digit", minute: "2-digit" }).format(d);
   return new Intl.DateTimeFormat("pt-BR", { timeZone, day: "2-digit", month: "2-digit" }).format(d);
 }
+
+/** Há quanto tempo o cliente espera resposta: "agora", "12 min", "2 h", "3 d". */
+export function formatWaiting(since: Date | string | null | undefined, now = new Date()): string | null {
+  if (!since) return null;
+  const min = Math.max(0, Math.floor((now.getTime() - new Date(since).getTime()) / 60_000));
+  if (min < 1) return "agora";
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `${h} h`;
+  return `${Math.floor(h / 24)} d`;
+}
+
+/** Minutos de espera (para destacar SLA estourado). */
+export function waitingMinutes(since: Date | string | null | undefined, now = new Date()): number {
+  if (!since) return 0;
+  return Math.max(0, Math.floor((now.getTime() - new Date(since).getTime()) / 60_000));
+}
+
+export function isFuture(value: Date | string | null | undefined, now = new Date()): boolean {
+  return Boolean(value) && new Date(value!).getTime() > now.getTime();
+}

@@ -43,7 +43,7 @@ export const orgPrefs = cache(async (ctx: RequestCtx) =>
   db(ctx, (trx) =>
     trx
       .selectFrom("organizations")
-      .select(["timezone", "currency", "agents_see_all"])
+      .select(["name", "timezone", "currency", "agents_see_all"])
       .where("id", "=", ctx.orgId)
       .executeTakeFirstOrThrow(),
   ),

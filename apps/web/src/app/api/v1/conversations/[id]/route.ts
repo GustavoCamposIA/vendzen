@@ -7,8 +7,9 @@ export const GET = apiRoute<{ id: string }>({ permission: "inbox.read" }, async 
 }));
 
 /**
- * PATCH /api/v1/conversations/:id — { status: "open"|"resolved", assignee_user_id: uuid|null, mark_read: true }.
- * Atendente só assume (o próprio id) ou solta a dele; atribuir a outra pessoa exige gerente.
+ * PATCH /api/v1/conversations/:id — { status: "open"|"resolved", assignee_user_id: uuid|null,
+ * snooze_until: ISO|null, mark_read: true }. Trocar o responsável segue as regras de
+ * POST /conversations/:id/assign (sem motivo).
  */
 export const PATCH = apiRoute<{ id: string }>({ permission: "inbox.read" }, async ({ ctx, params, body }) => {
   await updateConversation(ctx, params.id, body);

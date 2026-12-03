@@ -67,6 +67,7 @@ export interface OrganizationsTable {
   locale: Generated<string>;
   mfa_required: Generated<boolean>;
   agents_see_all: Generated<boolean>;
+  stop_keywords: Generated<string[]>;
   media_retention_days: Generated<number>;
   branding: Generated<Json>;
   onboarding: Generated<Json>;
@@ -461,7 +462,7 @@ export type MessageType =
   | "contact"
   | "unsupported";
 export type MessageStatus = "received" | "queued" | "held" | "sent" | "delivered" | "read" | "failed";
-export type MediaStatus = "none" | "pending" | "ready" | "failed";
+export type MediaStatus = "none" | "pending" | "ready" | "failed" | "expired";
 export type MessageSender = "contact" | "user" | "ai_agent" | "automation" | "campaign" | "system";
 
 export interface ChannelSessionsTable {
@@ -481,6 +482,16 @@ export interface ChannelSessionsTable {
   entry_pipeline_id: string | null;
   entry_stage_id: string | null;
   create_lead_on_new_conversation: Generated<boolean>;
+  default_sector_id: string | null;
+  hourly_limit: Generated<number | null>;
+  daily_limit: Generated<number | null>;
+  send_window: Json | null;
+  warmup_enabled: Generated<boolean>;
+  warmup_started_at: Timestamp | null;
+  warmup_steps: Generated<Json>;
+  min_interval_ms: Generated<number>;
+  jitter_ms: Generated<number>;
+  last_dispatched_at: Timestamp | null;
   archived_at: Timestamp | null;
   created_by: string | null;
   created_at: Generated<CreatedAt>;
@@ -516,6 +527,8 @@ export interface ConversationsTable {
   bot_silenced_until: Timestamp | null;
   tags: Generated<string[]>;
   resolved_at: Timestamp | null;
+  sector_id: string | null;
+  awaiting_since: Timestamp | null;
   created_at: Generated<CreatedAt>;
   updated_at: Generated<Timestamp>;
 }
@@ -545,6 +558,7 @@ export interface MessagesTable {
   revoked_at: Timestamp | null;
   derived_text: string | null;
   external_id: string | null;
+  dispatched_at: Timestamp | null;
   sent_at: Generated<Timestamp>;
   created_at: Generated<CreatedAt>;
   updated_at: Generated<Timestamp>;
@@ -561,6 +575,100 @@ export interface EventLogTable {
   received_at: Generated<CreatedAt>;
   processed_at: Timestamp | null;
   error: string | null;
+}
+
+// Fase 3b · operação do atendimento
+
+export type AvailabilityStatus = "online" | "away" | "offline";
+export type OptOutSource = "stop" | "manual" | "campaign";
+
+export interface SectorsTable {
+  id: Generated<string>;
+  organization_id: string;
+  name: string;
+  round_robin: Generated<boolean>;
+  archived_at: Timestamp | null;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface SectorMembersTable {
+  id: Generated<string>;
+  organization_id: string;
+  sector_id: string;
+  user_id: string;
+  is_supervisor: Generated<boolean>;
+  created_at: Generated<CreatedAt>;
+}
+
+export interface AttendantAvailabilityTable {
+  organization_id: string;
+  user_id: string;
+  status: Generated<AvailabilityStatus>;
+  capacity: Generated<number | null>;
+  last_assigned_at: Timestamp | null;
+  status_changed_at: Generated<Timestamp>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface AssignmentEventsTable {
+  id: Generated<string>;
+  organization_id: string;
+  conversation_id: string;
+  from_kind: AssigneeKind | null;
+  from_user_id: string | null;
+  from_sector_id: string | null;
+  to_kind: AssigneeKind | null;
+  to_user_id: string | null;
+  to_sector_id: string | null;
+  actor_kind: ActorKind;
+  actor_id: string | null;
+  reason: string | null;
+  created_at: Generated<CreatedAt>;
+}
+
+export interface ConversationNotesTable {
+  id: Generated<string>;
+  organization_id: string;
+  conversation_id: string;
+  author_id: string | null;
+  body: string;
+  created_at: Generated<CreatedAt>;
+}
+
+export interface ConversationDraftsTable {
+  organization_id: string;
+  conversation_id: string;
+  user_id: string;
+  body: string;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface QuickRepliesTable {
+  id: Generated<string>;
+  organization_id: string;
+  shortcut: string;
+  title: string;
+  body: string;
+  sector_id: string | null;
+  created_by: string | null;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface OptOutsTable {
+  id: Generated<string>;
+  organization_id: string;
+  address_hash: string;
+  contact_id: string | null;
+  source: OptOutSource;
+  reason: string | null;
+  created_by: string | null;
+  created_at: Generated<CreatedAt>;
+  revoked_at: Timestamp | null;
+  revoked_by: string | null;
+  revoke_reason: string | null;
+  updated_at: Generated<Timestamp>;
 }
 
 /** Leitura de auth.users (somente via service role). */
@@ -605,6 +713,14 @@ export interface Database {
   conversations: ConversationsTable;
   messages: MessagesTable;
   event_log: EventLogTable;
+  sectors: SectorsTable;
+  sector_members: SectorMembersTable;
+  attendant_availability: AttendantAvailabilityTable;
+  assignment_events: AssignmentEventsTable;
+  conversation_notes: ConversationNotesTable;
+  conversation_drafts: ConversationDraftsTable;
+  quick_replies: QuickRepliesTable;
+  opt_outs: OptOutsTable;
   "auth.users": AuthUsersTable;
 }
 
@@ -619,6 +735,10 @@ export type ChannelSession = Selectable<ChannelSessionsTable>;
 export type Conversation = Selectable<ConversationsTable>;
 export type Message = Selectable<MessagesTable>;
 export type EventLogEntry = Selectable<EventLogTable>;
+export type Sector = Selectable<SectorsTable>;
+export type QuickReply = Selectable<QuickRepliesTable>;
+export type ConversationNote = Selectable<ConversationNotesTable>;
+export type AssignmentEvent = Selectable<AssignmentEventsTable>;
 export type CustomFieldDef = Selectable<CustomFieldDefsTable>;
 
 export type Organization = Selectable<OrganizationsTable>;

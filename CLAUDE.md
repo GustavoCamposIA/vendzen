@@ -13,8 +13,8 @@ Idioma do produto, dos commits e da documentação: **pt-BR**.
 ## Mapa
 ```
 apps/web            Next.js: telas, /api/v1, server actions, proxy.ts
-  src/server/       DAL: session.ts (requireOrg/requireUser), context.ts, api.ts (wrapper REST), services/*
-apps/worker         processo contínuo da fila `jobs` (importação, CNPJ, WhatsApp: channel.event, message.send, message.fetch_media) — ADR 0003/0008
+  src/server/       DAL: session.ts (requireOrg/requireUser), context.ts, api.ts (wrapper REST + rate limit), services/*
+apps/worker         processo contínuo da fila `jobs` (importação, CNPJ, WhatsApp: channel.event, message.send, message.fetch_media; rodízio conversation.distribute; media.cleanup) — ADR 0003/0008/0014
 packages/core       domínio puro: RBAC (can/PERMISSIONS), erros, envelope, crypto, dinheiro, schemas Zod
 packages/db         Kysely: withUser / withOrg / withService, tipos (schema.ts), testes de RLS (test/)
 packages/channels   adaptadores de canal: WAHA (cliente HTTP, normalização dos eventos, HMAC do webhook) — ADR 0012
@@ -46,6 +46,7 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - Envelope `{ ok: true, data, meta? }` / `{ ok: false, error: { code, message, details?, request_id } }`.
 - `X-Request-Id` em toda resposta; `Idempotency-Key` honrado em criações (`idempotent: true`).
 - Auth: cookie de sessão (+ `X-Organization-Id` opcional) ou `Authorization: Bearer tok_…`.
+- Rate limit (Fase 3b): headers `X-RateLimit-*` em toda resposta; 429 com `Retry-After`.
 
 ### Auditoria e dados
 - Mutações em tabelas auditadas geram `audit_log` por **trigger** (`app.audit_row`). Ao criar tabela de negócio, adicione o trigger. Eventos sem mutação (login, MFA) → `auditEvent()`.
@@ -69,6 +70,15 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - Status, telefone e segredo da conexão não são graváveis por `authenticated`: mudam por `asOrg` depois de a RLS confirmar o acesso.
 - Tempo real (ADR 0011): triggers fazem `pg_notify('leadify_events')` **só com ids**; telas usam `<RealtimeRefresh kinds={[...]}>` / `useRealtime` de `src/components/realtime.tsx` e recarregam pelo servidor. Nunca mande conteúdo no sinal.
 
+### Operação do atendimento (Fase 3b)
+- Setores (ADR 0013): a RLS de `conversations` usa `app.conversation_visible_v2` — atendente vê as dele, as sem responsável sem setor ou do setor dele, todas as do setor que supervisiona e as dos contatos da carteira. Gerente vê tudo.
+- Trocar responsável/setor **só** pela RPC `public.assign_conversation` (`assignConversation` no serviço): ela valida e grava `assignment_events` (append-only) com o motivo. Nunca `update conversations set assignee_*` direto.
+- Rodízio = job `conversation.distribute` (trigger enfileira; worker escolhe o Disponível com menos abertas abaixo da capacidade). Status de outra pessoa e capacidade só gerente muda (`availability_guard`).
+- Anti-ban (ADR 0014) roda no `message.send`, regras puras em `@leadify/core` (`evaluateChannel`, `warmupHold`). Retida = `status='held'` + `held_reason` legível; o job reagenda com `RescheduleError` (sem gastar tentativa). Um job por mensagem na fila/retida.
+- STOP/opt-out: `opt_outs.address_hash` = `blindIndex(piiKeys, 'whatsapp', telefone canônico ou chatId)` via `optOutAddresses()`. Nunca grave o telefone em claro. Reverter é do gerente.
+- Notas internas (`conversation_notes`) nunca vão ao cliente; o rascunho (`conversation_drafts`) é por pessoa e some ao enviar.
+- Rate limit da API em `api_rate_limits` (unlogged) via `app.hit_rate_limit` (só service role): 120/min por token, 300/min por usuário + `daily_request_limit` do token → 429 `rate_limited` com `Retry-After`.
+
 ### Idempotência e filas
 - Fila `jobs` + worker (`apps/worker`) desde a Fase 2: job criado por **trigger** no mesmo commit, `dedupe_key`, `SKIP LOCKED` + `NOTIFY`, backoff, `status='dead'` (ADR 0003/0008). **Trigger de banco nunca faz HTTP.**
 - Webhooks (Fase 3): HMAC + `event_log` com `unique(organization_id, external_id)`; capturar `23505`.
@@ -81,6 +91,7 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - Tela sem entrada na navegação (`src/components/app-shell/nav.ts`).
 - Cache de servidor (`use cache`) em dados de tenant (ADR 0007).
 - Esconder botão como única proteção: a action/rota sempre revalida.
+- Cor da marca fixa no componente (`bg-green-700`): use os tokens do tema (`primary`, `highlight`, `bubble-out`, `sidebar-*`), ADR 0015. Dentro da barra lateral, `text-sidebar-foreground/70` em vez de `text-muted-foreground` (contraste).
 
 ## Comandos
 ```

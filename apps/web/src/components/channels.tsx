@@ -89,9 +89,17 @@ export function ChannelQr({ channelId, status }: { channelId: string; status: st
 export function ChannelFields({
   options,
   initial,
+  sectors = [],
 }: {
   options: ChannelEntryOptions;
-  initial?: { name: string; entry_pipeline_id: string | null; entry_stage_id: string | null; create_lead_on_new_conversation: boolean };
+  initial?: {
+    name: string;
+    entry_pipeline_id: string | null;
+    entry_stage_id: string | null;
+    create_lead_on_new_conversation: boolean;
+    default_sector_id?: string | null;
+  };
+  sectors?: { id: string; name: string }[];
 }) {
   const [pipeline, setPipeline] = useState(initial?.entry_pipeline_id ?? options[0]?.id ?? "");
   const [createLead, setCreateLead] = useState(initial?.create_lead_on_new_conversation ?? true);
@@ -99,6 +107,16 @@ export function ChannelFields({
   return (
     <>
       <Field label="Nome" name="name" defaultValue={initial?.name ?? ""} placeholder="Ex.: Recepção" required maxLength={80} />
+      {sectors.length ? (
+        <SelectField
+          label="Setor de entrada"
+          name="default_sector_id"
+          defaultValue={initial?.default_sector_id ?? ""}
+          placeholder="Nenhum (fila geral)"
+          options={sectors.map((s) => ({ value: s.id, label: s.name }))}
+          hint="Conversas novas deste número entram na fila deste setor."
+        />
+      ) : null}
       <div className="flex items-center gap-2">
         <Checkbox
           id="f-create-lead"

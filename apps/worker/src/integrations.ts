@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { WahaClient } from "@leadify/channels";
-import { deriveSecretKeys, type PiiKeys } from "@leadify/core/pii";
+import { derivePiiKeys, deriveSecretKeys, type PiiKeys } from "@leadify/core/pii";
 
 /**
  * Integrações do worker, configuradas pelo ambiente (apps/web/.env.local em dev).
@@ -20,6 +20,13 @@ export function wahaClient(): WahaClient {
     wahaKey = key;
   }
   return waha;
+}
+
+let piiKeysCache: PiiKeys | null = null;
+/** Chaves de PII (blind index do opt-out, ADR 0010). */
+export function piiKeys(): PiiKeys {
+  piiKeysCache ??= derivePiiKeys(process.env.DATA_ENCRYPTION_KEY);
+  return piiKeysCache;
 }
 
 let secretKeys: PiiKeys | null = null;

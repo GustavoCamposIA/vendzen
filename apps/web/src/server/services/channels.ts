@@ -1,13 +1,26 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { WahaError } from "@leadify/channels";
-import { AppError, createChannelSchema, normalizePhone, updateChannelSchema, uuidSchema } from "@leadify/core";
+import {
+  AppError,
+  antiBanSchema,
+  createChannelSchema,
+  DEFAULT_WARMUP_STEPS,
+  normalizePhone,
+  sendWindowSchema,
+  startOfLocalDay,
+  stopKeywordsSchema,
+  updateChannelSchema,
+  uuidSchema,
+  warmupStatus,
+  warmupStepsSchema,
+} from "@leadify/core";
 import { decryptPii, encryptPii } from "@leadify/core/pii";
-import type { ChannelStatus } from "@leadify/db";
+import { sql, type ChannelStatus } from "@leadify/db";
 import { logger } from "@/lib/logger";
 import { assertCan, db, type RequestCtx } from "../context";
 import { integrationSecretKeys, wahaClient, wahaWebhookUrl } from "../integrations";
-import { asOrg, notFound, pg } from "./crm-common";
+import { asOrg, notFound, orgPrefs, pg } from "./crm-common";
 
 /**
  * Conexões de WhatsApp (Fase 3a, ADR 0012). O admin cria e pareia; o WAHA é da
@@ -29,6 +42,15 @@ const CHANNEL_COLUMNS = [
   "entry_pipeline_id",
   "entry_stage_id",
   "create_lead_on_new_conversation",
+  "default_sector_id",
+  "hourly_limit",
+  "daily_limit",
+  "send_window",
+  "warmup_enabled",
+  "warmup_started_at",
+  "warmup_steps",
+  "min_interval_ms",
+  "jitter_ms",
   "created_at",
 ] as const;
 
@@ -124,6 +146,7 @@ export async function createChannel(ctx: RequestCtx, input: unknown) {
           entry_pipeline_id: data.entry_pipeline_id ?? null,
           entry_stage_id: data.entry_stage_id ?? null,
           create_lead_on_new_conversation: data.create_lead_on_new_conversation,
+          default_sector_id: data.default_sector_id ?? null,
           created_by: ctx.userId,
         })
         .returning(["id", "external_name"])
@@ -154,6 +177,7 @@ export async function updateChannel(ctx: RequestCtx, channelId: string, input: u
           entry_pipeline_id: pipeline ?? null,
           entry_stage_id: stage ?? null,
           create_lead_on_new_conversation: createLead,
+          ...(data.default_sector_id !== undefined ? { default_sector_id: data.default_sector_id ?? null } : {}),
         })
         .where("organization_id", "=", ctx.orgId)
         .where("id", "=", current.id)
@@ -271,3 +295,82 @@ export async function channelEntryOptions(ctx: RequestCtx) {
 }
 
 export type ChannelEntryOptions = Awaited<ReturnType<typeof channelEntryOptions>>;
+
+// ----------------------------------------------------------------------------
+// Anti-ban (Fase 3b, ADR 0014) e STOP
+// ----------------------------------------------------------------------------
+
+export async function updateAntiBan(ctx: RequestCtx, channelId: string, input: unknown) {
+  assertCan(ctx, "channels.manage");
+  const ch = await loadChannel(ctx, channelId);
+  const data = antiBanSchema.parse(input);
+  await pg(
+    db(ctx, (trx) =>
+      trx
+        .updateTable("channel_sessions")
+        .set({
+          hourly_limit: data.hourly_limit,
+          daily_limit: data.daily_limit,
+          send_window: data.send_window ? JSON.stringify(data.send_window) : null,
+          warmup_enabled: data.warmup_enabled,
+          warmup_steps: JSON.stringify(data.warmup_steps),
+          min_interval_ms: data.min_interval_ms,
+          jitter_ms: data.jitter_ms,
+          ...(data.restart_warmup ? { warmup_started_at: new Date() } : {}),
+        })
+        .where("organization_id", "=", ctx.orgId)
+        .where("id", "=", ch.id)
+        .execute(),
+    ),
+  );
+}
+
+/** Uso de hoje do número: o que já saiu, o que está retido e o degrau do aquecimento. */
+export async function channelUsage(ctx: RequestCtx, channel: ChannelRow) {
+  assertCan(ctx, "channels.read");
+  const { timezone } = await orgPrefs(ctx);
+  const now = new Date();
+  const dayStart = startOfLocalDay(now, timezone);
+  const hourAgo = new Date(now.getTime() - 3_600_000);
+  const r = await db(ctx, (trx) =>
+    sql<{ last_hour: number; today: number; held: number }>`
+      select (select count(*)::int from public.messages
+               where organization_id = ${ctx.orgId} and channel_session_id = ${channel.id} and dispatched_at > ${hourAgo}) as last_hour,
+             (select count(*)::int from public.messages
+               where organization_id = ${ctx.orgId} and channel_session_id = ${channel.id} and dispatched_at >= ${dayStart}) as today,
+             (select count(*)::int from public.messages
+               where organization_id = ${ctx.orgId} and channel_session_id = ${channel.id} and status = 'held') as held`.execute(trx),
+  );
+  const steps = warmupStepsSchema.safeParse(channel.warmup_steps);
+  const warmup = channel.warmup_started_at
+    ? warmupStatus(now, {
+        warmupEnabled: channel.warmup_enabled,
+        warmupStartedAt: new Date(channel.warmup_started_at),
+        warmupSteps: steps.success ? steps.data : DEFAULT_WARMUP_STEPS,
+      })
+    : null;
+  return { ...r.rows[0]!, warmup };
+}
+
+export type ChannelUsage = Awaited<ReturnType<typeof channelUsage>>;
+
+/** Lê a janela gravada (JSON) como objeto validado, ou null. */
+export function parseSendWindow(value: unknown) {
+  const parsed = sendWindowSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+export async function getStopKeywords(ctx: RequestCtx): Promise<string[]> {
+  const row = await db(ctx, (trx) =>
+    trx.selectFrom("organizations").select("stop_keywords").where("id", "=", ctx.orgId).executeTakeFirstOrThrow(),
+  );
+  return row.stop_keywords;
+}
+
+export async function updateStopKeywords(ctx: RequestCtx, input: unknown) {
+  assertCan(ctx, "channels.manage");
+  const keywords = stopKeywordsSchema.parse(input);
+  await pg(
+    db(ctx, (trx) => trx.updateTable("organizations").set({ stop_keywords: keywords }).where("id", "=", ctx.orgId).execute()),
+  );
+}

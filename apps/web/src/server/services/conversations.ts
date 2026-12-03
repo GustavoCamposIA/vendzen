@@ -3,7 +3,10 @@ import { randomUUID } from "node:crypto";
 import { MAX_OUTBOUND_MEDIA_BYTES } from "@leadify/channels";
 import {
   AppError,
+  assignConversationSchema,
   conversationFiltersSchema,
+  conversationNoteSchema,
+  draftSchema,
   messagePageSchema,
   outboundTypeForMime,
   sendMessageSchema,
@@ -18,8 +21,9 @@ import { mediaStorage, wahaClient } from "../integrations";
 import { asOrg, notFound, pg } from "./crm-common";
 
 /**
- * Inbox (Fase 3a). A visibilidade é a da carteira (ADR 0009), aplicada pela RLS:
- * aqui só se filtra a organização. Enviar = gravar a mensagem na fila; o worker envia.
+ * Inbox (Fase 3a/3b). A visibilidade é a da carteira e dos setores (ADR 0009/0013),
+ * aplicada pela RLS: aqui só se filtra a organização. Enviar = gravar a mensagem na
+ * fila; o worker envia depois do anti-ban. Transferir passa pela RPC assign_conversation.
  */
 
 // Cursores opacos: "<timestamp ISO>|<id>" em base64url.
@@ -50,10 +54,15 @@ export async function listConversations(ctx: RequestCtx, input: unknown) {
       .innerJoin("contacts as c", "c.id", "cv.contact_id")
       .innerJoin("channel_sessions as ch", "ch.id", "cv.channel_session_id")
       .leftJoin("profiles as a", "a.id", "cv.assignee_user_id")
+      .leftJoin("sectors as s", "s.id", "cv.sector_id")
       .select([
         "cv.id",
         "cv.status",
         "cv.unread_count",
+        "cv.awaiting_since",
+        "cv.snooze_until",
+        "cv.sector_id",
+        "s.name as sector_name",
         "cv.last_message_at",
         "cv.last_message_preview",
         "cv.last_message_direction",
@@ -70,8 +79,15 @@ export async function listConversations(ctx: RequestCtx, input: unknown) {
       .where("cv.organization_id", "=", ctx.orgId);
     if (f.scope === "mine") q = q.where("cv.assignee_user_id", "=", ctx.userId);
     else if (f.scope === "unassigned") q = q.where("cv.assignee_kind", "is", null);
-    if (f.status === "open") q = q.where("cv.status", "in", ["open", "pending"]);
-    else if (f.status === "resolved") q = q.where("cv.status", "in", ["resolved", "closed"]);
+    const now = new Date();
+    if (f.status === "open") {
+      q = q
+        .where("cv.status", "in", ["open", "pending"])
+        .where((eb) => eb.or([eb("cv.snooze_until", "is", null), eb("cv.snooze_until", "<=", now)]));
+    } else if (f.status === "snoozed") {
+      q = q.where("cv.status", "in", ["open", "pending"]).where("cv.snooze_until", ">", now);
+    } else if (f.status === "resolved") q = q.where("cv.status", "in", ["resolved", "closed"]);
+    if (f.sector_id) q = q.where("cv.sector_id", "=", f.sector_id);
     if (f.unread) q = q.where("cv.unread_count", ">", 0);
     if (f.channel_session_id) q = q.where("cv.channel_session_id", "=", f.channel_session_id);
     if (f.q) {
@@ -103,6 +119,7 @@ export async function getConversation(ctx: RequestCtx, conversationId: string) {
       .innerJoin("contacts as c", "c.id", "cv.contact_id")
       .innerJoin("channel_sessions as ch", "ch.id", "cv.channel_session_id")
       .leftJoin("profiles as a", "a.id", "cv.assignee_user_id")
+      .leftJoin("sectors as s", "s.id", "cv.sector_id")
       .select([
         "cv.id",
         "cv.status",
@@ -110,6 +127,10 @@ export async function getConversation(ctx: RequestCtx, conversationId: string) {
         "cv.assignee_kind",
         "cv.assignee_user_id",
         "a.full_name as assignee_name",
+        "cv.sector_id",
+        "s.name as sector_name",
+        "cv.snooze_until",
+        "cv.awaiting_since",
         "cv.last_inbound_at",
         "cv.resolved_at",
         "cv.created_at",
@@ -149,8 +170,35 @@ export async function getConversation(ctx: RequestCtx, conversationId: string) {
       .orderBy(sql`due_at asc nulls last`)
       .limit(10)
       .execute();
-    return { ...conv, leads, tasks };
-  });
+    const draft = await trx
+      .selectFrom("conversation_drafts")
+      .select("body")
+      .where("conversation_id", "=", conv.id)
+      .where("user_id", "=", ctx.userId)
+      .executeTakeFirst();
+    return { ...conv, leads, tasks, draft: draft?.body ?? "" };
+  }).then(async (conv) => ({ ...conv, queue_position: await queuePosition(ctx, conv) }));
+}
+
+/**
+ * Posição na fila (conversa aberta sem responsável), contando as mais antigas do mesmo
+ * setor. Conta pelo papel de serviço: a posição não revela conteúdo e precisa ser exata
+ * mesmo para quem não vê as outras conversas da fila.
+ */
+async function queuePosition(
+  ctx: RequestCtx,
+  conv: { id: string; status: string; assignee_kind: string | null; sector_id: string | null; created_at: Date },
+): Promise<number | null> {
+  if (conv.assignee_kind !== null || !["open", "pending"].includes(conv.status)) return null;
+  const r = await asOrg(ctx, (trx, org) =>
+    sql<{ n: number }>`
+      select count(*)::int as n from public.conversations c, public.conversations me
+       where me.id = ${conv.id} and c.organization_id = ${org} and c.assignee_kind is null
+         and c.status in ('open', 'pending') and c.sector_id is not distinct from me.sector_id
+         and (coalesce(c.awaiting_since, c.last_inbound_at, c.created_at), c.id)
+             < (coalesce(me.awaiting_since, me.last_inbound_at, me.created_at), me.id)`.execute(trx),
+  );
+  return (r.rows[0]?.n ?? 0) + 1;
 }
 
 export type ConversationDetail = Awaited<ReturnType<typeof getConversation>>;
@@ -179,6 +227,7 @@ export async function listMessages(ctx: RequestCtx, conversationId: string, inpu
         "m.body",
         "m.status",
         "m.error",
+        "m.held_reason",
         "m.media_status",
         "m.media_mime",
         "m.media_filename",
@@ -202,11 +251,70 @@ export async function listMessages(ctx: RequestCtx, conversationId: string, inpu
   });
   const page = rows.slice(0, p.limit);
   const oldest = page.at(-1);
+  const hasMore = rows.length > p.limit;
+  // Notas e trocas de responsável no mesmo intervalo da página (a linha do tempo junta tudo).
+  const from = hasMore && oldest ? new Date(oldest.sent_at) : null;
+  const to = before?.at ?? null;
+  const { notes, events } = await timelineExtras(ctx, id, from, to);
   return {
     items: page.reverse(),
-    before_cursor: rows.length > p.limit && oldest ? encodeCursor(oldest.sent_at, oldest.id) : null,
+    notes,
+    events,
+    before_cursor: hasMore && oldest ? encodeCursor(oldest.sent_at, oldest.id) : null,
   };
 }
+
+async function timelineExtras(ctx: RequestCtx, conversationId: string, from: Date | null, to: Date | null) {
+  return db(ctx, async (trx) => {
+    let nq = trx
+      .selectFrom("conversation_notes as n")
+      .leftJoin("profiles as u", "u.id", "n.author_id")
+      .select(["n.id", "n.body", "n.author_id", "u.full_name as author_name", "n.created_at"])
+      .where("n.organization_id", "=", ctx.orgId)
+      .where("n.conversation_id", "=", conversationId);
+    let eq = trx
+      .selectFrom("assignment_events as e")
+      .leftJoin("profiles as fu", "fu.id", "e.from_user_id")
+      .leftJoin("profiles as tu", "tu.id", "e.to_user_id")
+      .leftJoin("profiles as au", "au.id", "e.actor_id")
+      .leftJoin("sectors as fs", "fs.id", "e.from_sector_id")
+      .leftJoin("sectors as ts", "ts.id", "e.to_sector_id")
+      .select([
+        "e.id",
+        "e.from_user_id",
+        "fu.full_name as from_user_name",
+        "e.to_user_id",
+        "tu.full_name as to_user_name",
+        "e.from_sector_id",
+        "fs.name as from_sector_name",
+        "e.to_sector_id",
+        "ts.name as to_sector_name",
+        "e.actor_kind",
+        "e.actor_id",
+        "au.full_name as actor_name",
+        "e.reason",
+        "e.created_at",
+      ])
+      .where("e.organization_id", "=", ctx.orgId)
+      .where("e.conversation_id", "=", conversationId);
+    if (from) {
+      nq = nq.where("n.created_at", ">=", from);
+      eq = eq.where("e.created_at", ">=", from);
+    }
+    if (to) {
+      nq = nq.where("n.created_at", "<", to);
+      eq = eq.where("e.created_at", "<", to);
+    }
+    const [notes, events] = await Promise.all([
+      nq.orderBy("n.created_at").limit(500).execute(),
+      eq.orderBy("e.created_at").limit(500).execute(),
+    ]);
+    return { notes, events };
+  });
+}
+
+export type NoteItem = Awaited<ReturnType<typeof timelineExtras>>["notes"][number];
+export type AssignmentEventItem = Awaited<ReturnType<typeof timelineExtras>>["events"][number];
 
 export type MessageItem = Awaited<ReturnType<typeof listMessages>>["items"][number];
 
@@ -292,7 +400,11 @@ export async function sendMessage(ctx: RequestCtx, conversationId: string, input
           reply_to_id: data.reply_to_id ?? null,
         })
         .returning(["id", "status", "sent_at"])
-        .executeTakeFirstOrThrow();
+        .executeTakeFirstOrThrow()
+        .then(async (msg) => {
+          await trx.deleteFrom("conversation_drafts").where("conversation_id", "=", conv.id).where("user_id", "=", ctx.userId).execute();
+          return msg;
+        });
     }),
   );
 }
@@ -301,39 +413,37 @@ export async function updateConversation(ctx: RequestCtx, conversationId: string
   const id = uuidSchema.parse(conversationId);
   const data = updateConversationSchema.parse(input);
   if (data.mark_read) assertCan(ctx, "inbox.read");
-  if (data.status !== undefined || data.assignee_user_id !== undefined) assertCan(ctx, "inbox.reply");
-  if (data.assignee_user_id && data.assignee_user_id !== ctx.userId) assertCan(ctx, "inbox.assign");
+  if (data.status !== undefined || data.snooze_until !== undefined) assertCan(ctx, "inbox.reply");
+
+  // Assumir/devolver/transferir: mesmas regras e histórico da transferência.
+  if (data.assignee_user_id !== undefined) {
+    await assignConversation(ctx, id, { user_id: data.assignee_user_id });
+  }
 
   const conv = await pg(
     db(ctx, async (trx) => {
       const current = await trx
         .selectFrom("conversations as cv")
         .innerJoin("channel_sessions as ch", "ch.id", "cv.channel_session_id")
-        .select(["cv.id", "cv.unread_count", "cv.external_chat_id", "cv.assignee_user_id", "ch.external_name", "ch.status as channel_status"])
+        .select(["cv.id", "cv.unread_count", "cv.external_chat_id", "ch.external_name", "ch.status as channel_status"])
         .where("cv.organization_id", "=", ctx.orgId)
         .where("cv.id", "=", id)
         .executeTakeFirst();
       if (!current) notFound("Conversa");
-      // Soltar a conversa de outra pessoa é transferência (gerente).
-      if (data.assignee_user_id === null && current.assignee_user_id && current.assignee_user_id !== ctx.userId) {
-        assertCan(ctx, "inbox.assign");
-      }
       const set = {
         ...(data.status !== undefined ? { status: data.status } : {}),
-        ...(data.assignee_user_id !== undefined
-          ? { assignee_user_id: data.assignee_user_id, assignee_kind: data.assignee_user_id ? ("user" as const) : null }
-          : {}),
-        ...(data.mark_read ? { unread_count: 0 } : {}),
+        ...(data.snooze_until !== undefined ? { snooze_until: data.snooze_until } : {}),
+        ...(data.mark_read && (data.status !== undefined || data.snooze_until !== undefined) ? { unread_count: 0 } : {}),
       };
-      // Leitor só marca como lida via papel de serviço (não tem UPDATE na conversa).
-      if (Object.keys(set).length && (data.status !== undefined || data.assignee_user_id !== undefined)) {
+      if (Object.keys(set).length) {
         await trx.updateTable("conversations").set(set).where("organization_id", "=", ctx.orgId).where("id", "=", id).execute();
       }
       return current;
     }),
   );
 
-  if (data.mark_read && data.status === undefined && data.assignee_user_id === undefined && conv.unread_count > 0) {
+  // Leitor só marca como lida via papel de serviço (não tem UPDATE na conversa).
+  if (data.mark_read && data.status === undefined && data.snooze_until === undefined && conv.unread_count > 0) {
     await asOrg(ctx, (trx, org) =>
       trx.updateTable("conversations").set({ unread_count: 0 }).where("organization_id", "=", org).where("id", "=", id).execute(),
     );
@@ -344,6 +454,79 @@ export async function updateConversation(ctx: RequestCtx, conversationId: string
       .sendSeen(conv.external_name, conv.external_chat_id, [])
       .catch((e: unknown) => logger.debug({ err: (e as Error).message }, "sendSeen falhou"));
   }
+}
+
+/**
+ * Transferir para uma pessoa e/ou setor, assumir (para si) ou devolver para a fila (nenhum
+ * dos dois). As regras ficam na RPC: quem pode, para quem, histórico com motivo.
+ */
+export async function assignConversation(ctx: RequestCtx, conversationId: string, input: unknown) {
+  assertCan(ctx, "inbox.transfer");
+  const id = uuidSchema.parse(conversationId);
+  const data = assignConversationSchema.parse(input ?? {});
+  await pg(
+    db(ctx, (trx) =>
+      sql`select public.assign_conversation(${id}::uuid, ${data.user_id ?? null}::uuid, ${data.sector_id ?? null}::uuid,
+                                            ${data.reason ?? null})`.execute(trx),
+    ),
+  );
+}
+
+/** Nota interna: aparece na conversa para a equipe, nunca vai ao cliente. */
+export async function addNote(ctx: RequestCtx, conversationId: string, input: unknown) {
+  assertCan(ctx, "inbox.note");
+  const id = uuidSchema.parse(conversationId);
+  const { body } = conversationNoteSchema.parse(input);
+  const row = await pg(
+    db(ctx, async (trx) => {
+      const visible = await trx
+        .selectFrom("conversations")
+        .select("id")
+        .where("organization_id", "=", ctx.orgId)
+        .where("id", "=", id)
+        .executeTakeFirst();
+      if (!visible) notFound("Conversa");
+      const note = await trx
+        .insertInto("conversation_notes")
+        .values({ organization_id: ctx.orgId, conversation_id: id, author_id: ctx.userId, body })
+        .returning(["id", "body", "created_at"])
+        .executeTakeFirstOrThrow();
+      // A nota substitui o rascunho de quem escreveu.
+      await trx.deleteFrom("conversation_drafts").where("conversation_id", "=", id).where("user_id", "=", ctx.userId).execute();
+      return note;
+    }),
+  );
+  return row;
+}
+
+export async function listNotes(ctx: RequestCtx, conversationId: string) {
+  assertCan(ctx, "inbox.read");
+  const id = uuidSchema.parse(conversationId);
+  const visible = await db(ctx, (trx) =>
+    trx.selectFrom("conversations").select("id").where("organization_id", "=", ctx.orgId).where("id", "=", id).executeTakeFirst(),
+  );
+  if (!visible) notFound("Conversa");
+  return (await timelineExtras(ctx, id, null, null)).notes;
+}
+
+/** Rascunho por pessoa e conversa (salvo sozinho). Texto vazio apaga. */
+export async function saveDraft(ctx: RequestCtx, conversationId: string, input: unknown) {
+  assertCan(ctx, "inbox.reply");
+  const id = uuidSchema.parse(conversationId);
+  const { body } = draftSchema.parse(input);
+  await pg(
+    db(ctx, async (trx) => {
+      if (!body.trim()) {
+        await trx.deleteFrom("conversation_drafts").where("conversation_id", "=", id).where("user_id", "=", ctx.userId).execute();
+        return;
+      }
+      await trx
+        .insertInto("conversation_drafts")
+        .values({ organization_id: ctx.orgId, conversation_id: id, user_id: ctx.userId, body })
+        .onConflict((oc) => oc.columns(["conversation_id", "user_id"]).doUpdateSet({ body, updated_at: new Date() }))
+        .execute();
+    }),
+  );
 }
 
 /** Reenvia uma mensagem que falhou (volta para a fila; o worker tenta de novo). */

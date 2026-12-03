@@ -37,6 +37,8 @@ export const NAV: NavGroup[] = [
     items: [
       { key: "orgSettings", href: "/configuracoes/organizacao", icon: "building", phase: 1 },
       { key: "team", href: "/configuracoes/equipe", icon: "users", phase: 1 },
+      { key: "sectors", href: "/configuracoes/setores", icon: "sectors", permission: "sectors.manage", phase: 3 },
+      { key: "quickReplies", href: "/configuracoes/respostas-rapidas", icon: "quickReplies", permission: "quick_replies.manage", phase: 3 },
       { key: "pipelines", href: "/configuracoes/funis", icon: "pipelines", permission: "pipelines.manage", phase: 2 },
       { key: "fields", href: "/configuracoes/campos", icon: "fields", permission: "crm_settings.manage", phase: 2 },
       { key: "apiTokens", href: "/configuracoes/api-tokens", icon: "key", permission: "api_tokens.manage", phase: 1 },

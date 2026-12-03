@@ -17,6 +17,7 @@ import { withOrg } from "@leadify/db";
 import { logger, scrub } from "@/lib/logger";
 import type { RequestCtx } from "./context";
 import { getAuthUser, getMemberships, getMfaState } from "./session";
+import { enforceRateLimit, type RateInfo } from "./rate-limit";
 import { resolveApiToken } from "./services/api-tokens";
 import { ACTIVE_ORG_COOKIE } from "@/lib/supabase/cookies";
 
@@ -66,7 +67,7 @@ function json(body: unknown, status: number, requestId: string): NextResponse {
 }
 
 /** Autentica por Bearer tok_… ou pelo cookie de sessão (+ organização ativa). */
-async function authenticate(req: NextRequest, requestId: string): Promise<RequestCtx> {
+async function authenticate(req: NextRequest, requestId: string): Promise<RequestCtx & { dailyLimit: number | null }> {
   const auth = req.headers.get("authorization");
   if (auth?.startsWith("Bearer ")) {
     const resolved = await resolveApiToken(auth.slice(7).trim());
@@ -79,6 +80,7 @@ async function authenticate(req: NextRequest, requestId: string): Promise<Reques
       requestId,
       actorKind: "api_token",
       actorId: resolved.tokenId,
+      dailyLimit: resolved.dailyRequestLimit,
     };
   }
 
@@ -104,6 +106,7 @@ async function authenticate(req: NextRequest, requestId: string): Promise<Reques
     requestId,
     actorKind: "user",
     actorId: user.id,
+    dailyLimit: null,
   };
 }
 
@@ -124,7 +127,12 @@ function toErrorResponse(e: unknown, requestId: string): NextResponse {
     return json(fail("validation_failed", "Alguns campos são inválidos.", details, requestId), 422, requestId);
   }
   const appErr = isAppError(e) ? e : fromPgError(e);
-  if (appErr) return json(fail(appErr.code, appErr.message, appErr.details, requestId), appErr.status, requestId);
+  if (appErr) {
+    const res = json(fail(appErr.code, appErr.message, appErr.details, requestId), appErr.status, requestId);
+    const retryAfter = (appErr.details as { retry_after?: number } | undefined)?.retry_after;
+    if (appErr.code === "rate_limited" && retryAfter) res.headers.set("Retry-After", String(retryAfter));
+    return res;
+  }
   logger.error({ requestId, err: scrub((e as Error)?.stack ?? String(e)) }, "erro não tratado na API");
   return json(fail("internal", "Erro interno. Já fomos avisados.", undefined, requestId), 500, requestId);
 }
@@ -197,8 +205,19 @@ export function apiRoute<P extends RouteParams = RouteParams>(options: Options, 
     const requestId = requestIdOf(req);
     let ctx: RequestCtx | null = null;
     let idem: IdemState = null;
+    let rate: RateInfo | null = null;
+    const withRate = (res: NextResponse) => {
+      if (rate) {
+        res.headers.set("X-RateLimit-Limit", String(rate.limit));
+        res.headers.set("X-RateLimit-Remaining", String(rate.remaining));
+        res.headers.set("X-RateLimit-Reset", String(Math.ceil(rate.reset.getTime() / 1000)));
+      }
+      return res;
+    };
     try {
-      ctx = await authenticate(req, requestId);
+      const { dailyLimit, ...authed } = await authenticate(req, requestId);
+      ctx = authed;
+      rate = await enforceRateLimit(ctx, dailyLimit);
       if (options.permission && !can(ctx.role, options.permission)) throw new AppError("forbidden");
 
       const params = await context.params;
@@ -209,7 +228,7 @@ export function apiRoute<P extends RouteParams = RouteParams>(options: Options, 
       const { raw, parsed } = await readBody(req);
       if (options.idempotent) {
         idem = await beginIdempotency(ctx, req, raw);
-        if (idem && "replay" in idem) return idem.replay;
+        if (idem && "replay" in idem) return withRate(idem.replay);
       }
 
       const result = await handler({ ctx, req, params, body: parsed });
@@ -219,10 +238,10 @@ export function apiRoute<P extends RouteParams = RouteParams>(options: Options, 
         result.meta ? (toSnake(result.meta) as Record<string, unknown>) : undefined,
       );
       if (idem && "keyId" in idem) await finishIdempotency(ctx, idem.keyId, status, body);
-      return json(body, status, requestId);
+      return withRate(json(body, status, requestId));
     } catch (e) {
       if (ctx && idem && "keyId" in idem) await abandonIdempotency(ctx, idem.keyId);
-      return toErrorResponse(e, requestId);
+      return withRate(toErrorResponse(e, requestId));
     }
   };
 }

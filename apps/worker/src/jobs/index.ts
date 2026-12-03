@@ -1,9 +1,11 @@
 import type { Job } from "@leadify/db";
 import { enrichCompany } from "./company-enrich";
 import { importContacts } from "./contacts-import";
+import { distributeConversations } from "./distribute";
+import { cleanupMedia } from "./media-cleanup";
 import { fetchMedia, processChannelEvent, sendMessage } from "./whatsapp";
 
-export { PermanentError, payloadOf } from "./shared";
+export { PermanentError, RescheduleError, payloadOf } from "./shared";
 
 export type JobHandler = (job: Job) => Promise<void>;
 
@@ -14,4 +16,6 @@ export const HANDLERS: Record<string, JobHandler> = {
   "channel.event": processChannelEvent,
   "message.send": sendMessage,
   "message.fetch_media": fetchMedia,
+  "conversation.distribute": distributeConversations,
+  "media.cleanup": cleanupMedia,
 };

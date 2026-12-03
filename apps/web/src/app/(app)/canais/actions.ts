@@ -13,7 +13,9 @@ import {
   createChannel,
   disconnectChannel,
   refreshChannelStatus,
+  updateAntiBan,
   updateChannel,
+  updateStopKeywords,
 } from "@/server/services/channels";
 
 const PATH = "/canais/conexoes";
@@ -24,7 +26,54 @@ function entryInput(form: FormData) {
     entry_pipeline_id: str(form, "entry_pipeline_id") || null,
     entry_stage_id: str(form, "entry_stage_id") || null,
     create_lead_on_new_conversation: raw.create_lead_on_new_conversation === true,
+    ...(form.has("default_sector_id") ? { default_sector_id: str(form, "default_sector_id") || null } : {}),
   };
+}
+
+const seconds = (form: FormData, name: string) => {
+  const v = Number(String(form.get(name) ?? "").replace(",", "."));
+  return Number.isFinite(v) && v >= 0 ? Math.round(v * 1000) : 0;
+};
+
+/** Limites, janela, aquecimento e intervalo do número (Fase 3b, ADR 0014). */
+export async function updateAntiBanAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const { ctx } = await requireOrg("channels.manage");
+    const steps: { until_day: number; daily: number }[] = [];
+    for (let i = 0; i < 5; i++) {
+      const until = str(form, `warmup_until_${i}`);
+      const daily = str(form, `warmup_daily_${i}`);
+      if (until && daily) steps.push({ until_day: Number(until), daily: Number(daily) });
+    }
+    await updateAntiBan(ctx, str(form, "id") ?? "", {
+      hourly_limit: str(form, "hourly_limit") ?? "",
+      daily_limit: str(form, "daily_limit") ?? "",
+      send_window:
+        form.get("window_enabled") === "on"
+          ? { start: str(form, "window_start") ?? "", end: str(form, "window_end") ?? "", days: form.getAll("window_days").map(Number) }
+          : null,
+      warmup_enabled: form.get("warmup_enabled") === "on",
+      warmup_steps: steps,
+      restart_warmup: form.get("restart_warmup") === "on",
+      min_interval_ms: seconds(form, "min_interval_s"),
+      jitter_ms: seconds(form, "jitter_s"),
+    });
+    revalidatePath(PATH);
+    return { ok: true, message: "Proteção do número salva." };
+  });
+}
+
+export async function updateStopKeywordsAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const { ctx } = await requireOrg("channels.manage");
+    const list = (str(form, "keywords") ?? "")
+      .split(/[,;\r\n]+/)
+      .map((k) => k.trim())
+      .filter(Boolean);
+    await updateStopKeywords(ctx, list);
+    revalidatePath(PATH);
+    return { ok: true, message: "Palavras de descadastro salvas." };
+  });
 }
 
 export async function createChannelAction(_prev: ActionState, form: FormData): Promise<ActionState> {

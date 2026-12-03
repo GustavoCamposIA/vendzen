@@ -6,16 +6,34 @@ import {
   type NormalizedEnvelope,
   type OutboundMessage,
 } from "@leadify/channels";
-import { formatPhone, normalizePhone, rankForTop } from "@leadify/core";
+import {
+  DEFAULT_WARMUP_STEPS,
+  evaluateChannel,
+  formatPhone,
+  isStopMessage,
+  normalizePhone,
+  optOutAddresses,
+  phoneVariants,
+  rankForTop,
+  sendWindowSchema,
+  startOfLocalDay,
+  warmupHold,
+  warmupStepsSchema,
+  type AntiBanConfig,
+  type SendUsage,
+} from "@leadify/core";
+import { blindIndex } from "@leadify/core/pii";
 import { sql, withOrg, type ChannelSession, type Job, type MessageStatus, type Tx } from "@leadify/db";
-import { extensionFor, mediaBucket, wahaClient } from "../integrations";
+import { extensionFor, mediaBucket, piiKeys, wahaClient } from "../integrations";
 import { logger } from "../logger";
-import { payloadOf, PermanentError } from "./shared";
+import { payloadOf, PermanentError, RescheduleError } from "./shared";
+
+export { phoneVariants };
 
 /**
- * WhatsApp (Fase 3a, ADR 0012):
+ * WhatsApp (Fase 3a, ADR 0012; anti-ban e STOP da 3b, ADR 0014):
  * - channel.event       processa um webhook guardado no event_log (mensagem, ack, edição…)
- * - message.send        envia a mensagem mais antiga na fila do número (ordem garantida)
+ * - message.send        envia pela fila do número (ordem por conversa), depois das regras anti-ban
  * - message.fetch_media baixa a mídia do WAHA para o Storage
  */
 
@@ -29,6 +47,16 @@ type Channel = Pick<
   | "create_lead_on_new_conversation"
   | "entry_pipeline_id"
   | "entry_stage_id"
+  | "default_sector_id"
+  | "hourly_limit"
+  | "daily_limit"
+  | "send_window"
+  | "warmup_enabled"
+  | "warmup_started_at"
+  | "warmup_steps"
+  | "min_interval_ms"
+  | "jitter_ms"
+  | "last_dispatched_at"
 >;
 
 const CHANNEL_COLUMNS = [
@@ -40,6 +68,16 @@ const CHANNEL_COLUMNS = [
   "create_lead_on_new_conversation",
   "entry_pipeline_id",
   "entry_stage_id",
+  "default_sector_id",
+  "hourly_limit",
+  "daily_limit",
+  "send_window",
+  "warmup_enabled",
+  "warmup_started_at",
+  "warmup_steps",
+  "min_interval_ms",
+  "jitter_ms",
+  "last_dispatched_at",
 ] as const;
 
 async function loadChannel(trx: Tx, orgId: string, id: string): Promise<Channel | undefined> {
@@ -56,13 +94,9 @@ async function lock(trx: Tx, key: string) {
   await sql`select pg_advisory_xact_lock(hashtext(${key}))`.execute(trx);
 }
 
-/** Celular brasileiro com e sem o 9º dígito (o WhatsApp às vezes entrega sem). */
-export function phoneVariants(e164: string): string[] {
-  const m = /^\+55(\d{2})(9?)(\d{8})$/.exec(e164);
-  if (!m) return [e164];
-  const [, ddd, nine, rest] = m;
-  if (!/^[6-9]/.test(rest!)) return [e164];
-  return nine ? [e164, `+55${ddd}${rest}`] : [`+55${ddd}9${rest}`, e164];
+/** Hash do endereço no opt-out (blind index: o telefone não fica em claro na lista). */
+export function optOutHash(address: string): string {
+  return blindIndex(piiKeys(), "whatsapp", address);
 }
 
 // ============================================================================
@@ -238,7 +272,38 @@ async function handleMessage(orgId: string, channel: Channel, m: InboundMessage)
         sent_at: m.sentAt,
       })
       .execute();
+
+    if (!m.fromMe) await handleStop(trx, org, contact.id, phone, m);
   });
+}
+
+/** "PARAR" sozinho na mensagem → opt-out (some do envio) e consentimento marcado no contato. */
+async function handleStop(trx: Tx, org: string, contactId: string, phone: string | null, m: InboundMessage) {
+  const orgRow = await trx.selectFrom("organizations").select("stop_keywords").where("id", "=", org).executeTakeFirst();
+  if (!orgRow || !isStopMessage(m.body, orgRow.stop_keywords)) return;
+  const contact = await trx.selectFrom("contacts").select("phone_e164").where("id", "=", contactId).executeTakeFirst();
+  const addresses = optOutAddresses(phone ?? contact?.phone_e164, m.chatId);
+  for (const address of addresses) {
+    await trx
+      .insertInto("opt_outs")
+      .values({
+        organization_id: org,
+        address_hash: optOutHash(address),
+        contact_id: contactId,
+        source: "stop",
+        reason: `Respondeu "${(m.body ?? "").trim().slice(0, 40)}"`,
+      })
+      .onConflict((oc) => oc.columns(["organization_id", "address_hash"]).where("revoked_at", "is", null).doNothing())
+      .execute();
+  }
+  await trx
+    .updateTable("contacts")
+    .set({
+      consent: sql`consent || jsonb_build_object('whatsapp', jsonb_build_object('opted_out', true, 'source', 'stop', 'at', now()))`,
+    })
+    .where("organization_id", "=", org)
+    .where("id", "=", contactId)
+    .execute();
 }
 
 type ResolvedContact = { id: string; name: string };
@@ -337,6 +402,8 @@ async function resolveConversation(
       channel_session_id: channel.id,
       contact_id: contactId,
       external_chat_id: m.chatId,
+      // Conversa iniciada pelo contato entra na fila do setor padrão (o rodízio distribui).
+      sector_id: m.fromMe ? null : channel.default_sector_id,
     })
     .returning("id")
     .executeTakeFirstOrThrow();
@@ -474,6 +541,8 @@ async function handleSessionStatus(orgId: string, channel: Channel, status: Chan
       .set({
         status,
         status_detail: null,
+        // O aquecimento conta a partir da primeira conexão.
+        ...(status === "working" ? { warmup_started_at: sql<Date>`coalesce(warmup_started_at, now())` } : {}),
         ...(phone ? { phone_e164: phone } : {}),
         ...(profileName ? { profile_name: profileName } : {}),
       })
@@ -507,92 +576,227 @@ export function sendErrorMessage(e: WahaError): string {
   return e.message;
 }
 
+type Candidate = {
+  id: string;
+  conversation_id: string;
+  type: string;
+  body: string | null;
+  media_path: string | null;
+  media_mime: string | null;
+  media_filename: string | null;
+  reply_to_id: string | null;
+  status: MessageStatus;
+  held_reason: string | null;
+  external_chat_id: string | null;
+  last_inbound_at: Date | null;
+  phone_e164: string | null;
+  blocked_at: Date | null;
+  anonymized_at: Date | null;
+};
+
+function antiBanConfig(channel: Channel, timeZone: string, now: Date): AntiBanConfig {
+  const window = sendWindowSchema.safeParse(channel.send_window);
+  const steps = warmupStepsSchema.safeParse(channel.warmup_steps);
+  return {
+    timeZone,
+    hourlyLimit: channel.hourly_limit,
+    dailyLimit: channel.daily_limit,
+    window: window.success ? window.data : null,
+    warmupEnabled: channel.warmup_enabled,
+    warmupStartedAt: channel.warmup_started_at ?? now,
+    warmupSteps: steps.success ? steps.data : DEFAULT_WARMUP_STEPS,
+    minIntervalMs: channel.min_interval_ms,
+    jitterMs: channel.jitter_ms,
+  };
+}
+
+/** Uso do número contado nas próprias mensagens (exato e sobrevive a restart; ADR 0014). */
+async function sendUsage(trx: Tx, org: string, channel: Channel, now: Date, timeZone: string): Promise<SendUsage> {
+  const hourAgo = new Date(now.getTime() - 3_600_000);
+  const dayStart = startOfLocalDay(now, timeZone);
+  const since = hourAgo < dayStart ? hourAgo : dayStart;
+  const r = await sql<{ last_hour: number; oldest: Date | null; today: number }>`
+    select count(*) filter (where dispatched_at > ${hourAgo})::int as last_hour,
+           min(dispatched_at) filter (where dispatched_at > ${hourAgo}) as oldest,
+           count(*) filter (where dispatched_at >= ${dayStart})::int as today
+      from public.messages
+     where organization_id = ${org} and channel_session_id = ${channel.id} and dispatched_at >= ${since}`.execute(trx);
+  const row = r.rows[0]!;
+  return { lastHour: row.last_hour, oldestInLastHour: row.oldest, today: row.today, lastDispatchedAt: channel.last_dispatched_at };
+}
+
 export async function sendMessage(job: Job): Promise<void> {
   const { channel_session_id: channelId } = payloadOf<{ channel_session_id?: string }>(job);
   if (!job.organization_id || !channelId) throw new PermanentError("Job sem organização ou conexão.");
   const orgId = job.organization_id;
   const lastAttempt = job.attempts >= job.max_attempts;
 
-  await withOrg({ orgId, actorKind: "system" }, async (trx, org) => {
-    // Um envio por vez por número, sempre a mensagem mais antiga da fila: a ordem da
-    // conversa é preservada mesmo com o worker rodando jobs em paralelo.
+  const result = await withOrg({ orgId, actorKind: "system" }, async (trx, org): Promise<{ until: Date; reason: string } | null> => {
+    // Um envio por vez por número. Cada job resolve uma mensagem (envia, falha ou retém): o
+    // número de jobs pendentes acompanha o de mensagens na fila.
     await lock(trx, `send:${channelId}`);
-    const msg = await trx
-      .selectFrom("messages")
-      .select(["id", "conversation_id", "type", "body", "media_path", "media_mime", "media_filename", "reply_to_id"])
-      .where("organization_id", "=", org)
-      .where("channel_session_id", "=", channelId)
-      .where("status", "=", "queued")
-      .orderBy("created_at")
-      .orderBy("id")
-      .limit(1)
-      .forUpdate()
-      .executeTakeFirst();
-    if (!msg) return;
+    const candidates: Candidate[] = await trx
+      .selectFrom("messages as m")
+      .innerJoin("conversations as cv", "cv.id", "m.conversation_id")
+      .innerJoin("contacts as c", "c.id", "cv.contact_id")
+      .select([
+        "m.id",
+        "m.conversation_id",
+        "m.type",
+        "m.body",
+        "m.media_path",
+        "m.media_mime",
+        "m.media_filename",
+        "m.reply_to_id",
+        "m.status",
+        "m.held_reason",
+        "cv.external_chat_id",
+        "cv.last_inbound_at",
+        "c.phone_e164",
+        "c.blocked_at",
+        "c.anonymized_at",
+      ])
+      .where("m.organization_id", "=", org)
+      .where("m.channel_session_id", "=", channelId)
+      .where("m.status", "in", ["queued", "held"])
+      .orderBy("m.created_at")
+      .orderBy("m.id")
+      .limit(50)
+      .execute();
+    if (candidates.length === 0) return null;
+    const oldest = candidates[0]!;
 
-    const fail = async (error: string) => {
-      await trx.updateTable("messages").set({ status: "failed", error }).where("id", "=", msg.id).execute();
+    const fail = async (id: string, error: string) => {
+      await trx.updateTable("messages").set({ status: "failed", error, held_reason: null }).where("id", "=", id).execute();
+      return null;
+    };
+    const hold = async (ids: string[], reason: string) => {
+      if (ids.length === 0) return;
+      await trx.updateTable("messages").set({ status: "held", held_reason: reason }).where("id", "in", ids).execute();
     };
 
     const channel = await loadChannel(trx, org, channelId);
-    if (!channel || channel.archived_at) return fail("Esta conexão foi removida.");
+    if (!channel || channel.archived_at) return fail(oldest.id, "Esta conexão foi removida.");
     if (channel.status !== "working") {
-      return fail("O número está desconectado. Reconecte em Canais → Conexões e reenvie.");
+      return fail(oldest.id, "O número está desconectado. Reconecte em Canais → Conexões e reenvie.");
     }
 
-    const conversation = await trx
-      .selectFrom("conversations as cv")
-      .innerJoin("contacts as c", "c.id", "cv.contact_id")
-      .select(["cv.id", "cv.external_chat_id", "c.phone_e164", "c.blocked_at", "c.anonymized_at"])
-      .where("cv.organization_id", "=", org)
-      .where("cv.id", "=", msg.conversation_id)
-      .executeTakeFirstOrThrow();
-    if (conversation.anonymized_at) return fail("O contato foi anonimizado.");
-    if (conversation.blocked_at) return fail("O contato está bloqueado.");
+    const { timezone } = await trx.selectFrom("organizations").select("timezone").where("id", "=", org).executeTakeFirstOrThrow();
+    const now = new Date();
+    const cfg = antiBanConfig(channel, timezone, now);
+    const usage = await sendUsage(trx, org, channel, now, timezone);
 
-    const client = wahaClient();
-    try {
-      let chatId = conversation.external_chat_id;
-      if (!chatId) {
-        if (!conversation.phone_e164) return fail("O contato não tem telefone nem conversa no WhatsApp.");
-        const check = await client.checkExists(channel.external_name, conversation.phone_e164.replace(/^\+/, ""));
-        if (!check.exists || !check.chatId) return fail("Este número não tem WhatsApp.");
-        chatId = check.chatId;
-        await trx.updateTable("conversations").set({ external_chat_id: chatId }).where("id", "=", conversation.id).execute();
-      }
-
-      let file: OutboundMessage["file"] = null;
-      if (msg.media_path) {
-        const { data, error } = await (await mediaBucket()).download(msg.media_path);
-        if (error || !data) return fail("O arquivo anexado não foi encontrado.");
-        file = {
-          mime: msg.media_mime ?? "application/octet-stream",
-          filename: msg.media_filename,
-          data: Buffer.from(await data.arrayBuffer()).toString("base64"),
-        };
-      }
-      const replyTo = msg.reply_to_id
-        ? (await trx.selectFrom("messages").select("external_id").where("id", "=", msg.reply_to_id).executeTakeFirst())?.external_id ?? null
-        : null;
-
-      const sent = await client.send(channel.external_name, {
-        chatId,
-        type: msg.type === "text" || !file ? "text" : (msg.type as OutboundMessage["type"]),
-        body: msg.body,
-        file,
-        replyToExternalId: replyTo,
-      });
-      await trx
-        .updateTable("messages")
-        .set({ status: "sent", external_id: sent.externalId, error: null })
-        .where("id", "=", msg.id)
-        .execute();
-    } catch (e) {
-      if (e instanceof WahaError && (!e.retryable || lastAttempt)) return fail(sendErrorMessage(e));
-      if (!(e instanceof WahaError) && lastAttempt) return fail("Não foi possível enviar. Tente reenviar.");
-      throw e; // nova tentativa com backoff; a mensagem continua na fila (e na frente dela)
+    // 1) Regras do número: janela, tetos por hora/dia, intervalo.
+    const verdict = evaluateChannel(now, cfg, usage);
+    if (verdict.kind === "wait") return { until: verdict.until, reason: "intervalo entre envios" };
+    if (verdict.kind === "hold") {
+      await hold(
+        candidates.filter((c) => c.status !== "held" || c.held_reason !== verdict.reason).map((c) => c.id),
+        verdict.reason,
+      );
+      return { until: verdict.until, reason: verdict.reason };
     }
+
+    // 2) Opt-out (por telefone canônico e chatId, em blind index).
+    const hashesOf = (c: Candidate) => optOutAddresses(c.phone_e164, c.external_chat_id).map(optOutHash);
+    const allHashes = [...new Set(candidates.flatMap(hashesOf))];
+    const optedOut = new Set(
+      allHashes.length
+        ? (
+            await trx
+              .selectFrom("opt_outs")
+              .select("address_hash")
+              .where("organization_id", "=", org)
+              .where("address_hash", "in", allHashes)
+              .where("revoked_at", "is", null)
+              .execute()
+          ).map((r) => r.address_hash)
+        : [],
+    );
+
+    // 3) Por conversa, a mais antiga primeiro: aquecimento retém conversa fria; resposta passa.
+    const seen = new Set<string>();
+    let warmupUntil: { until: Date; reason: string } | null = null;
+    for (const msg of candidates) {
+      if (seen.has(msg.conversation_id)) continue;
+      seen.add(msg.conversation_id);
+      if (msg.anonymized_at) return fail(msg.id, "O contato foi anonimizado.");
+      if (msg.blocked_at) return fail(msg.id, "O contato está bloqueado.");
+      if (hashesOf(msg).some((h) => optedOut.has(h))) {
+        return fail(msg.id, "O contato pediu para não receber mensagens (opt-out). Um gerente pode reverter no painel do contato.");
+      }
+      const warm = warmupHold(now, cfg, usage, msg.last_inbound_at);
+      if (warm) {
+        if (msg.status !== "held" || msg.held_reason !== warm.reason) await hold([msg.id], warm.reason);
+        warmupUntil ??= { until: warm.until, reason: warm.reason };
+        continue;
+      }
+      await dispatch(trx, org, channel, msg, lastAttempt, fail);
+      return null;
+    }
+    return warmupUntil;
   });
+
+  if (result) throw new RescheduleError(result.until, result.reason);
+}
+
+async function dispatch(
+  trx: Tx,
+  org: string,
+  channel: Channel,
+  msg: Candidate,
+  lastAttempt: boolean,
+  fail: (id: string, error: string) => Promise<null>,
+): Promise<void> {
+  const client = wahaClient();
+  try {
+    let chatId = msg.external_chat_id;
+    if (!chatId) {
+      if (!msg.phone_e164) return void (await fail(msg.id, "O contato não tem telefone nem conversa no WhatsApp."));
+      const check = await client.checkExists(channel.external_name, msg.phone_e164.replace(/^\+/, ""));
+      if (!check.exists || !check.chatId) return void (await fail(msg.id, "Este número não tem WhatsApp."));
+      chatId = check.chatId;
+      await trx.updateTable("conversations").set({ external_chat_id: chatId }).where("id", "=", msg.conversation_id).execute();
+    }
+
+    let file: OutboundMessage["file"] = null;
+    if (msg.media_path) {
+      const { data, error } = await (await mediaBucket()).download(msg.media_path);
+      if (error || !data) return void (await fail(msg.id, "O arquivo anexado não foi encontrado."));
+      file = {
+        mime: msg.media_mime ?? "application/octet-stream",
+        filename: msg.media_filename,
+        data: Buffer.from(await data.arrayBuffer()).toString("base64"),
+      };
+    }
+    const replyTo = msg.reply_to_id
+      ? (await trx.selectFrom("messages").select("external_id").where("id", "=", msg.reply_to_id).executeTakeFirst())?.external_id ?? null
+      : null;
+
+    const sent = await client.send(channel.external_name, {
+      chatId,
+      type: msg.type === "text" || !file ? "text" : (msg.type as OutboundMessage["type"]),
+      body: msg.body,
+      file,
+      replyToExternalId: replyTo,
+    });
+    const now = new Date();
+    await trx
+      .updateTable("messages")
+      .set({ status: "sent", external_id: sent.externalId, error: null, held_reason: null, dispatched_at: now })
+      .where("id", "=", msg.id)
+      .execute();
+    await trx
+      .updateTable("channel_sessions")
+      .set({ last_dispatched_at: now, warmup_started_at: sql<Date>`coalesce(warmup_started_at, now())` })
+      .where("organization_id", "=", org)
+      .where("id", "=", channel.id)
+      .execute();
+  } catch (e) {
+    if (e instanceof WahaError && (!e.retryable || lastAttempt)) return void (await fail(msg.id, sendErrorMessage(e)));
+    if (!(e instanceof WahaError) && lastAttempt) return void (await fail(msg.id, "Não foi possível enviar. Tente reenviar."));
+    throw e; // nova tentativa com backoff; a mensagem continua na fila (e na frente dela)
+  }
 }
 
 // ============================================================================

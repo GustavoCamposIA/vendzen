@@ -1,6 +1,6 @@
 # ADR 0009 — Visibilidade da carteira no CRM
 
-- Status: aceito (2026-12-02) — revisar quando os setores chegarem (Fase 3)
+- Status: aceito (2026-12-02). Na Fase 3b, a [ADR 0013](0013-setores-e-visibilidade-da-conversa.md) acrescentou o ramo "do seu setor" para as conversas.
 
 ## Contexto
 

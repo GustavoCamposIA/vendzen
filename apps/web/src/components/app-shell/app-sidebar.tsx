@@ -17,6 +17,7 @@ import {
   ScrollTextIcon,
   ShieldCheckIcon,
   ShieldIcon,
+  SproutIcon,
   UserIcon,
   UsersIcon,
   ContactIcon,
@@ -24,6 +25,8 @@ import {
   ListTodoIcon,
   WorkflowIcon,
   TagsIcon,
+  NetworkIcon,
+  ZapIcon,
 } from "lucide-react";
 import { can, ROLE_LABELS, type OrgRole } from "@leadify/core";
 import {
@@ -64,7 +67,14 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   building: Building2Icon,
   users: UsersIcon,
   key: KeyRoundIcon,
+  sectors: NetworkIcon,
+  quickReplies: ZapIcon,
 };
+
+function initials(name: string) {
+  const parts = name.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "?";
+}
 
 type Props = {
   org: { id: string; name: string; role: OrgRole };
@@ -87,17 +97,24 @@ export function AppSidebar({ org, orgs, user, isPlatformAdmin, switchOrg, signOu
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
+        <Link
+          href="/inicio"
+          className="text-sidebar-primary focus-visible:ring-sidebar-ring flex items-center gap-2 rounded-md px-2 pt-2 pb-1 text-xl font-bold tracking-tight outline-none focus-visible:ring-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
+        >
+          <SproutIcon className="size-6 shrink-0" aria-hidden />
+          <span className="group-data-[collapsible=icon]:hidden">Leadify</span>
+        </Link>
         <SidebarMenu>
           <SidebarMenuItem>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <SidebarMenuButton size="lg" aria-label={t("switchOrg")}>
-                  <div className="bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-md font-bold">
+                <SidebarMenuButton size="lg" aria-label={t("switchOrg")} className="ring-sidebar-border ring-1">
+                  <div className="bg-sidebar-primary text-sidebar-primary-foreground flex size-8 items-center justify-center rounded-md font-bold">
                     {org.name.slice(0, 1).toUpperCase()}
                   </div>
                   <div className="grid flex-1 text-left text-sm leading-tight">
                     <span className="truncate font-semibold">{org.name}</span>
-                    <span className="text-muted-foreground truncate text-xs">{ROLE_LABELS[org.role]}</span>
+                    <span className="text-sidebar-foreground/70 truncate text-xs">{ROLE_LABELS[org.role]}</span>
                   </div>
                   <ChevronsUpDownIcon className="ml-auto size-4" />
                 </SidebarMenuButton>
@@ -131,7 +148,7 @@ export function AppSidebar({ org, orgs, user, isPlatformAdmin, switchOrg, signOu
         <nav aria-label="Principal">
           {groups.map((g) => (
             <SidebarGroup key={g.key}>
-              {g.key !== "home" ? <SidebarGroupLabel>{t(`groups.${g.key}`)}</SidebarGroupLabel> : null}
+              {g.key !== "home" ? <SidebarGroupLabel className="text-[11px] tracking-wider uppercase">{t(`groups.${g.key}`)}</SidebarGroupLabel> : null}
               <SidebarGroupContent>
                 <SidebarMenu>
                   {g.items.map((item) => {
@@ -154,7 +171,7 @@ export function AppSidebar({ org, orgs, user, isPlatformAdmin, switchOrg, signOu
           ))}
           {isPlatformAdmin ? (
             <SidebarGroup>
-              <SidebarGroupLabel>{t("groups.platform")}</SidebarGroupLabel>
+              <SidebarGroupLabel className="text-[11px] tracking-wider uppercase">{t("groups.platform")}</SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu>
                   <SidebarMenuItem>
@@ -178,10 +195,15 @@ export function AppSidebar({ org, orgs, user, isPlatformAdmin, switchOrg, signOu
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton size="lg">
-                  <UserIcon />
+                  <span
+                    className="bg-highlight text-highlight-foreground flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
+                    aria-hidden
+                  >
+                    {initials(user.fullName || user.email)}
+                  </span>
                   <div className="grid flex-1 text-left text-sm leading-tight">
                     <span className="truncate font-medium">{user.fullName || user.email}</span>
-                    <span className="text-muted-foreground truncate text-xs">{user.email}</span>
+                    <span className="text-sidebar-foreground/70 truncate text-xs">{user.email}</span>
                   </div>
                 </SidebarMenuButton>
               </DropdownMenuTrigger>

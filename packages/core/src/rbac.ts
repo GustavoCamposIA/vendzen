@@ -65,6 +65,13 @@ export const PERMISSIONS = {
   "inbox.assign": "manager",
   "channels.read": "viewer",
   "channels.manage": "admin",
+  // Operação do atendimento (Fase 3b).
+  "inbox.transfer": "agent",
+  "inbox.note": "agent",
+  "sectors.manage": "manager",
+  "quick_replies.manage": "manager",
+  "opt_outs.create": "agent",
+  "opt_outs.revoke": "manager",
 } as const satisfies Record<string, OrgRole>;
 
 export type Permission = keyof typeof PERMISSIONS;

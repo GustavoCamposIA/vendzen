@@ -83,7 +83,9 @@ describe("conexões", () => {
         expect(r.ok ? "ok" : r.code).toBe("42501");
       }
       const visible = await trx.selectFrom("channel_sessions").select(["id", "status"]).execute();
-      expect(visible.map((c) => c.id)).toEqual([CH.a]);
+      // Isolamento: vê a do próprio tenant, nunca a do outro (o banco local pode ter conexões reais pareadas).
+      expect(visible.map((c) => c.id)).toContain(CH.a);
+      expect(visible.map((c) => c.id)).not.toContain(CH.b);
     });
   });
 

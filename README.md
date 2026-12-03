@@ -2,7 +2,7 @@
 
 Sistema operacional de vendas com agentes de IA, nativo em WhatsApp: pessoas e agentes de IA atendem, qualificam e movem leads no funil lado a lado, com governança, auditoria e LGPD.
 
-**Estado:** Fase 3a (canal WhatsApp e inbox) — números pareados por QR via WAHA, inbox em tempo real com mídia, respostas e status de entrega, lead criado na etapa de entrada e a API da inbox. Por baixo, a Fase 2 (contatos, funil e kanban) sobre a fundação da Fase 1 (contas, organizações, papéis, RLS, convites, MFA, API `/api/v1` com tokens, auditoria, admin da plataforma), agora com contatos (CPF cifrado, mesclagem, anonimização), empresas (enriquecimento pelo CNPJ), funis com vocabulário próprio, kanban acessível por teclado, página do lead (linha do tempo, notas, anexos), tarefas recorrentes, importação de CSV/XLSX pelo worker e a API do CRM.
+**Estado:** Fase 3b (operação do atendimento) — setores com rodízio e fila, transferência com motivo no histórico, notas internas, respostas rápidas com `/`, rascunho automático, adiar, tempo de espera, proteção anti-ban do número (limites, horário, aquecimento, intervalo) com motivo visível, descadastro por STOP, rate limit da API e retenção de mídia. Sobre a Fase 3a (canal WhatsApp e inbox): números pareados por QR via WAHA, inbox em tempo real com mídia, respostas e status de entrega, lead criado na etapa de entrada e a API da inbox. Por baixo, a Fase 2 (contatos, funil e kanban) sobre a fundação da Fase 1 (contas, organizações, papéis, RLS, convites, MFA, API `/api/v1` com tokens, auditoria, admin da plataforma), agora com contatos (CPF cifrado, mesclagem, anonimização), empresas (enriquecimento pelo CNPJ), funis com vocabulário próprio, kanban acessível por teclado, página do lead (linha do tempo, notas, anexos), tarefas recorrentes, importação de CSV/XLSX pelo worker e a API do CRM.
 
 ## Rodando localmente
 
@@ -30,5 +30,5 @@ pnpm test:e2e                              # jornadas críticas + acessibilidade
 ## Documentação
 
 - [Especificação](docs/00-especificacao.md) · [Plano técnico](docs/01-plano.md) · [Decisões (ADRs)](docs/adr/)
-- Roteiros de verificação: [Fase 1](docs/fases/fase-1-verificacao.md) · [Fase 2](docs/fases/fase-2-verificacao.md) · [Fase 3a](docs/fases/fase-3a-verificacao.md)
+- Roteiros de verificação: [Fase 1](docs/fases/fase-1-verificacao.md) · [Fase 2](docs/fases/fase-2-verificacao.md) · [Fase 3a](docs/fases/fase-3a-verificacao.md) · [Fase 3b](docs/fases/fase-3b-verificacao.md)
 - Convenções para quem desenvolve (humanos e agentes): [CLAUDE.md](CLAUDE.md)

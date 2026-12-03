@@ -9,7 +9,9 @@ export const CONVERSATION_SCOPES = ["mine", "unassigned", "all"] as const;
 
 export const conversationFiltersSchema = z.object({
   scope: z.enum(CONVERSATION_SCOPES).default("all"),
-  status: z.enum(["open", "resolved", "all"]).default("open"),
+  /** "open" esconde as adiadas; "snoozed" mostra só as adiadas. */
+  status: z.enum(["open", "snoozed", "resolved", "all"]).default("open"),
+  sector_id: uuidSchema.optional(),
   unread: z.stringbool().optional(),
   channel_session_id: uuidSchema.optional(),
   q: z.string().trim().max(100).optional(),
@@ -43,6 +45,8 @@ export const updateConversationSchema = z
     /** null = sem responsável; o atendente só pode assumir (ele mesmo) ou soltar. */
     assignee_user_id: uuidSchema.nullable().optional(),
     mark_read: z.boolean().optional(),
+    /** Adiar até (some das "Abertas" até lá); null = desfazer. */
+    snooze_until: z.coerce.date().nullable().optional(),
   })
   .refine((v) => Object.keys(v).length > 0, "Nada para atualizar.");
 
@@ -55,6 +59,8 @@ const channelEntry = {
   entry_pipeline_id: uuidSchema.nullish(),
   entry_stage_id: uuidSchema.nullish(),
   create_lead_on_new_conversation: z.boolean().default(false),
+  /** Setor onde entram as conversas novas (rodízio, Fase 3b). */
+  default_sector_id: uuidSchema.nullish(),
 };
 
 function entryConsistent(v: { entry_pipeline_id?: string | null; entry_stage_id?: string | null; create_lead_on_new_conversation?: boolean }) {
@@ -72,6 +78,7 @@ export const updateChannelSchema = z
     entry_pipeline_id: uuidSchema.nullish(),
     entry_stage_id: uuidSchema.nullish(),
     create_lead_on_new_conversation: z.boolean().optional(),
+    default_sector_id: uuidSchema.nullish(),
   })
   .refine((v) => Object.keys(v).length > 0, "Nada para atualizar.")
   .refine(entryConsistent, ENTRY_MESSAGE);

@@ -1,13 +1,16 @@
 /**
  * Jobs do WhatsApp (Fase 3a) contra o banco local e um WAHA falso: entrada de mensagem
  * (contato, identidade, conversa, lead), @lid, acks, edição/reação, envio em ordem,
- * erros legíveis e download de mídia. Cada teste usa uma organização temporária.
+ * erros legíveis e download de mídia; na 3b, anti-ban, STOP, rodízio e retenção de mídia.
+ * Cada teste usa uma organização temporária.
  */
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { normalizeWahaEnvelope } from "@leadify/channels";
 import { closeDb, sql } from "@leadify/db";
 import { SEED, closeTestDb, getTestDb } from "@leadify/db/testing";
+import { zonedParts } from "@leadify/core";
+import { mediaBucket } from "../src/integrations";
 import { drain } from "../src/worker";
 import { phoneVariants } from "../src/jobs/whatsapp";
 
@@ -89,6 +92,9 @@ beforeEach(async () => {
       name: "Recepção",
       webhook_secret_enc: "v1.x.y.z",
       status: "working",
+      // Sem espaçamento entre envios nos testes (o anti-ban tem testes próprios).
+      min_interval_ms: 0,
+      jitter_ms: 0,
       create_lead_on_new_conversation: true,
       entry_pipeline_id: stage.pipeline_id,
       entry_stage_id: stage.id,
@@ -434,5 +440,262 @@ describe("message.fetch_media", () => {
     expect(msgs.map((m) => m.media_status)).toEqual(["failed", "failed"]);
     expect(msgs[1]!.error).toMatch(/expirou/);
     expect(calls.some((c) => c.path.includes("passwd"))).toBe(false);
+  });
+});
+
+// ============================================================================
+// Fase 3b: anti-ban, STOP, rodízio, retenção de mídia
+// ============================================================================
+
+const db = () => getTestDb();
+let sendSeq = 0;
+const sendOk = () => ({ json: { id: `true_x@c.us_OK${++sendSeq}` } });
+
+async function setChannel(values: Record<string, unknown>) {
+  await db().updateTable("channel_sessions").set(values).where("id", "=", channelId).execute();
+}
+
+async function messageById(id: string) {
+  return db().selectFrom("messages").select(["status", "held_reason", "error"]).where("id", "=", id).executeTakeFirstOrThrow();
+}
+
+async function sendJobs() {
+  return db()
+    .selectFrom("jobs")
+    .select(["status", "run_at", "attempts"])
+    .where("organization_id", "=", orgId)
+    .where("type", "=", "message.send")
+    .execute();
+}
+
+/** Mensagem já enviada agora (conta nos tetos do anti-ban). */
+async function alreadySent(conversationId: string) {
+  await db()
+    .insertInto("messages")
+    .values({
+      organization_id: orgId,
+      conversation_id: conversationId,
+      channel_session_id: channelId,
+      direction: "out",
+      body: "anterior",
+      status: "sent",
+      sent_via: "user",
+      external_id: `true_prev_${seq++}`,
+      dispatched_at: new Date(),
+    })
+    .execute();
+}
+
+describe("anti-ban (message.send)", () => {
+  it("fora da janela: fica retida com o motivo e sai sozinha quando pode", async () => {
+    routes["POST /api/sendText"] = sendOk;
+    await deliver("message.any", inbound("J1", "5511987650030@c.us", "Oi"));
+    const conv = await onlyConversation();
+    const today = zonedParts(new Date(), "America/Sao_Paulo").weekday;
+    await setChannel({ send_window: JSON.stringify({ start: "00:00", end: "23:59", days: [(today + 1) % 7] }) });
+
+    const msg = await queueOutbound(conv.id, "Bom dia!");
+    await drain(4, ["message.send"]);
+    const held = await messageById(msg.id);
+    expect(held.status).toBe("held");
+    expect(held.held_reason).toMatch(/^Fora do horário de envio: sai amanhã às 00:00\.$/);
+    const [job] = await sendJobs();
+    expect(job).toMatchObject({ status: "pending", attempts: 0 });
+    expect(job!.run_at.getTime()).toBeGreaterThan(Date.now());
+    expect(calls.some((c) => c.path === "/api/sendText")).toBe(false);
+
+    // A janela abre (aqui: tiramos a janela e antecipamos o job).
+    await setChannel({ send_window: null });
+    await db().updateTable("jobs").set({ run_at: new Date() }).where("organization_id", "=", orgId).where("type", "=", "message.send").execute();
+    await drain(4, ["message.send"]);
+    expect(await messageById(msg.id)).toMatchObject({ status: "sent", held_reason: null });
+  });
+
+  it("teto por hora retém com motivo; a fila não perde a ordem", async () => {
+    routes["POST /api/sendText"] = sendOk;
+    await deliver("message.any", inbound("H1", "5511987650031@c.us", "Oi"));
+    const conv = await onlyConversation();
+    await alreadySent(conv.id);
+    await setChannel({ hourly_limit: 1 });
+    const a = await queueOutbound(conv.id, "primeira");
+    const b = await queueOutbound(conv.id, "segunda");
+    await drain(4, ["message.send"]);
+    for (const id of [a.id, b.id]) {
+      const m = await messageById(id);
+      expect(m.status).toBe("held");
+      expect(m.held_reason).toContain("Limite de 1 mensagens por hora deste número");
+    }
+    expect((await sendJobs()).every((j) => j.status === "pending")).toBe(true);
+  });
+
+  it("aquecimento retém conversa fria e deixa passar a resposta a quem escreveu", async () => {
+    routes["POST /api/sendText"] = sendOk;
+    await deliver("message.any", inbound("W1", "5511987650032@c.us", "Quero orçamento"));
+    const reply = await onlyConversation();
+    await alreadySent(reply.id);
+    await setChannel({ warmup_enabled: true, warmup_started_at: new Date(), warmup_steps: JSON.stringify([{ until_day: 14, daily: 1 }]) });
+
+    const contact = await db()
+      .insertInto("contacts")
+      .values({ organization_id: orgId, name: "Fria", phone_e164: "+5511987650033" })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    const cold = await db()
+      .insertInto("conversations")
+      .values({ organization_id: orgId, channel_session_id: channelId, contact_id: contact.id, external_chat_id: "5511987650033@c.us" })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+
+    const coldMsg = await queueOutbound(cold.id, "Oi, tudo bem? Temos uma promoção.");
+    const replyMsg = await queueOutbound(reply.id, "Claro! Segue o orçamento.");
+    await drain(4, ["message.send"]);
+    const c = await messageById(coldMsg.id);
+    expect(c.status).toBe("held");
+    expect(c.held_reason).toContain("Aquecimento do número (dia 1 de 14): até 1 mensagens por dia");
+    expect((await messageById(replyMsg.id)).status).toBe("sent");
+    expect(calls.filter((x) => x.path === "/api/sendText").map((x) => x.body?.text)).toEqual(["Claro! Segue o orçamento."]);
+  });
+});
+
+describe("STOP e opt-out", () => {
+  it("PARAR sozinho cria o opt-out e o envio seguinte falha com o motivo", async () => {
+    routes["POST /api/sendText"] = sendOk;
+    await deliver("message.any", inbound("S1", "5511987650040@c.us", "PARAR!"));
+    const conv = await onlyConversation();
+    const optOuts = await db().selectFrom("opt_outs").select(["source", "contact_id", "reason"]).where("organization_id", "=", orgId).execute();
+    expect(optOuts).toEqual([{ source: "stop", contact_id: conv.contact_id, reason: 'Respondeu "PARAR!"' }]);
+    const contact = await db().selectFrom("contacts").select("consent").where("id", "=", conv.contact_id).executeTakeFirstOrThrow();
+    expect(contact.consent).toMatchObject({ whatsapp: { opted_out: true, source: "stop" } });
+
+    const msg = await queueOutbound(conv.id, "Oi?");
+    await drain(4, ["message.send"]);
+    const m = await messageById(msg.id);
+    expect(m.status).toBe("failed");
+    expect(m.error).toMatch(/opt-out/);
+    expect(calls.some((c) => c.path === "/api/sendText")).toBe(false);
+  });
+
+  it("frase com a palavra no meio não é STOP", async () => {
+    await deliver("message.any", inbound("S2", "5511987650041@c.us", "não quero parar agora"));
+    expect(await db().selectFrom("opt_outs").select("id").where("organization_id", "=", orgId).execute()).toEqual([]);
+  });
+
+  it("opt-out revogado volta a liberar o envio", async () => {
+    routes["POST /api/sendText"] = sendOk;
+    await deliver("message.any", inbound("S3", "5511987650042@c.us", "sair"));
+    await db().updateTable("opt_outs").set({ revoked_at: new Date() }).where("organization_id", "=", orgId).execute();
+    const conv = await onlyConversation();
+    const msg = await queueOutbound(conv.id, "Voltamos a falar?");
+    await drain(4, ["message.send"]);
+    expect((await messageById(msg.id)).status).toBe("sent");
+  });
+});
+
+describe("rodízio (conversation.distribute)", () => {
+  it("distribui para quem está disponível com menos conversas, respeita a capacidade e registra o motivo", async () => {
+    await db().insertInto("organization_members").values({ organization_id: orgId, user_id: SEED.a.agent, role: "agent" }).execute();
+    const sector = await db()
+      .insertInto("sectors")
+      .values({ organization_id: orgId, name: "Comercial" })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    await db()
+      .insertInto("sector_members")
+      .values([
+        { organization_id: orgId, sector_id: sector.id, user_id: SEED.a.manager },
+        { organization_id: orgId, sector_id: sector.id, user_id: SEED.a.agent },
+      ])
+      .execute();
+    await db()
+      .insertInto("attendant_availability")
+      .values([
+        { organization_id: orgId, user_id: SEED.a.manager, status: "online", capacity: 1 },
+        { organization_id: orgId, user_id: SEED.a.agent, status: "online", capacity: 5 },
+      ])
+      .execute();
+    await setChannel({ default_sector_id: sector.id });
+
+    for (const n of ["50", "51", "52"]) await deliver("message.any", inbound(`R${n}`, `55119876500${n}@c.us`, "Olá"));
+    await drain(4, ["conversation.distribute"]);
+
+    const convs = await db()
+      .selectFrom("conversations")
+      .select(["assignee_user_id", "sector_id"])
+      .where("organization_id", "=", orgId)
+      .orderBy("created_at")
+      .execute();
+    expect(convs.every((c) => c.sector_id === sector.id)).toBe(true);
+    const owners = convs.map((c) => c.assignee_user_id);
+    expect(owners.filter((o) => o === SEED.a.manager)).toHaveLength(1); // capacidade 1
+    expect(owners.filter((o) => o === SEED.a.agent)).toHaveLength(2);
+
+    const events = await db()
+      .selectFrom("assignment_events")
+      .select(["actor_kind", "reason"])
+      .where("organization_id", "=", orgId)
+      .where("to_user_id", "is not", null)
+      .execute();
+    expect(events).toHaveLength(3);
+    expect(events.every((e) => e.actor_kind === "system" && e.reason === "Rodízio automático")).toBe(true);
+
+    // Ninguém disponível: a conversa nova fica na fila do setor.
+    await db().updateTable("attendant_availability").set({ status: "away" }).where("organization_id", "=", orgId).execute();
+    await deliver("message.any", inbound("R53", "5511987650053@c.us", "Oi?"));
+    await drain(4, ["conversation.distribute"]);
+    const last = await db()
+      .selectFrom("conversations")
+      .select(["assignee_kind", "sector_id"])
+      .where("organization_id", "=", orgId)
+      .orderBy("created_at", "desc")
+      .limit(1)
+      .executeTakeFirstOrThrow();
+    expect(last).toEqual({ assignee_kind: null, sector_id: sector.id });
+
+    // Alguém volta: a fila é distribuída.
+    await db().updateTable("attendant_availability").set({ status: "online" }).where("user_id", "=", SEED.a.agent).where("organization_id", "=", orgId).execute();
+    await drain(4, ["conversation.distribute"]);
+    const after = await db()
+      .selectFrom("conversations")
+      .select("assignee_user_id")
+      .where("organization_id", "=", orgId)
+      .where("assignee_kind", "is", null)
+      .execute();
+    expect(after).toEqual([]);
+  });
+});
+
+describe("retenção de mídia (media.cleanup)", () => {
+  it.skipIf(!hasStorage)("apaga do Storage a mídia mais antiga que a retenção e mantém a mensagem", async () => {
+    await deliver("message.any", inbound("X1", "5511987650060@c.us", "foto antiga"));
+    const conv = await onlyConversation();
+    const path = `${orgId}/${conv.id}/antiga.jpg`;
+    const bucket = await mediaBucket();
+    const up = await bucket.upload(path, Buffer.from([1, 2, 3]), { contentType: "image/jpeg", upsert: true });
+    expect(up.error).toBeNull();
+    const old = await db()
+      .insertInto("messages")
+      .values({
+        organization_id: orgId,
+        conversation_id: conv.id,
+        channel_session_id: channelId,
+        direction: "in",
+        type: "image",
+        media_status: "ready",
+        media_path: path,
+        media_mime: "image/jpeg",
+        status: "received",
+        sent_via: "contact",
+        sent_at: new Date(Date.now() - 10 * 86_400_000),
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    await db().updateTable("organizations").set({ media_retention_days: 7 }).where("id", "=", orgId).execute();
+    await sql`select app.enqueue_job(null, 'media.cleanup', '{}'::jsonb, null)`.execute(db());
+    await drain(4, ["media.cleanup"]);
+
+    const m = await db().selectFrom("messages").select(["media_status", "media_path"]).where("id", "=", old.id).executeTakeFirstOrThrow();
+    expect(m).toEqual({ media_status: "expired", media_path: null });
+    const { data } = await bucket.list(`${orgId}/${conv.id}`);
+    expect((data ?? []).some((f) => f.name === "antiga.jpg")).toBe(false);
   });
 });

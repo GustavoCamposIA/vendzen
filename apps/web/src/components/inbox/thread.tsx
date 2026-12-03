@@ -2,40 +2,68 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
   AlertCircleIcon,
   ArrowLeftIcon,
+  BanIcon,
   CheckCheckIcon,
   CheckIcon,
   ClockIcon,
   FileTextIcon,
+  MoreHorizontalIcon,
   PaperclipIcon,
   ReplyIcon,
   SendIcon,
+  StickyNoteIcon,
   XIcon,
 } from "lucide-react";
-import { MESSAGE_MAX_CHARS } from "@leadify/core";
+import { MESSAGE_MAX_CHARS, renderQuickReply, SNOOZE_OPTIONS } from "@leadify/core";
+import { FormDialog, SelectField, TextareaField } from "@/components/form";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { initialActionState } from "@/lib/action-state";
-import { formatChatTime, formatDateTime } from "@/lib/datetime";
+import { formatChatTime, formatDateTime, formatWaiting, isFuture } from "@/lib/datetime";
 import {
   loadOlderMessagesAction,
+  optOutAction,
   retryMessageAction,
+  saveDraftAction,
   sendMessageAction,
+  snoozeConversationAction,
+  transferConversationAction,
   updateConversationAction,
 } from "@/app/(app)/atendimento/actions";
-import type { ConversationDetail, MessageItem } from "@/server/services/conversations";
+import type { AssignmentEventItem, ConversationDetail, MessageItem, NoteItem } from "@/server/services/conversations";
+
+type Option = { id: string; name: string };
+type QuickReplyOption = { id: string; shortcut: string; title: string; body: string };
 
 type Props = {
   conversation: ConversationDetail;
   messages: MessageItem[];
+  notes: NoteItem[];
+  events: AssignmentEventItem[];
   beforeCursor: string | null;
   timezone: string;
+  orgName: string;
   userId: string;
+  userName: string;
   canReply: boolean;
+  canRevokeOptOut: boolean;
+  sectors: Option[];
+  attendants: (Option & { status: string })[];
+  quickReplies: QuickReplyOption[];
+  optOut: { source: string; created_at: Date | string } | null;
   backHref: string;
 };
 
@@ -50,14 +78,40 @@ const TYPE_LABELS: Record<string, string> = {
   unsupported: "Mensagem não suportada",
 };
 
+const STATUS_LABELS: Record<string, string> = { online: "disponível", away: "ausente", offline: "offline" };
+
 function quoteText(type: string | null, body: string | null) {
   if (body) return body;
   return type ? (TYPE_LABELS[type] ?? "Mensagem") : "Mensagem";
 }
 
-export function Thread({ conversation, messages, beforeCursor, timezone, userId, canReply, backHref }: Props) {
+type Entry =
+  | { kind: "message"; at: number; id: string; m: MessageItem }
+  | { kind: "note"; at: number; id: string; n: NoteItem }
+  | { kind: "event"; at: number; id: string; e: AssignmentEventItem };
+
+function mergeById<T extends { id: string }>(a: T[], b: T[]): T[] {
+  const seen = new Set(b.map((x) => x.id));
+  return [...a.filter((x) => !seen.has(x.id)), ...b];
+}
+
+function timeline(messages: MessageItem[], notes: NoteItem[], events: AssignmentEventItem[]): Entry[] {
+  const entries: Entry[] = [
+    ...messages.map((m) => ({ kind: "message" as const, at: new Date(m.sent_at).getTime(), id: m.id, m })),
+    ...notes.map((n) => ({ kind: "note" as const, at: new Date(n.created_at).getTime(), id: n.id, n })),
+    ...events.map((e) => ({ kind: "event" as const, at: new Date(e.created_at).getTime(), id: e.id, e })),
+  ];
+  return entries.sort((x, y) => x.at - y.at || (x.id < y.id ? -1 : 1));
+}
+
+export function Thread(props: Props) {
+  const { conversation, messages, notes, events, beforeCursor, timezone, userId, canReply, backHref } = props;
   const router = useRouter();
-  const [older, setOlder] = useState<MessageItem[]>([]);
+  const [older, setOlder] = useState<{ messages: MessageItem[]; notes: NoteItem[]; events: AssignmentEventItem[] }>({
+    messages: [],
+    notes: [],
+    events: [],
+  });
   const [cursor, setCursor] = useState(beforeCursor);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [replyTo, setReplyTo] = useState<MessageItem | null>(null);
@@ -70,7 +124,7 @@ export function Thread({ conversation, messages, beforeCursor, timezone, userId,
   const [shownId, setShownId] = useState(conversation.id);
   if (shownId !== conversation.id) {
     setShownId(conversation.id);
-    setOlder([]);
+    setOlder({ messages: [], notes: [], events: [] });
     setCursor(beforeCursor);
     setReplyTo(null);
   }
@@ -85,13 +139,17 @@ export function Thread({ conversation, messages, beforeCursor, timezone, userId,
     }
   }
 
-  const all = [...older.filter((o) => !messages.some((m) => m.id === o.id)), ...messages];
+  const entries = timeline(
+    mergeById(older.messages, messages),
+    mergeById(older.notes, notes),
+    mergeById(older.events, events),
+  );
 
-  // Rola para o fim ao abrir e quando chega mensagem (se a pessoa já estava no fim).
+  // Rola para o fim ao abrir e quando chega algo novo (se a pessoa já estava no fim).
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el && stickToBottom.current) el.scrollTop = el.scrollHeight;
-  }, [messages, conversation.id]);
+  }, [messages, notes, events, conversation.id]);
 
   // Abriu a conversa com não lidas: marca como lida (o sinal recarrega a lista).
   useEffect(() => {
@@ -117,18 +175,22 @@ export function Thread({ conversation, messages, beforeCursor, timezone, userId,
       return;
     }
     stickToBottom.current = false;
-    setOlder((prev) => [...res.items!, ...prev]);
+    setOlder((prev) => ({
+      messages: [...res.items!, ...prev.messages],
+      notes: [...(res.notes ?? []), ...prev.notes],
+      events: [...(res.events ?? []), ...prev.events],
+    }));
     setCursor(res.before_cursor ?? null);
     requestAnimationFrame(() => {
       if (el) el.scrollTop = el.scrollHeight - prevHeight;
     });
   }
 
-  function update(input: { status?: "open" | "resolved"; assignee_user_id?: string | null }, ok: string) {
+  function run(fn: () => Promise<{ ok: boolean; error?: string; message?: string }>, ok?: string) {
     startTransition(async () => {
-      const res = await updateConversationAction(conversation.id, input);
+      const res = await fn();
       if (!res.ok) toast.error(res.error ?? "Não foi possível atualizar.");
-      else toast.success(ok);
+      else if (ok || res.message) toast.success(ok ?? res.message!);
       router.refresh();
     });
   }
@@ -136,6 +198,16 @@ export function Thread({ conversation, messages, beforeCursor, timezone, userId,
   const mine = conversation.assignee_user_id === userId;
   const resolved = conversation.status === "resolved" || conversation.status === "closed";
   const channelDown = conversation.channel_status !== "working";
+  const snoozed = !resolved && isFuture(conversation.snooze_until);
+  const waiting = !resolved ? formatWaiting(conversation.awaiting_since) : null;
+
+  const details = [
+    conversation.channel_name,
+    conversation.assignee_name ? `Com ${mine ? "você" : conversation.assignee_name}` : "Sem responsável",
+    conversation.sector_name ? `Setor ${conversation.sector_name}` : null,
+    !conversation.assignee_name && conversation.queue_position ? `${conversation.queue_position}º na fila` : null,
+    resolved ? "Resolvida" : null,
+  ].filter(Boolean);
 
   return (
     <section aria-label={`Conversa com ${conversation.contact_name}`} className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -145,36 +217,149 @@ export function Thread({ conversation, messages, beforeCursor, timezone, userId,
             <ArrowLeftIcon aria-hidden />
           </Link>
         </Button>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-[1_1_12rem]">
           <h1 className="truncate text-base font-semibold">{conversation.contact_name}</h1>
-          <p className="text-muted-foreground truncate text-xs">
-            {conversation.channel_name} · {conversation.assignee_name ? `Com ${mine ? "você" : conversation.assignee_name}` : "Sem responsável"}
-            {resolved ? " · Resolvida" : ""}
+          <p className="text-muted-foreground line-clamp-2 text-xs">
+            {details.join(" · ")}
+            {waiting ? (
+              <span suppressHydrationWarning> · aguardando há {waiting}</span>
+            ) : null}
+            {snoozed ? ` · adiada até ${formatDateTime(conversation.snooze_until, timezone)}` : null}
           </p>
         </div>
         {canReply ? (
           <div className="flex flex-wrap gap-1">
             {!mine ? (
-              <Button size="sm" variant="outline" disabled={pending} onClick={() => update({ assignee_user_id: userId }, "Conversa é sua agora.")}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={pending}
+                onClick={() => run(() => updateConversationAction(conversation.id, { assignee_user_id: userId }), "Conversa é sua agora.")}
+              >
                 Assumir
               </Button>
             ) : (
-              <Button size="sm" variant="ghost" disabled={pending} onClick={() => update({ assignee_user_id: null }, "Conversa liberada.")}>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={pending}
+                onClick={() => run(() => updateConversationAction(conversation.id, { assignee_user_id: null }), "Conversa liberada.")}
+              >
                 Soltar
               </Button>
             )}
+            <FormDialog
+              action={transferConversationAction}
+              title="Transferir conversa"
+              description="Escolha a pessoa, o setor ou os dois. O motivo fica no histórico da conversa."
+              trigger="Transferir"
+              triggerVariant="outline"
+              triggerSize="sm"
+              submitLabel="Transferir"
+            >
+              <input type="hidden" name="conversation_id" value={conversation.id} />
+              <SelectField
+                label="Para quem"
+                name="user_id"
+                placeholder="Ninguém (fila do setor)"
+                defaultValue=""
+                options={props.attendants
+                  .filter((a) => a.id !== conversation.assignee_user_id)
+                  .map((a) => ({ value: a.id, label: `${a.name} (${STATUS_LABELS[a.status] ?? a.status})` }))}
+              />
+              <SelectField
+                label="Setor"
+                name="sector_id"
+                placeholder={conversation.sector_name ? `Manter (${conversation.sector_name})` : "Sem setor"}
+                defaultValue=""
+                options={props.sectors.filter((s) => s.id !== conversation.sector_id).map((s) => ({ value: s.id, label: s.name }))}
+              />
+              <TextareaField label="Motivo (opcional)" name="reason" rows={2} maxLength={500} />
+            </FormDialog>
+            {!resolved ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="sm" variant="outline" disabled={pending}>
+                    <ClockIcon aria-hidden /> Adiar
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuLabel>Adiar até</DropdownMenuLabel>
+                  {SNOOZE_OPTIONS.map((o) => (
+                    <DropdownMenuItem
+                      key={o.value}
+                      onSelect={() => run(() => snoozeConversationAction(conversation.id, o.value), `Conversa adiada (${o.label.toLowerCase()}).`)}
+                    >
+                      {o.label}
+                    </DropdownMenuItem>
+                  ))}
+                  {snoozed ? (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onSelect={() => run(() => snoozeConversationAction(conversation.id, null), "Conversa de volta à lista.")}>
+                        Desfazer adiamento
+                      </DropdownMenuItem>
+                    </>
+                  ) : null}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
             {resolved ? (
-              <Button size="sm" variant="outline" disabled={pending} onClick={() => update({ status: "open" }, "Conversa reaberta.")}>
+              <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => updateConversationAction(conversation.id, { status: "open" }), "Conversa reaberta.")}>
                 Reabrir
               </Button>
             ) : (
-              <Button size="sm" disabled={pending} onClick={() => update({ status: "resolved" }, "Conversa resolvida.")}>
+              <Button size="sm" disabled={pending} onClick={() => run(() => updateConversationAction(conversation.id, { status: "resolved" }), "Conversa resolvida.")}>
                 Resolver
               </Button>
             )}
+            {!props.optOut && !conversation.contact_anonymized_at ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="icon" variant="ghost" className="size-8" aria-label="Mais ações" disabled={pending}>
+                    <MoreHorizontalIcon aria-hidden />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      if (window.confirm(`${conversation.contact_name} não vai mais receber mensagens por WhatsApp. Continuar?`)) {
+                        run(() => optOutAction(conversation.contact_id, conversation.id, false));
+                      }
+                    }}
+                  >
+                    <BanIcon aria-hidden /> Marcar como “não quer receber”
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
           </div>
         ) : null}
       </header>
+
+      {props.optOut ? (
+        <div role="status" className="flex flex-wrap items-center gap-2 border-b bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          <BanIcon className="size-4 shrink-0" aria-hidden />
+          <p className="flex-1">
+            {props.optOut.source === "stop" ? "O contato pediu para parar" : "O contato foi marcado como “não quer receber”"} em{" "}
+            {formatDateTime(props.optOut.created_at, timezone)}. Mensagens para ele não são enviadas.
+          </p>
+          {props.canRevokeOptOut ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={pending}
+              onClick={() => {
+                if (window.confirm("Reverter só com o consentimento do contato. Ele volta a receber mensagens. Continuar?")) {
+                  run(() => optOutAction(conversation.contact_id, conversation.id, true));
+                }
+              }}
+            >
+              Reverter
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
 
       <div ref={scroller} onScroll={onScroll} className="bg-muted/30 min-h-0 flex-1 overflow-y-auto px-3 py-4" tabIndex={0} aria-label="Mensagens">
         {cursor ? (
@@ -184,11 +369,17 @@ export function Thread({ conversation, messages, beforeCursor, timezone, userId,
             </Button>
           </div>
         ) : null}
-        {all.length === 0 ? <p className="text-muted-foreground py-10 text-center text-sm">Nenhuma mensagem ainda. Escreva a primeira.</p> : null}
+        {entries.length === 0 ? <p className="text-muted-foreground py-10 text-center text-sm">Nenhuma mensagem ainda. Escreva a primeira.</p> : null}
         <ol className="grid gap-2">
-          {all.map((m) => (
-            <Bubble key={m.id} m={m} timezone={timezone} canReply={canReply} onReply={() => setReplyTo(m)} />
-          ))}
+          {entries.map((e) =>
+            e.kind === "message" ? (
+              <Bubble key={e.id} m={e.m} timezone={timezone} canReply={canReply} onReply={() => setReplyTo(e.m)} />
+            ) : e.kind === "note" ? (
+              <NoteRow key={e.id} n={e.n} timezone={timezone} userId={userId} />
+            ) : (
+              <EventRow key={e.id} e={e.e} timezone={timezone} />
+            ),
+          )}
         </ol>
       </div>
       <p className="sr-only" aria-live="polite" role="status">
@@ -197,15 +388,21 @@ export function Thread({ conversation, messages, beforeCursor, timezone, userId,
 
       {canReply ? (
         <Composer
+          key={conversation.id}
           conversationId={conversation.id}
+          initialDraft={conversation.draft}
           replyTo={replyTo}
           onClearReply={() => setReplyTo(null)}
-          disabledReason={
+          quickReplies={props.quickReplies}
+          vars={{ contactName: conversation.contact_name, attendantName: props.userName, organizationName: props.orgName }}
+          blockedReason={
             conversation.channel_archived_at
               ? "A conexão desta conversa foi removida."
               : conversation.contact_anonymized_at
                 ? "Contato anonimizado."
-                : null
+                : props.optOut
+                  ? "O contato não quer receber mensagens."
+                  : null
           }
           warning={channelDown ? "O número está desconectado: a mensagem fica na fila até reconectar ou falha." : null}
           onSent={() => {
@@ -221,11 +418,53 @@ export function Thread({ conversation, messages, beforeCursor, timezone, userId,
   );
 }
 
+function NoteRow({ n, timezone, userId }: { n: NoteItem; timezone: string; userId: string }) {
+  return (
+    <li className="flex justify-center">
+      <div className="w-full max-w-[min(90%,40rem)] rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+        <p className="mb-1 flex items-center gap-1 text-xs font-medium">
+          <StickyNoteIcon className="size-3.5" aria-hidden />
+          Nota interna · {n.author_id === userId ? "você" : (n.author_name ?? "Equipe")}
+        </p>
+        <p className="break-words whitespace-pre-wrap">{n.body}</p>
+        <p className="mt-1 text-right text-[11px] opacity-80">
+          <time dateTime={new Date(n.created_at).toISOString()}>{formatDateTime(n.created_at, timezone)}</time>
+        </p>
+      </div>
+    </li>
+  );
+}
+
+function describeEvent(e: AssignmentEventItem): string {
+  const actor = e.actor_kind === "system" || e.actor_kind === "automation" ? null : (e.actor_name ?? "Alguém");
+  const to = e.to_user_name ?? "um atendente";
+  let text: string;
+  if (e.to_user_id && e.to_user_id === e.actor_id) text = `${actor} assumiu a conversa`;
+  else if (e.to_user_id) text = actor ? `${actor} transferiu para ${to}` : `Distribuída para ${to}`;
+  else if (e.from_user_id && e.from_user_id === e.actor_id && !e.to_sector_id) text = `${actor} soltou a conversa`;
+  else if (e.from_user_id) text = actor ? `${actor} devolveu para a fila` : "Devolvida para a fila";
+  else text = actor ? `${actor} moveu a conversa` : "Conversa movida";
+  if (e.to_sector_id && e.to_sector_id !== e.from_sector_id) text += ` · setor ${e.to_sector_name ?? ""}`;
+  return text;
+}
+
+function EventRow({ e, timezone }: { e: AssignmentEventItem; timezone: string }) {
+  return (
+    <li className="text-muted-foreground flex justify-center px-4 text-center text-xs">
+      <p>
+        {describeEvent(e)}
+        {e.reason ? ` — “${e.reason}”` : ""} ·{" "}
+        <time dateTime={new Date(e.created_at).toISOString()}>{formatDateTime(e.created_at, timezone)}</time>
+      </p>
+    </li>
+  );
+}
+
 function StatusIcon({ m }: { m: MessageItem }) {
   if (m.direction !== "out") return null;
   const map: Record<string, { icon: React.ReactNode; label: string }> = {
     queued: { icon: <ClockIcon className="size-3.5" aria-hidden />, label: "Na fila" },
-    held: { icon: <ClockIcon className="size-3.5" aria-hidden />, label: "Retida" },
+    held: { icon: <ClockIcon className="size-3.5 text-amber-600" aria-hidden />, label: "Retida" },
     sent: { icon: <CheckIcon className="size-3.5" aria-hidden />, label: "Enviada" },
     delivered: { icon: <CheckCheckIcon className="size-3.5" aria-hidden />, label: "Entregue" },
     read: { icon: <CheckCheckIcon className="size-3.5 text-sky-600 dark:text-sky-400" aria-hidden />, label: "Lida" },
@@ -245,6 +484,7 @@ function Media({ m }: { m: MessageItem }) {
   const src = `/api/media/${m.id}`;
   if (m.media_status === "pending") return <p className="text-muted-foreground text-xs italic">Baixando {TYPE_LABELS[m.type]?.toLowerCase() ?? "mídia"}…</p>;
   if (m.media_status === "failed") return <p className="text-muted-foreground text-xs italic">{TYPE_LABELS[m.type] ?? "Mídia"} indisponível.</p>;
+  if (m.media_status === "expired") return <p className="text-muted-foreground text-xs italic">{TYPE_LABELS[m.type] ?? "Mídia"} removida pela política de retenção.</p>;
   if (m.media_status !== "ready") return null;
   if (m.type === "image" || m.type === "sticker") {
     return (
@@ -275,7 +515,7 @@ function Bubble({ m, timezone, canReply, onReply }: { m: MessageItem; timezone: 
     <li className={`group flex ${out ? "justify-end" : "justify-start"}`}>
       <div
         className={`relative max-w-[min(80%,36rem)] rounded-lg px-3 py-2 text-sm shadow-xs ${
-          out ? "bg-primary/10 dark:bg-primary/20" : "bg-card border"
+          out ? "bg-bubble-out" : "bg-card border"
         } ${m.status === "failed" ? "ring-destructive/50 ring-1" : ""}`}
       >
         {m.reply_to_id ? (
@@ -301,6 +541,9 @@ function Bubble({ m, timezone, canReply, onReply }: { m: MessageItem; timezone: 
           </time>
           <StatusIcon m={m} />
         </div>
+        {m.status === "held" && m.held_reason ? (
+          <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">Retida: {m.held_reason}</p>
+        ) : null}
         {reactions.length ? (
           <span className="bg-background absolute -bottom-3 right-2 rounded-full border px-1 text-xs" aria-label={`Reações: ${reactions.join(" ")}`}>
             {reactions.join(" ")}
@@ -345,18 +588,26 @@ function Bubble({ m, timezone, canReply, onReply }: { m: MessageItem; timezone: 
   );
 }
 
+const DRAFT_DELAY_MS = 800;
+
 function Composer({
   conversationId,
+  initialDraft,
   replyTo,
   onClearReply,
-  disabledReason,
+  quickReplies,
+  vars,
+  blockedReason,
   warning,
   onSent,
 }: {
   conversationId: string;
+  initialDraft: string;
   replyTo: MessageItem | null;
   onClearReply: () => void;
-  disabledReason: string | null;
+  quickReplies: QuickReplyOption[];
+  vars: { contactName: string; attendantName: string; organizationName: string };
+  blockedReason: string | null;
   warning: string | null;
   onSent: () => void;
 }) {
@@ -364,12 +615,34 @@ function Composer({
   const form = useRef<HTMLFormElement>(null);
   const text = useRef<HTMLTextAreaElement>(null);
   const [fileName, setFileName] = useState<string | null>(null);
+  const [value, setValue] = useState(initialDraft);
+  const [mode, setMode] = useState<"message" | "note">(blockedReason ? "note" : "message");
+  const [active, setActive] = useState(0);
+  const [dismissedFor, setDismissedFor] = useState<string | null>(null);
   const handled = useRef(state);
+  const savedDraft = useRef(initialDraft);
+  const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const listId = useId();
 
+  const effectiveMode = blockedReason ? "note" : mode;
+
+  // Enviado: limpa o campo (ajuste durante a renderização; efeitos colaterais logo abaixo).
+  const [clearedFor, setClearedFor] = useState(state);
+  if (clearedFor !== state) {
+    setClearedFor(state);
+    if (state.ok) {
+      setValue("");
+      setFileName(null);
+    }
+  }
+
+  // Declarado antes do rascunho: zera o "já salvo" antes de o efeito do rascunho comparar.
   useEffect(() => {
     if (handled.current === state) return;
     handled.current = state;
     if (state.ok) {
+      // O servidor apagou o rascunho junto com o envio.
+      savedDraft.current = "";
       form.current?.reset();
       onSent();
       text.current?.focus();
@@ -378,14 +651,105 @@ function Composer({
     }
   }, [state, onSent]);
 
-  if (disabledReason) return <p className="text-muted-foreground border-t p-3 text-center text-sm">{disabledReason}</p>;
+  // Rascunho: salva sozinho depois de uma pausa na digitação.
+  useEffect(() => {
+    if (value === savedDraft.current) return;
+    draftTimer.current = setTimeout(() => {
+      savedDraft.current = value;
+      void saveDraftAction(conversationId, value);
+    }, DRAFT_DELAY_MS);
+    return () => {
+      if (draftTimer.current) clearTimeout(draftTimer.current);
+    };
+  }, [value, conversationId]);
+
+  // "/atalho": lista de respostas rápidas enquanto o texto for só a barra + atalho.
+  const slash = effectiveMode === "message" ? /^\/([\p{L}0-9_-]*)$/u.exec(value) : null;
+  const query = slash?.[1]?.toLowerCase() ?? null;
+  const matches =
+    query === null || dismissedFor === value
+      ? []
+      : quickReplies.filter((q) => q.shortcut.startsWith(query) || q.title.toLowerCase().includes(query)).slice(0, 8);
+  const open = matches.length > 0;
+  const activeIndex = Math.min(active, Math.max(0, matches.length - 1));
+
+  function apply(q: QuickReplyOption) {
+    setValue(renderQuickReply(q.body, vars));
+    setActive(0);
+    requestAnimationFrame(() => {
+      const el = text.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      }
+    });
+  }
+
+  function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (open) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setActive((activeIndex + 1) % matches.length);
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setActive((activeIndex - 1 + matches.length) % matches.length);
+        return;
+      }
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        apply(matches[activeIndex]!);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setDismissedFor(value);
+        return;
+      }
+    }
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      if (!sending) form.current?.requestSubmit();
+    }
+  }
+
+  const note = effectiveMode === "note";
 
   return (
-    <form ref={form} action={action} onReset={() => setFileName(null)} className="grid gap-2 border-t p-3">
+    <form
+      ref={form}
+      action={action}
+      onSubmit={() => {
+        // O envio apaga o rascunho no servidor: não deixa um salvamento atrasado recriá-lo.
+        if (draftTimer.current) clearTimeout(draftTimer.current);
+        savedDraft.current = value;
+      }}
+      className="grid gap-2 border-t p-3"
+    >
       <input type="hidden" name="conversation_id" value={conversationId} />
-      <input type="hidden" name="reply_to_id" value={replyTo?.id ?? ""} />
-      {warning ? <p className="text-xs text-amber-700 dark:text-amber-400">{warning}</p> : null}
-      {replyTo ? (
+      <input type="hidden" name="mode" value={effectiveMode} />
+      <input type="hidden" name="reply_to_id" value={note ? "" : (replyTo?.id ?? "")} />
+      <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Tipo de texto">
+        <Button
+          type="button"
+          size="sm"
+          variant={note ? "ghost" : "secondary"}
+          className="h-7"
+          aria-pressed={!note}
+          disabled={Boolean(blockedReason)}
+          onClick={() => setMode("message")}
+        >
+          Mensagem
+        </Button>
+        <Button type="button" size="sm" variant={note ? "secondary" : "ghost"} className="h-7" aria-pressed={note} onClick={() => setMode("note")}>
+          <StickyNoteIcon aria-hidden /> Nota interna
+        </Button>
+        {blockedReason ? <span className="text-muted-foreground text-xs">{blockedReason} Só notas internas.</span> : null}
+        {!note && quickReplies.length ? <span className="text-muted-foreground ml-auto hidden text-xs sm:inline">Digite / para respostas rápidas</span> : null}
+      </div>
+      {warning && !note ? <p className="text-xs text-amber-700 dark:text-amber-400">{warning}</p> : null}
+      {replyTo && !note ? (
         <div className="bg-muted flex items-start gap-2 rounded px-2 py-1 text-xs">
           <ReplyIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           <p className="line-clamp-2 flex-1">
@@ -396,43 +760,77 @@ function Composer({
           </Button>
         </div>
       ) : null}
-      {fileName ? (
+      {fileName && !note ? (
         <p className="text-muted-foreground flex items-center gap-1 text-xs">
           <PaperclipIcon className="size-3.5" aria-hidden /> {fileName}
         </p>
       ) : null}
-      <div className="flex items-end gap-2">
-        <label className="hover:bg-muted focus-within:ring-ring/50 inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md focus-within:ring-3">
-          <PaperclipIcon className="size-4" aria-hidden />
-          <span className="sr-only">Anexar arquivo</span>
-          <input
-            type="file"
-            name="file"
-            className="sr-only"
-            accept="image/jpeg,image/png,image/webp,audio/*,video/mp4,application/pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip"
-            onChange={(e) => setFileName(e.target.files?.[0]?.name ?? null)}
-          />
-        </label>
+      <div className="relative flex items-end gap-2">
+        {open ? (
+          <ul
+            id={listId}
+            role="listbox"
+            aria-label="Respostas rápidas"
+            className="bg-popover text-popover-foreground absolute bottom-full left-0 z-10 mb-2 max-h-64 w-full max-w-md overflow-y-auto rounded-md border p-1 shadow-md"
+          >
+            {matches.map((q, i) => (
+              <li
+                key={q.id}
+                id={`${listId}-${i}`}
+                role="option"
+                aria-selected={i === activeIndex}
+                className={`cursor-pointer rounded px-2 py-1.5 text-sm ${i === activeIndex ? "bg-accent text-accent-foreground" : ""}`}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  apply(q);
+                }}
+                onMouseEnter={() => setActive(i)}
+              >
+                <span className="font-mono text-xs">/{q.shortcut}</span> <span className="font-medium">{q.title}</span>
+                <span className="text-muted-foreground line-clamp-1 text-xs">{q.body}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {!note ? (
+          <label className="hover:bg-muted focus-within:ring-ring/50 inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md focus-within:ring-3">
+            <PaperclipIcon className="size-4" aria-hidden />
+            <span className="sr-only">Anexar arquivo</span>
+            <input
+              type="file"
+              name="file"
+              className="sr-only"
+              accept="image/jpeg,image/png,image/webp,audio/*,video/mp4,application/pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip"
+              onChange={(e) => setFileName(e.target.files?.[0]?.name ?? null)}
+            />
+          </label>
+        ) : null}
         <Textarea
           ref={text}
           name="body"
           rows={1}
-          maxLength={MESSAGE_MAX_CHARS}
-          placeholder="Mensagem"
-          title="Enter envia, Shift+Enter quebra a linha"
-          aria-label="Mensagem"
-          className="max-h-40 min-h-9 resize-none"
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              if (!sending) form.current?.requestSubmit();
-            }
+          value={value}
+          onChange={(e) => {
+            setValue(e.target.value);
+            setActive(0);
           }}
+          maxLength={note ? 4000 : MESSAGE_MAX_CHARS}
+          placeholder={note ? "Nota interna (só a equipe vê)" : "Mensagem"}
+          title="Enter envia, Shift+Enter quebra a linha"
+          aria-label={note ? "Nota interna" : "Mensagem"}
+          aria-autocomplete={quickReplies.length && !note ? "list" : undefined}
+          aria-controls={open ? listId : undefined}
+          aria-activedescendant={open ? `${listId}-${activeIndex}` : undefined}
+          className={`max-h-40 min-h-9 resize-none ${note ? "border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/40" : ""}`}
+          onKeyDown={onKeyDown}
         />
-        <Button type="submit" size="icon" disabled={sending} aria-label="Enviar mensagem">
-          <SendIcon aria-hidden />
+        <Button type="submit" size="icon" disabled={sending} aria-label={note ? "Salvar nota interna" : "Enviar mensagem"}>
+          {note ? <StickyNoteIcon aria-hidden /> : <SendIcon aria-hidden />}
         </Button>
       </div>
+      <p className="sr-only" aria-live="polite">
+        {open ? `${matches.length} respostas rápidas. Use as setas e Enter.` : ""}
+      </p>
     </form>
   );
 }

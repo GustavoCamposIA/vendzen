@@ -1,4 +1,4 @@
-import { closeDb, listen } from "@leadify/db";
+import { closeDb, listen, sql, withService } from "@leadify/db";
 import { logger } from "./logger";
 import { WORKER_ID, claimJobs, reapStaleJobs, runJob } from "./worker";
 
@@ -44,9 +44,21 @@ async function startListener(): Promise<() => Promise<void>> {
 
 let stopListening: () => Promise<void> = async () => undefined;
 
+/** Jobs diários de plataforma (dedupe pelo dia: rodar de hora em hora não duplica). */
+async function scheduleDailyJobs() {
+  await withService("worker:schedule", (trx) =>
+    sql`select app.enqueue_job(null, 'media.cleanup', '{}'::jsonb, 'media.cleanup:' || to_char(now(), 'YYYY-MM-DD'))`.execute(trx),
+  );
+}
+
 async function loop() {
   let lastReap = 0;
+  let lastSchedule = 0;
   while (!stopping) {
+    if (Date.now() - lastSchedule > 3_600_000) {
+      lastSchedule = Date.now();
+      await scheduleDailyJobs().catch((err) => logger.warn({ err: (err as Error).message }, "falha ao agendar jobs diários"));
+    }
     if (Date.now() - lastReap > 60_000) {
       lastReap = Date.now();
       const reaped = await reapStaleJobs().catch(() => 0);

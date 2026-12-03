@@ -11,7 +11,10 @@ import { formatDateTime } from "@/lib/datetime";
 import { requireOrg } from "@/server/session";
 import { orgPrefs } from "@/server/services/crm-common";
 import { getConversation, listMessages } from "@/server/services/conversations";
+import { contactOptOut } from "@/server/services/opt-outs";
 import { listPipelines } from "@/server/services/pipelines";
+import { listQuickReplies } from "@/server/services/quick-replies";
+import { listAttendants, listSectors } from "@/server/services/sectors";
 import { createLeadAction } from "../../crm/actions";
 
 export const metadata = { title: "Conversa" };
@@ -32,10 +35,15 @@ export default async function ConversationPage({
     if (isAppError(e) && e.code === "not_found") notFound();
     throw e;
   });
-  const [page, prefs, pipelines] = await Promise.all([
+  const canReply = can(ctx.role, "inbox.reply");
+  const [page, prefs, pipelines, sectors, attendants, quickReplies, optOut] = await Promise.all([
     listMessages(ctx, id, { limit: 50 }),
     orgPrefs(ctx),
     can(ctx.role, "leads.write") ? listPipelines(ctx) : Promise.resolve([]),
+    canReply ? listSectors(ctx) : Promise.resolve([]),
+    canReply ? listAttendants(ctx) : Promise.resolve([]),
+    canReply ? listQuickReplies(ctx) : Promise.resolve([]),
+    contactOptOut(ctx, conversation.contact_id),
   ]);
   const backParams = new URLSearchParams(Object.entries(sp).filter(([k, v]) => k !== "cursor" && typeof v === "string" && v) as [string, string][]);
   const backHref = backParams.size ? `/atendimento?${backParams}` : "/atendimento";
@@ -45,10 +53,19 @@ export default async function ConversationPage({
       <Thread
         conversation={conversation}
         messages={page.items}
+        notes={page.notes}
+        events={page.events}
         beforeCursor={page.before_cursor}
         timezone={prefs.timezone}
+        orgName={prefs.name}
         userId={user.id}
-        canReply={can(ctx.role, "inbox.reply")}
+        userName={user.fullName || user.email}
+        canReply={canReply}
+        canRevokeOptOut={can(ctx.role, "opt_outs.revoke")}
+        sectors={sectors.map((s) => ({ id: s.id, name: s.name }))}
+        attendants={attendants.map((a) => ({ id: a.user_id, name: a.name, status: a.status }))}
+        quickReplies={quickReplies.map((q) => ({ id: q.id, shortcut: q.shortcut, title: q.title, body: q.body }))}
+        optOut={optOut ? { source: optOut.source, created_at: optOut.created_at } : null}
         backHref={backHref}
       />
       <aside aria-label="Contato" className="hidden w-72 shrink-0 overflow-y-auto border-l p-4 text-sm xl:block">

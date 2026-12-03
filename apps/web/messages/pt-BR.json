@@ -1,7 +1,13 @@
 {
   "app": {
     "name": "Leadify",
-    "tagline": "Vendas com pessoas e agentes de IA, no WhatsApp."
+    "tagline": "Vendas com pessoas e agentes de IA, no WhatsApp.",
+    "headline": "Venda mais pelo WhatsApp",
+    "benefits": {
+      "inbox": "Inbox compartilhada em tempo real",
+      "pipeline": "Funil de vendas visual",
+      "ai": "Agentes de IA no atendimento"
+    }
   },
   "nav": {
     "home": "Início",
@@ -24,6 +30,8 @@
     "audit": "Auditoria",
     "orgSettings": "Organização",
     "team": "Equipe",
+    "sectors": "Setores e distribuição",
+    "quickReplies": "Respostas rápidas",
     "pipelines": "Funis",
     "fields": "Campos e etiquetas",
     "apiTokens": "API tokens",

@@ -1,7 +1,7 @@
 import { hostname } from "node:os";
 import { sql, withService, type Job } from "@leadify/db";
 import { logger, scrub } from "./logger";
-import { HANDLERS, PermanentError } from "./jobs";
+import { HANDLERS, PermanentError, RescheduleError } from "./jobs";
 
 /**
  * Worker contínuo (ADR 0003/0008): pega jobs com FOR UPDATE SKIP LOCKED,
@@ -36,8 +36,26 @@ export function backoffSeconds(attempts: number): number {
   return Math.round(base * (0.8 + Math.random() * 0.4));
 }
 
-async function finish(job: Job, outcome: { ok: true } | { ok: false; error: string; permanent: boolean }) {
+type Outcome = { ok: true } | { ok: false; error: string; permanent: boolean } | { reschedule: Date };
+
+async function finish(job: Job, outcome: Outcome) {
   await withService("worker:finish", async (trx) => {
+    if ("reschedule" in outcome) {
+      // Volta para a fila sem gastar tentativa.
+      await trx
+        .updateTable("jobs")
+        .set({
+          status: "pending",
+          locked_at: null,
+          locked_by: null,
+          attempts: Math.max(0, job.attempts - 1),
+          last_error: null,
+          run_at: outcome.reschedule,
+        })
+        .where("id", "=", job.id)
+        .execute();
+      return;
+    }
     if (outcome.ok) {
       await trx
         .updateTable("jobs")
@@ -76,6 +94,11 @@ export async function runJob(job: Job): Promise<void> {
     await finish(job, { ok: true });
     log.info({ ms: Date.now() - started }, "job concluído");
   } catch (e) {
+    if (e instanceof RescheduleError) {
+      await finish(job, { reschedule: e.runAt });
+      log.info({ ms: Date.now() - started, run_at: e.runAt.toISOString(), reason: e.message }, "job reagendado");
+      return;
+    }
     const permanent = e instanceof PermanentError;
     const message = scrub(e instanceof Error ? e.message : String(e));
     log.warn({ ms: Date.now() - started, permanent, err: message }, "job falhou");

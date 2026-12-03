@@ -219,3 +219,58 @@ insert into public.event_log (organization_id, source, channel_session_id, exter
    'session.status', '{"payload":{"status":"STOPPED"}}', now()),
   ('00000000-0000-4000-b000-00000000000b', 'waha', '00000000-0000-4000-f000-0000000000b1', 'seed:session.status:1',
    'session.status', '{"payload":{"status":"STOPPED"}}', now());
+
+-- =============================================================================
+-- Fase 3b · Operação do atendimento. IDs f2… = setores, f3… = respostas rápidas.
+-- Todos começam "offline": o rodízio só distribui quando alguém fica disponível.
+-- =============================================================================
+
+insert into public.sectors (id, organization_id, name, round_robin) values
+  ('00000000-0000-4000-f200-0000000000a1', '00000000-0000-4000-b000-00000000000a', 'Comercial', true),
+  ('00000000-0000-4000-f200-0000000000a2', '00000000-0000-4000-b000-00000000000a', 'Pós-venda', false),
+  ('00000000-0000-4000-f200-0000000000b1', '00000000-0000-4000-b000-00000000000b', 'Vendas', true);
+
+insert into public.sector_members (organization_id, sector_id, user_id, is_supervisor) values
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f200-0000000000a1', '00000000-0000-4000-a000-0000000000a3', false),
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f200-0000000000a1', '00000000-0000-4000-a000-0000000000a2', true),
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f200-0000000000a2', '00000000-0000-4000-a000-0000000000a2', false),
+  ('00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-f200-0000000000b1', '00000000-0000-4000-a000-0000000000b3', false);
+
+insert into public.attendant_availability (organization_id, user_id, status, capacity) values
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-a000-0000000000a3', 'offline', 5),
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-a000-0000000000a2', 'offline', 10),
+  ('00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-a000-0000000000b3', 'offline', 5);
+
+-- Conversa nova nos números do seed entra no setor de vendas de cada tenant.
+update public.channel_sessions set default_sector_id = '00000000-0000-4000-f200-0000000000a1'
+ where id = '00000000-0000-4000-f000-0000000000a1';
+update public.channel_sessions set default_sector_id = '00000000-0000-4000-f200-0000000000b1'
+ where id = '00000000-0000-4000-f000-0000000000b1';
+
+insert into public.conversation_notes (organization_id, conversation_id, author_id, body) values
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f100-0000000000a1', '00000000-0000-4000-a000-0000000000a3',
+   'Paciente prefere horários à tarde. Confirmar convênio antes da avaliação.'),
+  ('00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-f100-0000000000b1', '00000000-0000-4000-a000-0000000000b3',
+   'Cliente quer financiar pela Caixa.');
+
+insert into public.conversation_drafts (organization_id, conversation_id, user_id, body) values
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f100-0000000000a1', '00000000-0000-4000-a000-0000000000a3',
+   'Marina, consegui um horário'),
+  ('00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-f100-0000000000b1', '00000000-0000-4000-a000-0000000000b3',
+   'Rafael, sábado às 10h');
+
+insert into public.quick_replies (id, organization_id, shortcut, title, body, sector_id) values
+  ('00000000-0000-4000-f300-0000000000a1', '00000000-0000-4000-b000-00000000000a', 'ola', 'Boas-vindas',
+   'Olá, {{contato.primeiro_nome}}! Aqui é {{atendente.primeiro_nome}}, da {{organizacao.nome}}. Como posso ajudar?', null),
+  ('00000000-0000-4000-f300-0000000000a2', '00000000-0000-4000-b000-00000000000a', 'endereco', 'Endereço',
+   'Estamos na Rua das Flores, 123 — Centro. Atendemos de segunda a sábado, das 8h às 18h.', null),
+  ('00000000-0000-4000-f300-0000000000a3', '00000000-0000-4000-b000-00000000000a', 'avaliacao', 'Agendar avaliação',
+   'A avaliação é gratuita e leva cerca de 30 minutos. Qual dia fica melhor para você?',
+   '00000000-0000-4000-f200-0000000000a1'),
+  ('00000000-0000-4000-f300-0000000000b1', '00000000-0000-4000-b000-00000000000b', 'visita', 'Agendar visita',
+   'Oi, {{contato.primeiro_nome}}! Posso agendar uma visita ao imóvel. Qual horário fica bom?', null);
+
+-- Opt-outs de exemplo (hash de mentira: não corresponde a nenhum telefone do seed).
+insert into public.opt_outs (organization_id, address_hash, source, reason) values
+  ('00000000-0000-4000-b000-00000000000a', repeat('a', 64), 'manual', 'Exemplo do seed'),
+  ('00000000-0000-4000-b000-00000000000b', repeat('b', 64), 'manual', 'Exemplo do seed');

@@ -84,6 +84,10 @@ export function fromPgError(e: unknown): AppError | null {
   const err = e as { code?: string; hint?: string; constraint?: string };
   const hinted = err.hint ? PG_HINTS[err.hint] : undefined;
   if (hinted) return new AppError(hinted.code, hinted.message);
+  // Regras das nossas funções com mensagem própria (já escrita para a pessoa).
+  const message = (e as { message?: string }).message;
+  if (err.code === "P0001" && err.hint === "validation" && message) return new AppError("validation_failed", message);
+  if (err.code === "P0002") return new AppError("not_found", message || undefined);
   const byConstraint = err.constraint ? PG_CONSTRAINTS[err.constraint] : undefined;
   if (byConstraint && (err.code === "23505" || err.code === "23503")) return new AppError("conflict", byConstraint);
   switch (err.code) {
