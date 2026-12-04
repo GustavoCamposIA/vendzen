@@ -253,9 +253,13 @@ describe("turno com a base", () => {
     await publish([id]);
     await receive("[buscar] estacionamento");
     await turn();
-    const replies = await aiReplies();
-    expect(replies.at(-1)!.body).toContain("Encontrei na base:");
-    expect(replies.at(-1)!.body).toContain("1 hora grátis");
+    // Cada parágrafo é um balão (ADR 0031): a resposta deste turno são os balões depois do eco.
+    const reply = (await aiReplies())
+      .slice(1)
+      .map((r) => r.body)
+      .join("\n\n");
+    expect(reply).toContain("Encontrei na base:");
+    expect(reply).toContain("1 hora grátis");
   });
 });
 
