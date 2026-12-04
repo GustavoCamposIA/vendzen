@@ -239,7 +239,7 @@ export function linkHosts(text: string): string[] {
   return hosts;
 }
 
-/** Domínio permitido: igual ou subdomínio (`agenda.clinica.com.br` vale para `clinica.com.br`). */
+/** Domínio permitido: igual ou subdomínio (`agenda.suaempresa.com.br` vale para `suaempresa.com.br`). */
 export function hostAllowed(host: string, allowedDomains: readonly string[]): boolean {
   const h = host.replace(/^www\./, "");
   return allowedDomains.some((d) => {
@@ -427,7 +427,7 @@ export const AI_TOOL_DEFINITIONS: Record<AiToolName, { name: AiToolName; descrip
       additionalProperties: false,
       required: ["titulo", "funil", "etapa", "valor_centavos", "observacao"],
       properties: {
-        titulo: nullableString("Título curto do lead, ex.: 'Clareamento - Maria'.", 160),
+        titulo: nullableString("Título curto do lead: o que a pessoa quer e o nome dela.", 160),
         funil: nullableString("Nome do funil.", 120),
         etapa: nullableString("Nome da etapa.", 120),
         valor_centavos: { type: ["integer", "null"], description: "Valor estimado em centavos (R$ 150,00 = 15000)." },
@@ -457,7 +457,7 @@ export const AI_TOOL_DEFINITIONS: Record<AiToolName, { name: AiToolName; descrip
       type: "object",
       additionalProperties: false,
       required: ["consulta"],
-      properties: { consulta: { type: "string", description: "O que buscar (ex.: 'preço clareamento', 'convênios aceitos').", maxLength: 300 } },
+      properties: { consulta: { type: "string", description: "O que buscar, em poucas palavras (o assunto da pergunta do cliente).", maxLength: 300 } },
     },
   },
   transferir_para_humano: {
@@ -582,7 +582,7 @@ const domainSchema = z
   .trim()
   .toLowerCase()
   .transform((v) => v.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, ""))
-  .pipe(z.string().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/, "Domínio inválido (ex.: clinica.com.br)."));
+  .pipe(z.string().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/, "Domínio inválido (ex.: suaempresa.com.br)."));
 
 /** Lista de texto (uma por linha ou separada por vírgula) → array. */
 const lineList = <T extends z.ZodType>(item: T, max: number) =>

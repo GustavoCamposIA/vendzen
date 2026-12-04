@@ -116,7 +116,7 @@ export default async function FieldsSettingsPage() {
             <h2 className="text-sm font-semibold">Novo campo</h2>
             <div className="grid gap-3 sm:grid-cols-3">
               <SelectField label="Para" name="entity" defaultValue="contact" options={entities.map(([value, label]) => ({ value, label }))} />
-              <Field label="Rótulo" name="label" required placeholder="Ex.: Convênio" />
+              <Field label="Rótulo" name="label" required />
               <SelectField
                 label="Tipo"
                 name="type"

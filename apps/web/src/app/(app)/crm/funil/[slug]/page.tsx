@@ -80,7 +80,7 @@ export default async function BoardPage({
                 wide
               >
                 <input type="hidden" name="pipeline_id" value={pipeline.id} />
-                <Field label="Título" name="title" required placeholder="Ex.: Implante dentário" />
+                <Field label="Título" name="title" required />
                 <ContactPicker />
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Valor (R$)" name="value" inputMode="decimal" placeholder="0,00" />

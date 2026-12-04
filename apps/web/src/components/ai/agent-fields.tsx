@@ -22,7 +22,7 @@ export function AgentSettingsFields({
 }) {
   return (
     <>
-      <Field label="Nome" name="name" required maxLength={80} defaultValue={initial?.name} placeholder="Assistente da clínica" />
+      <Field label="Nome" name="name" required maxLength={80} defaultValue={initial?.name} />
       <Field label="Descrição (só para a equipe)" name="description" maxLength={500} defaultValue={initial?.description} />
       <SelectField
         label="Ao passar para humano, vai para o setor"
@@ -123,7 +123,6 @@ export function VersionFields({
           name="allowed_domains"
           rows={3}
           defaultValue={g.allowedDomains.join("\n")}
-          placeholder={"clinicasorriso.com.br\nagenda.exemplo.com"}
           hint="Um por linha. Vazio = nenhum link. Resposta com link de fora não é enviada."
         />
         <TextareaField
@@ -131,7 +130,6 @@ export function VersionFields({
           name="blocked_terms"
           rows={3}
           defaultValue={g.blockedTerms.join("\n")}
-          placeholder={"garantido\n100% de cura"}
           hint="Um por linha. Resposta com o termo não é enviada e vai para humano."
         />
       </div>

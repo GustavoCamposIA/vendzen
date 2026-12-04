@@ -134,7 +134,7 @@ export function TestChat({ agentId, versions }: { agentId: string; versions: { i
           rows={2}
           value={text}
           maxLength={4000}
-          placeholder="Oi, quanto custa o clareamento?"
+          placeholder="Escreva como um cliente escreveria"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {

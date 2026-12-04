@@ -106,7 +106,7 @@ export function ChannelFields({
   const stages = options.find((p) => p.id === pipeline)?.stages ?? [];
   return (
     <>
-      <Field label="Nome" name="name" defaultValue={initial?.name ?? ""} placeholder="Ex.: Recepção" required maxLength={80} />
+      <Field label="Nome" name="name" defaultValue={initial?.name ?? ""} required maxLength={80} />
       {sectors.length ? (
         <SelectField
           label="Setor de entrada"

@@ -35,7 +35,7 @@ export function FaqEditor({ initial = [] }: { initial?: { question: string; answ
               <Trash2Icon />
             </Button>
           </div>
-          <Input name="question" defaultValue={row.question} maxLength={500} placeholder="Ex.: Vocês aceitam convênio?" aria-label={`Pergunta ${i + 1}`} />
+          <Input name="question" defaultValue={row.question} maxLength={500} aria-label={`Pergunta ${i + 1}`} />
           <Textarea name="answer" defaultValue={row.answer} maxLength={4000} rows={2} placeholder="Resposta que o agente pode usar" aria-label={`Resposta ${i + 1}`} />
         </div>
       ))}
@@ -115,7 +115,7 @@ export function KnowledgeSearchBox({ sourceIds }: { sourceIds?: string[] }) {
   return (
     <div className="grid gap-3">
       <form onSubmit={run} className="flex gap-2" role="search">
-        <Input value={query} onChange={(e) => setQuery(e.target.value)} maxLength={500} placeholder="Pergunte como um cliente: aceita convênio?" aria-label="Pergunta para testar a busca" />
+        <Input value={query} onChange={(e) => setQuery(e.target.value)} maxLength={500} placeholder="Pergunte como um cliente perguntaria" aria-label="Pergunta para testar a busca" />
         <Button type="submit" disabled={pending || !query.trim()}>
           <SearchIcon /> {pending ? "Buscando…" : "Buscar"}
         </Button>
