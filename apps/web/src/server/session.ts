@@ -138,6 +138,10 @@ export async function requireOrg(permission?: Permission): Promise<OrgSession> {
 
   if (permission && !can(membership.role, permission)) forbidden();
 
+  return buildOrgSession(user, membership, admin);
+}
+
+async function buildOrgSession(user: SessionUser, membership: Membership, admin: boolean): Promise<OrgSession> {
   return {
     user,
     membership,
@@ -153,6 +157,22 @@ export async function requireOrg(permission?: Permission): Promise<OrgSession> {
       actorId: user.id,
     },
   };
+}
+
+/**
+ * A sessão da organização, se o usuário já pode entrar no app: tem empresa e a política de MFA está
+ * cumprida. Não redireciona (telas de conta mostram a barra lateral só nesse caso). Autorização de
+ * telas e actions continua no `requireOrg`.
+ */
+export async function getOrgSessionIfReady(user: SessionUser): Promise<OrgSession | null> {
+  const membership = await getActiveMembership(user);
+  if (!membership) return null;
+  const admin = await isPlatformAdmin(user.id);
+  const settings = admin ? await getPlatformSettings() : null;
+  const mfa = await getMfaState();
+  if (mfa.hasFactor && !mfa.satisfied) return null;
+  if ((membership.mfaRequired || settings?.mfa_required_for_admins) && !mfa.hasFactor) return null;
+  return buildOrgSession(user, membership, admin);
 }
 
 /** Área /admin: platform admin com MFA conforme política da plataforma. */

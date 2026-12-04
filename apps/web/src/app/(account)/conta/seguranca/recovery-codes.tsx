@@ -28,6 +28,10 @@ export function RecoveryCodes({ codes }: { codes: string[] }) {
         >
           Copiar códigos
         </Button>
+        {/* Navegação completa: o app relê a sessão já com o autenticador confirmado. */}
+        <Button asChild size="sm" className="justify-self-start">
+          <a href="/inicio">Já guardei, continuar</a>
+        </Button>
       </AlertDescription>
     </Alert>
   );

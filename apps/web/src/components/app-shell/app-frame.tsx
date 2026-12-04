@@ -1,0 +1,40 @@
+import { AiAlerts } from "@/components/ai/ai-alerts";
+import { RealtimeProvider } from "@/components/realtime";
+import { AppSidebar } from "@/components/app-shell/app-sidebar";
+import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { Separator } from "@/components/ui/separator";
+import type { OrgSession } from "@/server/session";
+import { signOutAction } from "@/app/(auth)/actions";
+import { switchOrganizationAction } from "@/app/(account)/actions";
+
+/** Barra lateral + cabeçalho do app. Usado pelo app e pelas telas de conta de quem já tem empresa. */
+export function AppFrame({ session, children }: { session: OrgSession; children: React.ReactNode }) {
+  return (
+    <RealtimeProvider key={session.membership.orgId}>
+      <SidebarProvider>
+        <AppSidebar
+          org={{
+            id: session.membership.orgId,
+            name: session.membership.name,
+            role: session.membership.role,
+          }}
+          orgs={session.memberships.map((m) => ({ id: m.orgId, name: m.name }))}
+          user={{ email: session.user.email, fullName: session.user.fullName }}
+          isPlatformAdmin={session.isPlatformAdmin}
+          switchOrg={switchOrganizationAction}
+          signOut={signOutAction}
+        />
+        <SidebarInset>
+          <header className="bg-card/70 sticky top-0 z-10 flex h-12 items-center gap-2 border-b px-4 backdrop-blur">
+            <SidebarTrigger aria-label="Abrir/fechar menu" />
+            <Separator orientation="vertical" className="h-4" />
+            <span className="text-muted-foreground text-sm">{session.membership.name}</span>
+          </header>
+          <AiAlerts ctx={session.ctx} />
+          {/* Telas de trabalho (inbox) marcam `data-full-width` e ocupam a largura toda. */}
+          <div className="mx-auto grid w-full max-w-6xl gap-6 p-6 has-[[data-full-width]]:max-w-none has-[[data-full-width]]:p-2">{children}</div>
+        </SidebarInset>
+      </SidebarProvider>
+    </RealtimeProvider>
+  );
+}
