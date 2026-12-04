@@ -2,6 +2,7 @@ import { z } from "zod";
 import { isValidCpf, onlyDigits } from "./br";
 import { zonedParts, zonedTimeToUtc } from "./atendimento";
 import { uuidSchema } from "./schemas";
+import { AI_PRESETS, aiCredentialInputSchema } from "./ia-provedores";
 
 /**
  * Agente de IA (Fase 4a): custo, orçamento, guardrails, ferramentas e contratos.
@@ -15,11 +16,10 @@ import { uuidSchema } from "./schemas";
 
 export const DEFAULT_AI_MODEL = "claude-sonnet-5-5";
 
-export const AI_MODELS = [
-  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5 (recomendado)", provider: "anthropic" },
-  { id: "claude-opus-5-5", label: "Claude Opus 5.5 (mais capaz, 2× o custo)", provider: "anthropic" },
-  { id: "claude-haiku-5-5", label: "Claude Haiku 5.5 (mais barato, mais simples)", provider: "anthropic" },
-] as const;
+/** Todos os modelos do catálogo (rótulos na tela). O agente aceita outros: o modelo é texto livre (ADR 0028). */
+export const AI_MODELS = (["anthropic", "openai", "gemini"] as const).flatMap((p) =>
+  AI_PRESETS[p].models.map((m) => ({ ...m, provider: p })),
+);
 
 export const AI_EFFORTS = ["low", "medium", "high"] as const;
 export type AiEffort = (typeof AI_EFFORTS)[number];
@@ -29,12 +29,14 @@ export const AI_EFFORT_LABELS: Record<AiEffort, string> = {
   high: "Pensa mais (mais lento e caro)",
 };
 
-export const AI_PROVIDERS = ["anthropic", "aisa", "openai", "fake"] as const;
+export const AI_PROVIDERS = ["anthropic", "aisa", "openai", "gemini", "custom", "fake"] as const;
 export type AiProviderKind = (typeof AI_PROVIDERS)[number];
 export const AI_PROVIDER_LABELS: Record<AiProviderKind, string> = {
   anthropic: "Anthropic (Claude)",
   aisa: "AIsa (Claude via AIsa)",
   openai: "OpenAI",
+  gemini: "Google Gemini",
+  custom: "Personalizado",
   fake: "Provedor de teste",
 };
 
@@ -611,7 +613,14 @@ export const updateAiAgentSchema = aiAgentSchema
 
 export const aiVersionSchema = z.object({
   system_prompt: z.string().trim().min(1, "Escreva as instruções do agente.").max(20000),
-  model: z.enum(AI_MODELS.map((m) => m.id) as [string, ...string[]]).default(DEFAULT_AI_MODEL),
+  // Texto livre (ADR 0028): a tela sugere o catálogo do provedor, mas aceita "outro modelo".
+  model: z
+    .string()
+    .trim()
+    .min(1, "Escolha o modelo.")
+    .max(100)
+    .regex(/^[\w.:/@+-]+$/, "O nome do modelo não tem espaços.")
+    .default(DEFAULT_AI_MODEL),
   effort: z.enum(AI_EFFORTS).default("low"),
   tools: lineList(z.enum(AI_TOGGLE_TOOLS), AI_TOGGLE_TOOLS.length).default([...AI_TOGGLE_TOOLS]),
   allowed_domains: lineList(domainSchema, 50).default([]),
@@ -620,16 +629,8 @@ export const aiVersionSchema = z.object({
 });
 export type AiVersionInput = z.infer<typeof aiVersionSchema>;
 
-export const aiCredentialSchema = z.object({
-  provider: z.enum(["anthropic", "aisa", "openai"]).default("anthropic"),
-  name: z.string().trim().min(1, "Dê um nome à chave.").max(80).default("Chave principal"),
-  api_key: z
-    .string()
-    .trim()
-    .min(20, "Chave curta demais.")
-    .max(400)
-    .regex(/^\S+$/, "A chave não tem espaços."),
-});
+/** Cadastro de chave: preset + chave (+ endereço no personalizado). Ver `ia-provedores.ts`. */
+export const aiCredentialSchema = aiCredentialInputSchema;
 
 export const aiBudgetSchema = z.object({
   monthly_limit_cents: z.coerce.number().int().min(0).max(100_000_000),

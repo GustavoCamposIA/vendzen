@@ -18,8 +18,8 @@ const openAiError = (status: number, code: string | null, message: string) =>
 const cosine = (a: number[], b: number[]) => a.reduce((s, x, i) => s + x * b[i]!, 0);
 
 describe("OpenAI: embeddings e transcrição (ADR 0017)", () => {
-  it("chave da OpenAI não serve para conversa; embeddings e transcrição sim", () => {
-    expect(() => providerFor("openai", "sk-proj-teste-123456789012")).toThrow(/não para conversa/);
+  it("a chave da OpenAI serve para conversa (ADR 0028), embeddings e transcrição", () => {
+    expect(providerFor("openai", "sk-proj-teste-123456789012").name).toBe("openai");
     expect(embeddingProviderFor("openai", "sk-proj-teste-123456789012").model).toBe("text-embedding-3-small");
     expect(transcriptionProviderFor("openai", "sk-proj-teste-123456789012").model).toBe("gpt-transcribe");
     expect(() => embeddingProviderFor("anthropic", "x")).toThrow(ProviderError);

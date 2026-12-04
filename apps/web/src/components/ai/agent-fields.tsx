@@ -1,5 +1,9 @@
-import { AI_EFFORT_LABELS, AI_EFFORTS, AI_MODELS, AI_TOGGLE_TOOLS, AI_TOOL_LABELS, DEFAULT_AI_MODEL, guardrailsOf } from "@vendzen/core";
+import { AI_EFFORT_LABELS, AI_EFFORTS, AI_TOGGLE_TOOLS, AI_TOOL_LABELS, guardrailsOf } from "@vendzen/core";
 import { Field, SelectField, TextareaField } from "@/components/form";
+import { ModelField } from "./model-field";
+
+/** Provedor da chave de conversa, para a lista de modelos (ADR 0028). */
+export type ModelChoices = { options: { id: string; label: string }[]; defaultModel: string | null; providerLabel: string | null };
 
 /** Campos do agente (comportamento na conversa). */
 export function AgentSettingsFields({
@@ -64,8 +68,10 @@ export function AgentSettingsFields({
 /** Campos de uma versão: instruções, modelo, ferramentas e guardrails. */
 export function VersionFields({
   initial,
+  models,
 }: {
   initial?: { system_prompt: string; model: string; effort: string; tools: string[]; guardrails: unknown; notes: string };
+  models: ModelChoices;
 }) {
   const g = guardrailsOf(initial?.guardrails);
   const tools = initial?.tools ?? [...AI_TOGGLE_TOOLS];
@@ -84,12 +90,7 @@ export function VersionFields({
         hint="Diga quem o agente é, o que a empresa faz, preços e horários que ele pode informar e o objetivo da conversa. As regras de segurança da plataforma já vêm antes destas instruções."
       />
       <div className="grid gap-4 sm:grid-cols-2">
-        <SelectField
-          label="Modelo"
-          name="model"
-          defaultValue={initial?.model ?? DEFAULT_AI_MODEL}
-          options={AI_MODELS.map((m) => ({ value: m.id, label: m.label }))}
-        />
+        <ModelField options={models.options} initial={initial?.model ?? models.defaultModel} providerLabel={models.providerLabel} />
         <SelectField
           label="Raciocínio"
           name="effort"

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { ActionState } from "@/lib/action-state";
 import { runAction, str } from "@/server/actions";
+import { providerLabelOf } from "@vendzen/core";
 import { requireOrg } from "@/server/session";
 import { deleteCredential, saveCredential, selectCredential } from "@/server/services/ai";
 
@@ -11,14 +12,25 @@ const PATH = "/configuracoes/ia";
 export async function saveCredentialAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   return runAction(async () => {
     const { ctx } = await requireOrg("ai.credentials");
-    const raw = str(form, "provider");
-    const provider = raw === "aisa" || raw === "openai" ? raw : "anthropic";
-    await saveCredential(ctx, { provider, name: str(form, "name") || undefined, api_key: str(form, "api_key") ?? "" });
+    const saved = await saveCredential(ctx, {
+      preset: str(form, "preset") || undefined,
+      base_url: str(form, "base_url") || undefined,
+      name: str(form, "name") || undefined,
+      api_key: str(form, "api_key") ?? "",
+    });
     revalidatePath(PATH);
     revalidatePath("/ia/agentes");
     revalidatePath("/ia/conhecimento");
-    if (provider === "openai") return { ok: true, message: "Chave da OpenAI salva: busca por significado na base e transcrição de áudio ligadas. Testando…" };
-    return { ok: true, message: `Chave salva e em uso. Testando com ${provider === "aisa" ? "o AIsa" : "a Anthropic"}…` };
+    const label = providerLabelOf(saved);
+    if (saved.provider === "openai") {
+      return {
+        ok: true,
+        message: saved.purposes.includes("conversa")
+          ? "Chave da OpenAI salva e em uso na conversa, na busca por significado e na transcrição de áudio. Testando…"
+          : "Chave da OpenAI salva: busca por significado e transcrição de áudio ligadas. Para usá-la também na conversa, clique em \"Usar na conversa\". Testando…",
+      };
+    }
+    return { ok: true, message: `Chave salva e em uso (${label}). Testando…` };
   });
 }
 

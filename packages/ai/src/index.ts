@@ -1,29 +1,77 @@
-import { createAisaProvider, createAnthropicProvider } from "./anthropic";
+import { presetOf, type AiCredentialConfig } from "@vendzen/core";
+import { createAisaProvider, createAnthropicProvider, createMessagesProvider } from "./anthropic";
+import { createChatCompletionsProvider } from "./openai-chat";
+import { guardedFetch } from "./safe-net";
 import { createFakeProvider } from "./fake";
 import { createFakeEmbeddingProvider, createFakeTranscriptionProvider } from "./fake-media";
 import { createOpenAiEmbeddingProvider, createOpenAiTranscriptionProvider } from "./openai";
-import { ProviderError, type AiProviderName, type EmbeddingProvider, type LlmProvider, type TranscriptionProvider } from "./types";
+import { ProviderError, type AiProviderName, type EmbeddingProvider, type LlmProvider, type TranscriptionProvider, type VerifyResult } from "./types";
 
 export * from "./types";
-export { AISA_BASE_URL, classifyError, createAisaProvider, createAnthropicProvider } from "./anthropic";
+export { AISA_BASE_URL, classifyError, createAisaProvider, createAnthropicProvider, createMessagesProvider } from "./anthropic";
+export { buildRequest, createChatCompletionsProvider, parseResponse } from "./openai-chat";
+export { assertPublicEndpoint, guardedFetch, setAiFetchForTests } from "./safe-net";
+export { liftSystemMessages } from "./system";
 export { createFakeProvider, FAKE_USAGE } from "./fake";
 export { createFakeEmbeddingProvider, createFakeTranscriptionProvider, fakeEmbedding, FAKE_EMBEDDING_DIMENSIONS } from "./fake-media";
 export { classifyOpenAiError, createOpenAiEmbeddingProvider, createOpenAiTranscriptionProvider } from "./openai";
 export { READABLE_IMAGE_TYPES, readMedia, type MediaToRead } from "./media";
 
-/** Provedor de conversa pelo nome gravado na credencial. A chave já vem decifrada (só no worker/servidor). */
-export function providerFor(provider: AiProviderName, apiKey: string | null): LlmProvider {
-  switch (provider) {
-    case "fake":
-      return createFakeProvider();
+/** Configuração da credencial: o nome do provedor basta nos prontos; `custom` precisa do endereço e do protocolo. */
+export type ProviderConfig = AiProviderName | AiCredentialConfig;
+
+/** Nome do provedor nas mensagens de erro ("Sem crédito na conta da OpenRouter"). */
+export function providerMessageLabel(config: ProviderConfig): string {
+  const cfg = typeof config === "string" ? { provider: config } : config;
+  switch (cfg.provider) {
     case "anthropic":
-      if (!apiKey) throw new ProviderError("auth", "Credencial da Anthropic sem chave.", false);
+      return "Anthropic";
+    case "aisa":
+      return "AIsa";
+    case "openai":
+      return "OpenAI";
+    case "gemini":
+      return "Google";
+    case "fake":
+      return "simulação";
+    default: {
+      const preset = presetOf(cfg);
+      if (preset?.baseUrl) return preset.label;
+      try {
+        return new URL(cfg.base_url ?? "").hostname || "provedor personalizado";
+      } catch {
+        return "provedor personalizado";
+      }
+    }
+  }
+}
+
+/**
+ * Provedor de conversa pela credencial gravada (ADR 0028). A chave já vem decifrada (só no
+ * worker/servidor). O endereço do personalizado passa pela guarda de rede a cada chamada.
+ */
+export function providerFor(config: ProviderConfig, apiKey: string | null): LlmProvider {
+  const cfg: AiCredentialConfig = typeof config === "string" ? { provider: config } : config;
+  if (cfg.provider === "fake") return createFakeProvider();
+  const label = providerMessageLabel(cfg);
+  if (!apiKey) throw new ProviderError("auth", `Credencial da ${label} sem chave.`, false);
+  const preset = presetOf(cfg)!;
+  switch (cfg.provider) {
+    case "anthropic":
       return createAnthropicProvider(apiKey);
     case "aisa":
-      if (!apiKey) throw new ProviderError("auth", "Credencial do AIsa sem chave.", false);
       return createAisaProvider(apiKey);
-    default:
-      throw new ProviderError("bad_request", "A chave da OpenAI serve só para busca na base e transcrição de áudio, não para conversa.", false);
+    case "openai":
+    case "gemini":
+      return createChatCompletionsProvider(apiKey, { name: cfg.provider, label, baseURL: preset.baseUrl!, caps: preset.caps, probeModel: preset.probeModel });
+    case "custom": {
+      const baseURL = cfg.base_url ?? preset.baseUrl;
+      if (!baseURL) throw new ProviderError("bad_request", "Provedor personalizado sem endereço.", false);
+      const common = { name: "custom" as const, label, baseURL, caps: preset.caps, probeModel: null, fetch: guardedFetch };
+      return preset.protocol === "anthropic"
+        ? createMessagesProvider(apiKey, { ...common, auth: "both" })
+        : createChatCompletionsProvider(apiKey, common);
+    }
   }
 }
 
@@ -53,10 +101,9 @@ export function transcriptionProviderFor(provider: AiProviderName, apiKey: strin
   }
 }
 
-/** Confere a chave de qualquer provedor (conversa ou OpenAI). */
-export async function verifyCredential(provider: AiProviderName, apiKey: string | null): Promise<void> {
-  if (provider === "openai") return embeddingProviderFor(provider, apiKey).verify();
-  return providerFor(provider, apiKey).verify();
+/** Confere a chave de qualquer provedor. Devolve os modelos que ele listou. */
+export async function verifyCredential(config: ProviderConfig, apiKey: string | null): Promise<VerifyResult> {
+  return providerFor(config, apiKey).verify();
 }
 
 export { runToolLoop, systemPlacementError, toConversation, withTurnContext, type LoopResult, type ToolExecution, type ToolUse } from "./loop";

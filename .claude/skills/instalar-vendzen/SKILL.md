@@ -184,8 +184,12 @@ Leia o log e os serviços antes de mexer: `docker compose -f infra/docker-compos
 - **WhatsApp**: Canais → Conexões → Conectar número. Aparece um QR code; no celular, WhatsApp →
   Aparelhos conectados → Conectar um aparelho. Avise: número novo deve começar devagar (o Vendzen
   segura os envios no aquecimento, para não ser bloqueado).
-- **IA**: Configurações → IA → cadastrar a chave. Da Anthropic (console.anthropic.com → API Keys) ou
-  do AIsa. A chave é colada **na tela do Vendzen**, nunca aqui. Defina um orçamento mensal.
+- **IA**: Configurações → IA → escolher o provedor e cadastrar a chave. Serve a chave que a pessoa já
+  tiver: Anthropic (console.anthropic.com → API Keys), OpenAI (platform.openai.com), Google Gemini
+  (aistudio.google.com), um intermediário (OpenRouter e outros) ou "Personalizado", com o endereço
+  https de um serviço compatível. Se ela não tiver nenhuma, sugira a Anthropic ou a OpenAI. A chave é
+  colada **na tela do Vendzen**, nunca aqui. Defina um orçamento mensal e avise: com intermediário ou
+  personalizado, o Vendzen não mede o gasto (o controle fica no painel do provedor).
 - **Equipe**: Configurações → Equipe → convidar pelo e-mail.
 
 ## 9. Proteger o que não volta

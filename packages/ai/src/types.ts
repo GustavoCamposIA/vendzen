@@ -3,13 +3,14 @@
  * provedor tem um adaptador que traduz para a API dele.
  */
 
-export type AiProviderName = "anthropic" | "aisa" | "openai" | "fake";
+export type AiProviderName = "anthropic" | "aisa" | "openai" | "gemini" | "custom" | "fake";
 export type Effort = "low" | "medium" | "high";
 
 /** Bloco de conteúdo normalizado. "provider" guarda, sem tocar, o que não traduzimos (ex.: raciocínio). */
 export type AiBlock =
   | { type: "text"; text: string }
-  | { type: "tool_use"; id: string; name: string; input: unknown }
+  /** `extra`: campos do provedor que precisam voltar na próxima chamada (ex.: assinatura de raciocínio do Gemini). */
+  | { type: "tool_use"; id: string; name: string; input: unknown; extra?: unknown }
   | { type: "tool_result"; tool_use_id: string; content: string; is_error?: boolean }
   /** Imagem ou PDF em base64 (leitura de mídia do cliente, Fase 4b). */
   | { type: "image"; mediaType: "image/jpeg" | "image/png" | "image/gif" | "image/webp"; data: string }
@@ -74,11 +75,14 @@ export class ProviderError extends Error {
   }
 }
 
+/** Resultado da conferência da chave: os modelos que o provedor listou (quando lista). */
+export type VerifyResult = { modelIds: string[] | null };
+
 export interface LlmProvider {
   readonly name: AiProviderName;
   chat(req: ChatRequest): Promise<ChatResponse>;
-  /** Testa a chave com uma chamada sem custo de tokens. */
-  verify(): Promise<void>;
+  /** Testa a chave (lista de modelos e, nos prontos, uma chamada mínima). */
+  verify(): Promise<VerifyResult>;
 }
 
 /** Texto final de uma resposta (blocos de texto juntos). */

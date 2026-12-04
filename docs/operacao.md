@@ -243,7 +243,7 @@ Os outros segredos abaixo se trocam editando o `.env` à mão e rodando `vzn up 
 | `POSTGRES_PASSWORD`   | com cuidado                        | precisa trocar no banco também (`alter role … password`) para `postgres`, `supabase_admin`, `supabase_auth_admin`, `supabase_storage_admin`, `authenticator` |
 | `DATA_ENCRYPTION_KEY` | **não**                            | sem recifrar, perde os CPFs, os segredos de webhook e as chaves de IA |
 
-Chave de IA de uma empresa (Anthropic/AIsa/OpenAI) não está no `.env`: o administrador da empresa
+Chave de IA de uma empresa (de qualquer provedor: Anthropic, OpenAI, Gemini, personalizado…) não está no `.env`: o administrador da empresa
 troca na tela de configurações da IA.
 
 ## 8. Dia a dia

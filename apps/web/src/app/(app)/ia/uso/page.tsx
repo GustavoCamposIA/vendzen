@@ -1,5 +1,7 @@
 import { can, formatUsdMicros, CENTS_TO_MICROS } from "@vendzen/core";
+import { TriangleAlertIcon } from "lucide-react";
 import { PageHeader } from "@/components/app-shell/page-header";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ActionForm, ConfirmSubmit, Field, SubmitButton } from "@/components/form";
 import { RealtimeRefresh } from "@/components/realtime";
 import { Badge } from "@/components/ui/badge";
@@ -31,7 +33,7 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
       <RealtimeRefresh kinds={["ai_run", "ai_alert"]} />
       <PageHeader
         title="Uso e orçamento da IA"
-        description={`Gasto com o provedor de IA (a cobrança vem na sua conta da Anthropic ou do AIsa, em dólar; no AIsa o valor aqui é estimado). Mês no fuso ${u.timezone}. Testes na tela contam.`}
+        description={`Gasto com o provedor de IA (a cobrança vem na conta da sua empresa no provedor, em dólar; no AIsa o valor aqui é estimado). Intermediários e provedor personalizado não são medidos. Mês no fuso ${u.timezone}. Testes na tela contam.`}
         actions={
           <div className="flex items-center gap-2">
             <Button asChild variant="outline" size="sm">
@@ -46,6 +48,17 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
           </div>
         }
       />
+
+      {Number(u.total.unmeasured_calls) > 0 ? (
+        <Alert>
+          <TriangleAlertIcon />
+          <AlertTitle>Gasto não medido</AlertTitle>
+          <AlertDescription>
+            {Number(u.total.unmeasured_calls)} chamada(s) deste mês foram por intermediário ou provedor personalizado. O Vendzen não sabe o preço
+            delas: não entram no gasto nem no teto do mês. Acompanhe o valor no painel do provedor.
+          </AlertDescription>
+        </Alert>
+      ) : null}
 
       <div className="grid gap-4 sm:grid-cols-3">
         <Card>
@@ -152,10 +165,10 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
               </TableHeader>
               <TableBody>
                 {u.byModel.map((m) => (
-                  <TableRow key={m.model}>
+                  <TableRow key={`${m.provider}:${m.model}`}>
                     <TableCell className="font-mono text-xs">{m.model}</TableCell>
                     <TableCell className="text-right tabular-nums">{Number(m.calls)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatUsdMicros(m.cost)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{m.provider === "custom" ? "não medido" : formatUsdMicros(m.cost)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

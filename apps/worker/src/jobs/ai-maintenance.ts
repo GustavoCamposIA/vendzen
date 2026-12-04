@@ -7,7 +7,8 @@ import { payloadOf, PermanentError } from "./shared";
 
 /**
  * Manutenção da IA (Fase 4a):
- * - `ai.credential_check`: testa a chave do cliente (chamada sem custo de tokens) e grava o status;
+ * - `ai.credential_check`: testa a chave do cliente (lista de modelos e, nos prontos, uma chamada
+ *   mínima) e grava o status; no personalizado, guarda os modelos listados (ADR 0028);
  * - `ai.trace_cleanup`: apaga traces com mais de 90 dias (têm conteúdo da conversa).
  */
 
@@ -21,7 +22,7 @@ export async function checkCredential(job: Job): Promise<void> {
   const cred = await withOrg({ orgId }, (trx, org) =>
     trx
       .selectFrom("ai_provider_credentials")
-      .select(["id", "provider", "api_key_enc"])
+      .select(["id", "provider", "api_key_enc", "preset", "base_url", "api_protocol"])
       .where("organization_id", "=", org)
       .where("id", "=", id)
       .executeTakeFirst(),
@@ -30,9 +31,12 @@ export async function checkCredential(job: Job): Promise<void> {
 
   let status: "valid" | "invalid" = "valid";
   let detail: string | null = null;
+  let modelIds: string[] | null = null;
   try {
     const key = cred.provider === "fake" ? null : decryptPii(integrationSecretKeys(), cred.api_key_enc);
-    await verifyCredential(cred.provider, key);
+    const r = await verifyCredential(cred, key);
+    // Lista de modelos só no personalizado: nos prontos, a tela usa o catálogo (ADR 0028).
+    if (cred.provider === "custom") modelIds = r.modelIds?.length ? [...new Set(r.modelIds)].sort().slice(0, 500) : null;
   } catch (e) {
     if (e instanceof ProviderError && e.retryable) throw new Error(e.message); // instabilidade: tenta de novo
     status = "invalid";
@@ -43,7 +47,7 @@ export async function checkCredential(job: Job): Promise<void> {
     // Só grava se a chave não mudou no meio do teste.
     await trx
       .updateTable("ai_provider_credentials")
-      .set({ status, status_detail: detail, checked_at: new Date() })
+      .set({ status, status_detail: detail, checked_at: new Date(), model_ids: modelIds })
       .where("organization_id", "=", org)
       .where("id", "=", id)
       .where("api_key_enc", "=", cred.api_key_enc)

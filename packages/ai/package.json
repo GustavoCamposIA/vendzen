@@ -12,6 +12,7 @@
     "lint": "eslint src"
   },
   "dependencies": {
+    "@vendzen/core": "workspace:*",
     "@anthropic-ai/sdk": "^1.16.0",
     "openai": "^7.68.0"
   }

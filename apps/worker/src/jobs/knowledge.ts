@@ -10,7 +10,8 @@ import {
   type MediaToRead,
 } from "@vendzen/ai";
 import {
-  DEFAULT_MEDIA_READING_MODEL,
+  type AiCredentialConfig,
+  presetOf,
   KNOWLEDGE_MAX_CHARS,
   KNOWLEDGE_URL_MAX_BYTES,
   KNOWLEDGE_URL_TIMEOUT_MS,
@@ -53,20 +54,21 @@ const DOC_MAX_BYTES = 10 * 1024 * 1024;
 // ============================================================================
 
 type Purpose = "conversa" | "embedding" | "transcricao" | "leitura_midia";
-type Binding = { provider: AiProviderName; apiKey: string | null; model: string | null };
+type Binding = { provider: AiProviderName; config: AiCredentialConfig; apiKey: string | null; model: string | null };
 
 /** Chave ligada à finalidade (válida ou ainda não verificada). `null` = a empresa não configurou. */
 export async function bindingFor(trx: Tx, org: string, purpose: Purpose): Promise<Binding | null> {
   const row = await trx
     .selectFrom("ai_purpose_bindings as b")
     .innerJoin("ai_provider_credentials as c", (j) => j.onRef("c.id", "=", "b.credential_id").onRef("c.organization_id", "=", "b.organization_id"))
-    .select(["c.provider", "c.api_key_enc", "c.status", "b.model"])
+    .select(["c.provider", "c.api_key_enc", "c.status", "c.preset", "c.base_url", "c.api_protocol", "b.model"])
     .where("b.organization_id", "=", org)
     .where("b.purpose", "=", purpose)
     .executeTakeFirst();
   if (!row || row.status === "invalid") return null;
   const apiKey = row.provider === "fake" ? null : decryptPii(integrationSecretKeys(), row.api_key_enc);
-  return { provider: row.provider, apiKey, model: row.model };
+  const config = { provider: row.provider, preset: row.preset, base_url: row.base_url, api_protocol: row.api_protocol };
+  return { provider: row.provider, config, apiKey, model: row.model };
 }
 
 async function priceOf(trx: Tx, provider: AiProviderName, model: string) {
@@ -106,7 +108,7 @@ type CallRecord = {
 export async function recordAiCall(org: string, c: CallRecord): Promise<number> {
   return withOrg({ orgId: org, actorKind: "system" }, async (trx, o) => {
     const price = c.error ? null : await priceOf(trx, c.provider, c.model);
-    if (!price && !c.error && c.provider !== "fake") logger.warn({ org, model: c.model, provider: c.provider }, "modelo sem preço em ai_pricing: custo gravado como zero");
+    if (!price && !c.error && c.provider !== "fake" && c.provider !== "custom") logger.warn({ org, model: c.model, provider: c.provider }, "modelo sem preço em ai_pricing: custo gravado como zero");
     const usage = {
       inputTokens: c.inputTokens ?? 0,
       outputTokens: c.outputTokens ?? 0,
@@ -449,6 +451,22 @@ export async function readySources(trx: Tx, org: string, ids: readonly string[])
 // media.derive
 // ============================================================================
 
+/** Modelo da versão publicada do agente da conversa (ou do agente ativo mais recente). */
+async function conversationAgentModel(trx: Tx, org: string, conversationId: string | null): Promise<string | null> {
+  const row = await trx
+    .selectFrom("ai_agents as a")
+    .innerJoin("ai_agent_versions as v", (j) => j.onRef("v.id", "=", "a.published_version_id").onRef("v.organization_id", "=", "a.organization_id"))
+    .select("v.model")
+    .where("a.organization_id", "=", org)
+    .where("a.status", "=", "active")
+    .orderBy(sql`(a.id = (select c.assignee_agent_id from public.conversations c
+                           where c.organization_id = ${org} and c.id = ${conversationId})) desc nulls last`)
+    .orderBy("a.updated_at", "desc")
+    .limit(1)
+    .executeTakeFirst();
+  return row?.model ?? null;
+}
+
 export async function deriveMedia(job: Job): Promise<void> {
   const orgId = job.organization_id;
   const { message_id: messageId } = payloadOf<{ message_id?: string }>(job);
@@ -457,7 +475,7 @@ export async function deriveMedia(job: Job): Promise<void> {
   const prep = await withOrg({ orgId }, async (trx, org) => {
     const m = await trx
       .selectFrom("messages")
-      .select(["id", "type", "direction", "media_status", "media_path", "media_mime", "media_size", "media_filename", "derived_text"])
+      .select(["id", "type", "direction", "conversation_id", "media_status", "media_path", "media_mime", "media_size", "media_filename", "derived_text"])
       .where("organization_id", "=", org)
       .where("id", "=", messageId)
       .executeTakeFirst();
@@ -465,10 +483,14 @@ export async function deriveMedia(job: Job): Promise<void> {
     if (await budgetBlocked(trx, org)) return null;
     const purpose: Purpose = m.type === "audio" ? "transcricao" : "leitura_midia";
     const binding = (await bindingFor(trx, org, purpose)) ?? (purpose === "leitura_midia" ? await bindingFor(trx, org, "conversa") : null);
-    return { m, binding };
+    // Personalizado sem modelo de leitura: usa o modelo do agente da conversa (ADR 0028).
+    const agentModel = binding && purpose === "leitura_midia" && !binding.model && !presetOf(binding.config)?.mediaModel
+      ? await conversationAgentModel(trx, org, m.conversation_id)
+      : null;
+    return { m, binding, agentModel };
   });
   if (!prep) return;
-  const { m, binding } = prep;
+  const { m, binding, agentModel } = prep;
   const mime = (m.media_mime ?? "").split(";")[0]!.trim().toLowerCase();
   const size = Number(m.media_size ?? 0);
 
@@ -533,15 +555,19 @@ export async function deriveMedia(job: Job): Promise<void> {
     } else {
       return;
     }
-    if (binding.provider === "openai") return; // OpenAI aqui só transcreve; leitura de imagem/PDF é pela chave de conversa.
-    const provider = providerFor(binding.provider, binding.apiKey);
-    const model = binding.provider === "fake" ? "fake" : binding.model || DEFAULT_MEDIA_READING_MODEL;
+    // Modelo com visão mais barato do provedor; no personalizado, o do agente (ADR 0028).
+    const preset = presetOf(binding.config);
+    if (preset && !(media.kind === "image" ? preset.caps.images : preset.caps.pdf)) return; // o provedor não lê esse formato
+    const model = binding.provider === "fake" ? "fake" : binding.model || preset?.mediaModel || agentModel;
+    if (!model) return;
+    const provider = providerFor(binding.config, binding.apiKey);
     const t0 = Date.now();
     try {
       const r = await readMedia(provider, model, media);
       await recordAiCall(orgId, {
         provider: provider.name,
-        model: r.response.model,
+        // O pedido, não a resposta: a OpenAI devolve o id com data, que não está em ai_pricing.
+        model,
         purpose: "leitura_midia",
         inputTokens: r.response.usage.inputTokens,
         outputTokens: r.response.usage.outputTokens,

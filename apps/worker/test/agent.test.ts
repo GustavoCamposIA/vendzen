@@ -5,9 +5,12 @@
  * Cada teste usa uma organização temporária. Nenhum envio ao WhatsApp roda aqui.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { setAiFetchForTests } from "@vendzen/ai";
 import { normalizeWahaEnvelope } from "@vendzen/channels";
+import { encryptPii } from "@vendzen/core/pii";
 import { closeDb, sql } from "@vendzen/db";
 import { SEED, closeTestDb, getTestDb } from "@vendzen/db/testing";
+import { integrationSecretKeys } from "../src/integrations";
 import { drain } from "../src/worker";
 
 const db = () => getTestDb();
@@ -401,5 +404,77 @@ describe("orçamento, chave e provedor", () => {
     const cred = await db().selectFrom("ai_provider_credentials").select(["status", "checked_at"]).where("organization_id", "=", orgId).executeTakeFirstOrThrow();
     expect(cred.status).toBe("valid");
     expect(cred.checked_at).not.toBeNull();
+  });
+});
+
+describe("provedor personalizado compatível com a OpenAI (ADR 0028)", () => {
+  const requests: { url: string; body: Record<string, unknown> | null; auth: string | null }[] = [];
+
+  beforeEach(async () => {
+    requests.length = 0;
+    // Servidor simulado (só em teste): lista modelos e responde no formato Chat Completions.
+    setAiFetchForTests(async (input, init) => {
+      const url = String(input instanceof Request ? input.url : input);
+      requests.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null, auth: new Headers(init?.headers).get("authorization") });
+      const json = (data: unknown) => new Response(JSON.stringify(data), { status: 200, headers: { "content-type": "application/json" } });
+      if (url.endsWith("/models")) return json({ object: "list", data: [{ id: "llama-5-70b", object: "model" }, { id: "llama-5-8b", object: "model" }] });
+      return json({
+        id: "c1",
+        object: "chat.completion",
+        created: 0,
+        model: "llama-5-70b",
+        choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: "Abrimos às 8h. Posso ajudar em algo mais?" } }],
+        usage: { prompt_tokens: 900, completion_tokens: 20, total_tokens: 920 },
+      });
+    });
+    const cred = await db()
+      .insertInto("ai_provider_credentials")
+      .values({
+        organization_id: orgId,
+        provider: "custom",
+        preset: "outro",
+        base_url: "https://ia.exemplo.com/v1",
+        api_protocol: "openai",
+        name: "Meu servidor",
+        api_key_enc: encryptPii(integrationSecretKeys(), "sk-teste-personalizado"),
+        key_last4: "zado",
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    await drain(4, ["ai.credential_check"]);
+    await db().updateTable("ai_purpose_bindings").set({ credential_id: cred.id }).where("organization_id", "=", orgId).where("purpose", "=", "conversa").execute();
+  });
+
+  afterEach(() => setAiFetchForTests(null));
+
+  it("conferir a chave guarda os modelos que o provedor listou", async () => {
+    const cred = await db()
+      .selectFrom("ai_provider_credentials")
+      .select(["status", "model_ids"])
+      .where("organization_id", "=", orgId)
+      .where("provider", "=", "custom")
+      .executeTakeFirstOrThrow();
+    expect(cred).toEqual({ status: "valid", model_ids: ["llama-5-70b", "llama-5-8b"] });
+    // Personalizado: só lista os modelos, sem chamada de sonda.
+    expect(requests.map((r) => new URL(r.url).pathname)).toEqual(["/v1/models"]);
+    expect(requests[0]!.auth).toBe("Bearer sk-teste-personalizado");
+  });
+
+  it("o turno responde pelo endereço da empresa; o gasto fica sem preço (não medido)", async () => {
+    await receive("Qual o horário de vocês?");
+    await turn();
+    const replies = await aiReplies();
+    expect(replies.map((r) => r.body)).toEqual(["Abrimos às 8h. Posso ajudar em algo mais?"]);
+    const chat = requests.find((r) => r.url.endsWith("/chat/completions"))!;
+    expect(chat.url).toBe("https://ia.exemplo.com/v1/chat/completions");
+    // Capacidades mínimas: sem strict, sem esforço, max_tokens, contexto do turno no prompt fixo.
+    expect(chat.body).toMatchObject({ max_tokens: 4000 });
+    expect(chat.body).not.toHaveProperty("reasoning_effort");
+    const msgs = chat.body!.messages as { role: string }[];
+    expect(msgs.filter((m) => m.role === "system")).toHaveLength(1);
+    expect(msgs[0]!.role).toBe("system");
+    const calls = await db().selectFrom("llm_calls").select(["provider", "input_tokens", "cost_usd_micros"]).where("organization_id", "=", orgId).execute();
+    expect(calls).toEqual([{ provider: "custom", input_tokens: 900, cost_usd_micros: "0" }]);
+    expect((await runs())[0]).toMatchObject({ status: "replied", cost_usd_micros: "0" });
   });
 });

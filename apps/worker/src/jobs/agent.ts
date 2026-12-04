@@ -15,6 +15,7 @@ import {
 import {
   AI_TOOL_DEFINITIONS,
   AppError,
+  type AiCredentialConfig,
   KNOWLEDGE_AUTO_TOP_K,
   PLATFORM_RULES,
   buildTurnContext,
@@ -86,6 +87,8 @@ type TurnState = {
   knowledgeSourceIds: string[];
   guardrails: ReturnType<typeof guardrailsOf>;
   provider: AiProviderName;
+  /** Preset/endereço/protocolo da credencial (ADR 0028). */
+  providerConfig: AiCredentialConfig;
   apiKeyEnc: string;
   model: string;
   pricing: ModelPricing | null;
@@ -117,7 +120,7 @@ export async function runAgentTurn(job: Job): Promise<void> {
   let loop: LoopResult;
   try {
     const apiKey = state.provider === "fake" ? null : decryptPii(integrationSecretKeys(), state.apiKeyEnc);
-    const provider = providerFor(state.provider, apiKey);
+    const provider = providerFor(state.providerConfig, apiKey);
     loop = await runToolLoop({
       provider,
       request,
@@ -286,7 +289,7 @@ async function prepare(trx: Tx, org: string, conversationId: string): Promise<Pr
   const credential = await trx
     .selectFrom("ai_purpose_bindings as b")
     .innerJoin("ai_provider_credentials as c", (j) => j.onRef("c.id", "=", "b.credential_id").onRef("c.organization_id", "=", "b.organization_id"))
-    .select(["c.id", "c.provider", "c.api_key_enc", "c.status"])
+    .select(["c.id", "c.provider", "c.api_key_enc", "c.status", "c.preset", "c.base_url", "c.api_protocol"])
     .where("b.organization_id", "=", org)
     .where("b.purpose", "=", "conversa")
     .executeTakeFirst();
@@ -321,7 +324,8 @@ async function prepare(trx: Tx, org: string, conversationId: string): Promise<Pr
         cacheWritePerMtok: Number(priceRow.cache_write_per_mtok_micros),
       }
     : null;
-  if (!pricing) logger.warn({ org, model, provider: credential.provider }, "modelo sem preço em ai_pricing: custo gravado como zero");
+  // Personalizado/intermediário não tem preço (ADR 0028): custo "não medido", fora do orçamento.
+  if (!pricing && credential.provider !== "custom") logger.warn({ org, model, provider: credential.provider }, "modelo sem preço em ai_pricing: custo gravado como zero");
 
   const runId = await openRun("running", null);
   const knowledgeSourceIds = await readySources(trx, org, agentRow.knowledge_source_ids ?? []);
@@ -373,6 +377,7 @@ async function prepare(trx: Tx, org: string, conversationId: string): Promise<Pr
     knowledgeSourceIds,
     guardrails: guardrailsOf(agentRow.guardrails),
     provider: credential.provider,
+    providerConfig: { provider: credential.provider, preset: credential.preset, base_url: credential.base_url, api_protocol: credential.api_protocol },
     apiKeyEnc: credential.api_key_enc,
     model,
     pricing,

@@ -89,6 +89,7 @@ atual não é o da época do backup: veja `docs/operacao.md`, seção 6.
 | disco cheio | `df -h /`; `docker system df`; `du -sh /opt/vendzen/backups/*` | `docker image prune -f` (imagens sem uso). Backups: só os 7+4 mais novos ficam; se ainda faltar, aumentar o disco. Nunca apague volumes. |
 | lento / sem memória | `free -h`; `docker stats --no-stream` | Mais RAM na VPS; `WORKER_CONCURRENCY` menor (`set-env.sh WORKER_CONCURRENCY 2`). |
 | esqueceu a senha | — | "Esqueci a senha" na tela de entrar. Se for o único admin e o e-mail não chega, resolva o SMTP primeiro. |
+| a IA não responde | tela Configurações → IA (status da chave) e o aviso no topo do app; `vzn logs --tail 100 worker \| grep -i -E "provedor\|ia"` | Chave "Recusada" ou sem crédito: a pessoa troca a chave ou põe crédito **na tela** (nunca peça a chave no chat). Personalizado com "endereço interno": só endereço https público é aceito. Modelo de outro provedor: criar versão nova do agente com um modelo da lista. |
 
 Atualizações do Ubuntu: `apt update && apt upgrade -y` de vez em quando; se pedir, `reboot` (avise que
 o Vendzen fica fora do ar por 1 ou 2 minutos).

@@ -1,5 +1,5 @@
 import "server-only";
-import { providerFor, ProviderError, runToolLoop, toConversation, withTurnContext, type AiMessage, type AiProviderName, type ChatRequest } from "@vendzen/ai";
+import { assertPublicEndpoint, providerFor, ProviderError, runToolLoop, toConversation, withTurnContext, type AiMessage, type AiProviderName, type ChatRequest } from "@vendzen/ai";
 import {
   AI_TOOL_DEFINITIONS,
   AI_TOOL_LABELS,
@@ -24,10 +24,13 @@ import {
   guardrailsOf,
   isAiToolName,
   keyLast4,
+  modelOptionsOf,
   monthPeriod,
   paginationSchema,
   parseToolInput,
   periodRange,
+  presetOf,
+  providerLabelOf,
   updateAiAgentSchema,
   uuidSchema,
   type ModelPricing,
@@ -49,19 +52,58 @@ import { searchSources } from "./knowledge";
 // Chave do provedor (BYOK) — só admin
 // ============================================================================
 
-const CREDENTIAL_COLUMNS = ["id", "provider", "name", "key_last4", "status", "status_detail", "checked_at", "created_at", "updated_at"] as const;
+const CREDENTIAL_COLUMNS = [
+  "id",
+  "provider",
+  "preset",
+  "base_url",
+  "api_protocol",
+  "model_ids",
+  "name",
+  "key_last4",
+  "status",
+  "status_detail",
+  "checked_at",
+  "created_at",
+  "updated_at",
+] as const;
 
 export async function getAiSetup(ctx: RequestCtx) {
   assertCan(ctx, "ai.manage");
-  return db(ctx, async (trx) => {
-    const binding = await trx
-      .selectFrom("ai_purpose_bindings")
-      .select(["credential_id", "model"])
-      .where("organization_id", "=", ctx.orgId)
-      .where("purpose", "=", "conversa")
-      .executeTakeFirst();
-    return { hasCredential: Boolean(binding) };
-  });
+  const hasCredential = await db(ctx, async (trx) =>
+    Boolean(
+      await trx
+        .selectFrom("ai_purpose_bindings")
+        .select("credential_id")
+        .where("organization_id", "=", ctx.orgId)
+        .where("purpose", "=", "conversa")
+        .executeTakeFirst(),
+    ),
+  );
+  if (!hasCredential) return { hasCredential, conversation: null };
+  // Provedor e modelos da chave de conversa (sem a chave): o gerente não lê a tabela de chaves
+  // (RLS só admin), mas precisa da lista de modelos para montar o agente (ADR 0028).
+  const conversation = await asOrg(ctx, (trx, org) =>
+    trx
+      .selectFrom("ai_purpose_bindings as b")
+      .innerJoin("ai_provider_credentials as c", (j) => j.onRef("c.id", "=", "b.credential_id").onRef("c.organization_id", "=", "b.organization_id"))
+      .select(["c.provider", "c.preset", "c.base_url", "c.api_protocol", "c.model_ids", "c.status"])
+      .where("b.organization_id", "=", org)
+      .where("b.purpose", "=", "conversa")
+      .executeTakeFirst(),
+  );
+  if (!conversation) return { hasCredential, conversation: null };
+  const preset = presetOf(conversation);
+  return {
+    hasCredential,
+    conversation: {
+      ...conversation,
+      label: providerLabelOf(conversation),
+      models: modelOptionsOf(conversation),
+      defaultModel: preset?.defaultModel ?? conversation.model_ids?.[0] ?? null,
+      measured: preset?.measured ?? true,
+    },
+  };
 }
 
 export async function listCredentials(ctx: RequestCtx) {
@@ -85,19 +127,31 @@ export async function listCredentials(ctx: RequestCtx) {
   });
 }
 
-/** Cadastra a chave (cifrada) e a usa na conversa. O worker testa a chave logo em seguida. */
+/**
+ * Cadastra a chave (cifrada) e a usa (ADR 0028). Mesma chave do mesmo provedor (e, no
+ * personalizado, do mesmo endereço) substitui a anterior. O worker testa a chave logo em seguida.
+ */
 export async function saveCredential(ctx: RequestCtx, input: unknown) {
   assertCan(ctx, "ai.credentials");
   const data = aiCredentialSchema.parse(input);
+  if (data.base_url) {
+    // Endereço da empresa: só público (o worker confere de novo a cada chamada).
+    try {
+      await assertPublicEndpoint(data.base_url);
+    } catch (e) {
+      throw new AppError("validation_failed", e instanceof Error ? e.message : "Endereço recusado.");
+    }
+  }
   const enc = encryptPii(integrationSecretKeys(), data.api_key);
   const saved = await pg(
     db(ctx, async (trx) => {
-      const existing = await trx
+      let existingQuery = trx
         .selectFrom("ai_provider_credentials")
         .select("id")
         .where("organization_id", "=", ctx.orgId)
-        .where("provider", "=", data.provider)
-        .executeTakeFirst();
+        .where("provider", "=", data.provider);
+      if (data.provider === "custom") existingQuery = existingQuery.where("base_url", "=", data.base_url).where("api_protocol", "=", data.api_protocol);
+      const existing = await existingQuery.executeTakeFirst();
       const cred = existing
         ? await trx
             .updateTable("ai_provider_credentials")
@@ -111,6 +165,9 @@ export async function saveCredential(ctx: RequestCtx, input: unknown) {
             .values({
               organization_id: ctx.orgId,
               provider: data.provider,
+              preset: data.preset,
+              base_url: data.base_url,
+              api_protocol: data.api_protocol,
               name: data.name,
               api_key_enc: enc,
               key_last4: keyLast4(data.api_key),
@@ -118,24 +175,41 @@ export async function saveCredential(ctx: RequestCtx, input: unknown) {
             })
             .returning([...CREDENTIAL_COLUMNS])
             .executeTakeFirstOrThrow();
-      await bindCredential(trx, ctx.orgId, cred.id, data.provider);
-      return cred;
+      const purposes = await bindOnSave(trx, ctx.orgId, cred.id, data.provider);
+      return { ...cred, purposes };
     }),
   );
   if (data.provider === "openai") await embedExistingSources(ctx);
   return saved;
 }
 
+type BoundPurpose = "conversa" | "embedding" | "transcricao";
+
 /**
- * Finalidades de cada provedor (ADR 0017): Anthropic/AIsa conversam (e leem imagem/PDF);
- * OpenAI faz embeddings da base e transcreve áudio.
+ * Finalidades ao salvar (ADR 0017/0028): toda chave conversa (e lê imagem/PDF). A da OpenAI também
+ * faz embeddings e transcrição; nela, a conversa só é ligada se a empresa ainda não tiver outra
+ * chave de conversa (quem usa Claude e põe a OpenAI só para a busca não troca de modelo).
  */
-function purposesOf(provider: string): ("conversa" | "embedding" | "transcricao")[] {
-  return provider === "openai" ? ["embedding", "transcricao"] : ["conversa"];
+async function bindOnSave(trx: Tx, org: string, credentialId: string, provider: string): Promise<BoundPurpose[]> {
+  const purposes: BoundPurpose[] = [];
+  if (provider === "openai") {
+    purposes.push("embedding", "transcricao");
+    const conversa = await trx
+      .selectFrom("ai_purpose_bindings")
+      .select("credential_id")
+      .where("organization_id", "=", org)
+      .where("purpose", "=", "conversa")
+      .executeTakeFirst();
+    if (!conversa) purposes.push("conversa");
+  } else {
+    purposes.push("conversa");
+  }
+  await bindPurposes(trx, org, credentialId, purposes);
+  return purposes;
 }
 
-async function bindCredential(trx: Tx, org: string, credentialId: string, provider: string) {
-  for (const purpose of purposesOf(provider)) {
+async function bindPurposes(trx: Tx, org: string, credentialId: string, purposes: BoundPurpose[]) {
+  for (const purpose of purposes) {
     await trx
       .insertInto("ai_purpose_bindings")
       .values({ organization_id: org, purpose, credential_id: credentialId })
@@ -157,7 +231,7 @@ async function embedExistingSources(ctx: RequestCtx) {
   );
 }
 
-/** Passa a conversa a usar outra chave já cadastrada (ex.: voltar do AIsa para a Anthropic). */
+/** Passa a conversa a usar outra chave já cadastrada (ex.: voltar do AIsa para a Anthropic, ou usar a OpenAI). */
 export async function selectCredential(ctx: RequestCtx, id: string) {
   assertCan(ctx, "ai.credentials");
   const credId = uuidSchema.parse(id);
@@ -170,7 +244,7 @@ export async function selectCredential(ctx: RequestCtx, id: string) {
         .where("id", "=", credId)
         .executeTakeFirst();
       if (!cred) notFound("Chave");
-      await bindCredential(trx, ctx.orgId, cred.id, cred.provider);
+      await bindPurposes(trx, ctx.orgId, cred.id, ["conversa"]);
     }),
   );
 }
@@ -460,11 +534,11 @@ export async function runTestTurn(ctx: RequestCtx, agentId: string, versionId: s
     const cred = await trx
       .selectFrom("ai_purpose_bindings as b")
       .innerJoin("ai_provider_credentials as c", "c.id", "b.credential_id")
-      .select(["c.provider", "c.api_key_enc", "c.status"])
+      .select(["c.provider", "c.api_key_enc", "c.status", "c.preset", "c.base_url", "c.api_protocol"])
       .where("b.organization_id", "=", org)
       .where("b.purpose", "=", "conversa")
       .executeTakeFirst();
-    if (!cred) throw new AppError("validation_failed", "Cadastre a chave de IA (Anthropic ou AIsa) em Configurações → IA antes de testar.");
+    if (!cred) throw new AppError("validation_failed", "Cadastre a chave de IA em Configurações → IA antes de testar.");
     if (cred.status === "invalid") throw new AppError("validation_failed", "A chave de IA foi recusada pelo provedor. Troque-a em Configurações → IA.");
     const budget = await monthSpend(trx, org, setup.timezone);
     if (budget.state.blocked) throw new AppError("validation_failed", "O orçamento de IA do mês acabou: o teste também conta no orçamento.");
@@ -474,7 +548,8 @@ export async function runTestTurn(ctx: RequestCtx, agentId: string, versionId: s
       .values({ organization_id: org, agent_id: aid, version_id: setup.version.id, is_test: true })
       .returning("id")
       .executeTakeFirstOrThrow();
-    return { provider: cred.provider, apiKeyEnc: cred.api_key_enc, price, runId: run.id };
+    const config = { provider: cred.provider, preset: cred.preset, base_url: cred.base_url, api_protocol: cred.api_protocol };
+    return { provider: cred.provider, config, apiKeyEnc: cred.api_key_enc, price, runId: run.id };
   });
 
   const sourceIds = setup.version.knowledge_source_ids ?? [];
@@ -529,7 +604,7 @@ export async function runTestTurn(ctx: RequestCtx, agentId: string, versionId: s
   try {
     const key = runtime.provider === "fake" ? null : decryptPii(integrationSecretKeys(), runtime.apiKeyEnc);
     const loop = await runToolLoop({
-      provider: providerFor(runtime.provider, key),
+      provider: providerFor(runtime.config, key),
       request,
       maxToolRounds: 5,
       executeTool: async (use) => {
@@ -803,6 +878,8 @@ export async function getUsage(ctx: RequestCtx, input: { month?: string | null }
           sql<string>`coalesce(sum(l.input_tokens + l.cache_read_tokens + l.cache_write_tokens), 0)`.as("input_tokens"),
           sql<string>`coalesce(sum(l.output_tokens), 0)`.as("output_tokens"),
           sql<string>`coalesce(sum(l.cache_read_tokens), 0)`.as("cache_read_tokens"),
+          // Intermediário/personalizado: sem preço, fora do orçamento (ADR 0028).
+          sql<string>`count(*) filter (where l.provider = 'custom')`.as("unmeasured_calls"),
         ])
         .executeTakeFirstOrThrow(),
       base
@@ -812,7 +889,11 @@ export async function getUsage(ctx: RequestCtx, input: { month?: string | null }
         .groupBy(["a.id", "a.name"])
         .orderBy(sql`sum(l.cost_usd_micros)`, "desc")
         .execute(),
-      base.select(["l.model", sum.as("cost"), sql<string>`count(*)`.as("calls")]).groupBy("l.model").orderBy(sql`sum(l.cost_usd_micros)`, "desc").execute(),
+      base
+        .select(["l.model", "l.provider", sum.as("cost"), sql<string>`count(*)`.as("calls")])
+        .groupBy(["l.model", "l.provider"])
+        .orderBy(sql`sum(l.cost_usd_micros)`, "desc")
+        .execute(),
       base
         .select([sql<string>`to_char(l.created_at at time zone ${org.timezone}, 'YYYY-MM-DD')`.as("day"), sum.as("cost")])
         .groupBy(sql`1`)

@@ -1,8 +1,11 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { ProviderError, type AiBlock, type AiMessage, type ChatRequest, type ChatResponse, type LlmProvider, type StopReason } from "./types";
+import { AI_PRESETS, type AiCapabilities } from "@vendzen/core";
+import { liftSystemMessages } from "./system";
+import { ProviderError, type AiBlock, type AiMessage, type AiProviderName, type ChatRequest, type ChatResponse, type LlmProvider, type StopReason, type VerifyResult } from "./types";
 
 /**
- * Adaptador da Anthropic (ADR 0016), com o SDK oficial.
+ * Protocolo Messages (ADR 0016/0028), com o SDK oficial: Anthropic, AIsa e personalizado
+ * "compatível com Anthropic". O que cada um aceita vem das capacidades do preset.
  * - Prompt fixo com `cache_control` no último bloco; ferramentas em ordem estável e `strict`.
  * - Raciocínio adaptativo (padrão dos modelos atuais), profundidade por `effort`.
  * - O conteúdo da resposta volta inteiro na próxima chamada do turno (blocos de raciocínio
@@ -10,16 +13,26 @@ import { ProviderError, type AiBlock, type AiMessage, type ChatRequest, type Cha
  */
 
 const TIMEOUT_MS = 60_000;
-/** Modelo mais barato, usado só para conferir se a conta tem crédito ao salvar a chave. */
-const PROBE_MODEL = "claude-haiku-5-5";
 
 /** Endereço do AIsa compatível com a API da Anthropic (sem `/v1`: o SDK acrescenta). ADR 0020. */
-export const AISA_BASE_URL = "https://api.aisa.one";
+export const AISA_BASE_URL = AI_PRESETS.aisa.baseUrl!;
 
-type Options = { name: "anthropic" | "aisa"; label: string; baseURL: string; bearer?: boolean };
+export type MessagesOptions = {
+  name: AiProviderName;
+  label: string;
+  baseURL: string;
+  /** Como a chave vai: `x-api-key` (Anthropic), `Bearer` (AIsa) ou os dois (personalizado). */
+  auth: "x-api-key" | "bearer" | "both";
+  caps: AiCapabilities;
+  /** Modelo da chamada mínima no `verify` (`null` = só lista os modelos). */
+  probeModel: string | null;
+  /** Rede com guarda (endereço personalizado). */
+  fetch?: typeof fetch;
+};
 
 export function createAnthropicProvider(apiKey: string): LlmProvider {
-  return createMessagesProvider(apiKey, { name: "anthropic", label: "Anthropic", baseURL: "https://api.anthropic.com" });
+  const p = AI_PRESETS.anthropic;
+  return createMessagesProvider(apiKey, { name: "anthropic", label: "Anthropic", baseURL: p.baseUrl!, auth: "x-api-key", caps: p.caps, probeModel: p.probeModel });
 }
 
 /**
@@ -27,34 +40,41 @@ export function createAnthropicProvider(apiKey: string): LlmProvider {
  * mesmos ids de modelo. A chave vai como `Authorization: Bearer` (ADR 0020).
  */
 export function createAisaProvider(apiKey: string): LlmProvider {
-  return createMessagesProvider(apiKey, { name: "aisa", label: "AIsa", baseURL: AISA_BASE_URL, bearer: true });
+  const p = AI_PRESETS.aisa;
+  return createMessagesProvider(apiKey, { name: "aisa", label: "AIsa", baseURL: p.baseUrl!, auth: "bearer", caps: p.caps, probeModel: p.probeModel });
 }
 
-function createMessagesProvider(key: string, opts: Options): LlmProvider {
+export function createMessagesProvider(key: string, opts: MessagesOptions): LlmProvider {
   const client = new Anthropic({
     // `null` explícito: nunca cair na ANTHROPIC_API_KEY do ambiente.
-    ...(opts.bearer ? { apiKey: null, authToken: key } : { apiKey: key, authToken: null }),
+    // O SDK aceita só um dos dois: no "both", o Bearer vai como cabeçalho fixo.
+    apiKey: opts.auth === "bearer" ? null : key,
+    authToken: opts.auth === "bearer" ? key : null,
+    ...(opts.auth === "both" ? { defaultHeaders: { authorization: `Bearer ${key}` } } : {}),
     // Endereço sempre explícito: a ANTHROPIC_BASE_URL do ambiente não desvia a chamada.
     baseURL: opts.baseURL,
     timeout: TIMEOUT_MS,
     maxRetries: 2,
+    ...(opts.fetch ? { fetch: opts.fetch } : {}),
   });
   const classify = (e: unknown) => classifyError(e, opts.label);
+  const { caps } = opts;
 
   return {
     name: opts.name,
 
     async chat(req: ChatRequest): Promise<ChatResponse> {
-      const system: Anthropic.TextBlockParam[] = req.system.map((text, i) => ({
+      const lifted = caps.systemAnywhere ? { system: req.system, messages: req.messages } : liftSystemMessages(req.system, req.messages);
+      const system: Anthropic.TextBlockParam[] = lifted.system.map((text, i) => ({
         type: "text",
         text,
-        ...(i === req.system.length - 1 ? { cache_control: { type: "ephemeral" as const } } : {}),
+        ...(caps.promptCache && i === req.system.length - 1 ? { cache_control: { type: "ephemeral" as const } } : {}),
       }));
       const tools: Anthropic.Tool[] = req.tools.map((t) => ({
         name: t.name,
         description: t.description,
         input_schema: t.inputSchema as Anthropic.Tool.InputSchema,
-        strict: true,
+        ...(caps.strictTools ? { strict: true } : {}),
       }));
       try {
         const res = await client.messages.create({
@@ -63,8 +83,8 @@ function createMessagesProvider(key: string, opts: Options): LlmProvider {
           system,
           // Sem ferramentas (leitura de mídia), sem tool_choice: a API recusa um sem o outro.
           ...(tools.length ? { tools, tool_choice: { type: "auto" as const } } : {}),
-          output_config: { effort: req.effort },
-          messages: req.messages.map(toParam),
+          ...(caps.effort ? { output_config: { effort: req.effort } } : {}),
+          messages: lifted.messages.map((m) => toParam(m, caps, opts.label)),
         });
         return {
           content: res.content.map(fromBlock),
@@ -76,7 +96,7 @@ function createMessagesProvider(key: string, opts: Options): LlmProvider {
             cacheWriteTokens: res.usage.cache_creation_input_tokens ?? 0,
           },
           requestId: res._request_id ?? null,
-          model: res.model,
+          model: res.model ?? req.model,
         };
       } catch (e) {
         throw classify(e);
@@ -84,27 +104,32 @@ function createMessagesProvider(key: string, opts: Options): LlmProvider {
     },
 
     /**
-     * 1) a chave é aceita (lista de modelos, sem custo); 2) a conta tem crédito: uma chamada
-     * mínima ao modelo mais barato (centésimos de centavo). Só falta de crédito ou chave
+     * 1) a chave é aceita (lista de modelos, sem custo); 2) nos prontos, a conta tem crédito: uma
+     * chamada mínima ao modelo mais barato (centésimos de centavo). Só falta de crédito ou chave
      * recusada reprovam; outro erro na sonda não reprova a chave.
      */
-    async verify(): Promise<void> {
+    async verify(): Promise<VerifyResult> {
+      let modelIds: string[] | null = null;
       try {
-        await client.models.list({ limit: 1 });
+        const page = await client.models.list({ limit: 100 });
+        modelIds = page.data.map((m) => m.id).slice(0, 500);
       } catch (e) {
         throw classify(e);
       }
-      try {
-        await client.messages.create({ model: PROBE_MODEL, max_tokens: 16, messages: [{ role: "user", content: "ok" }] });
-      } catch (e) {
-        const err = classify(e);
-        if (err.kind === "auth" || err.kind === "billing" || err.retryable) throw err;
+      if (opts.probeModel) {
+        try {
+          await client.messages.create({ model: opts.probeModel, max_tokens: 16, messages: [{ role: "user", content: "ok" }] });
+        } catch (e) {
+          const err = classify(e);
+          if (err.kind === "auth" || err.kind === "billing" || err.retryable) throw err;
+        }
       }
+      return { modelIds };
     },
   };
 }
 
-function toParam(m: AiMessage): Anthropic.MessageParam {
+function toParam(m: AiMessage, caps: AiCapabilities, label: string): Anthropic.MessageParam {
   if (m.role === "system") {
     return { role: "system", content: typeof m.content === "string" ? m.content : textBlocks(m.content) };
   }
@@ -120,6 +145,7 @@ function toParam(m: AiMessage): Anthropic.MessageParam {
       case "image":
         return { type: "image", source: { type: "base64", media_type: b.mediaType, data: b.data } };
       case "document":
+        if (!caps.pdf) throw new ProviderError("bad_request", `O provedor ${label} não lê PDF.`, false);
         return { type: "document", source: { type: "base64", media_type: b.mediaType, data: b.data } };
       case "provider":
         // Devolvido como veio (raciocínio): alterar o bloco o invalida.
@@ -156,6 +182,9 @@ const BILLING_RE = /credit balance|insufficient (balance|credit|funds|quota)|sal
 
 /** Erros do SDK → ProviderError (com o que vale tentar de novo). Nunca inclui a chave. */
 export function classifyError(e: unknown, label = "Anthropic"): ProviderError {
+  if (e instanceof ProviderError) return e;
+  // Endereço recusado pela guarda de rede: o SDK embrulha como erro de conexão.
+  if (e instanceof Anthropic.APIConnectionError && e.cause instanceof ProviderError) return e.cause;
   if (e instanceof Anthropic.APIError && (e.status === 402 || BILLING_RE.test(e.message))) {
     return new ProviderError("billing", `Sem crédito na conta da ${label}. Adicione crédito (ou troque a chave) e a IA volta a responder.`, false, e.status ?? 402);
   }

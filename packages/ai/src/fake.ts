@@ -31,7 +31,9 @@ export function createFakeProvider(): LlmProvider {
   return {
     name: "fake",
 
-    async verify() {},
+    async verify() {
+      return { modelIds: ["fake"] };
+    },
 
     async chat(req: ChatRequest): Promise<ChatResponse> {
       // Mesma regra da API real: `system` fora do lugar é recusado (400).

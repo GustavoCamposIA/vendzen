@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeftIcon } from "lucide-react";
-import { AI_AGENT_STATUS_LABELS, AI_MODELS, AI_TOOL_LABELS, KNOWLEDGE_KIND_LABELS, KNOWLEDGE_STATUS_LABELS, can, formatPhone, guardrailsOf, isAiToolName, isAppError, uuidSchema } from "@vendzen/core";
+import { ArrowLeftIcon, TriangleAlertIcon } from "lucide-react";
+import { AI_AGENT_STATUS_LABELS, AI_MODELS, AI_TOOL_LABELS, modelFitsProvider, KNOWLEDGE_KIND_LABELS, KNOWLEDGE_STATUS_LABELS, can, formatPhone, guardrailsOf, isAiToolName, isAppError, uuidSchema } from "@vendzen/core";
 import { PageHeader } from "@/components/app-shell/page-header";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AgentSettingsFields, VersionFields } from "@/components/ai/agent-fields";
 import { ActionForm, ConfirmSubmit, SubmitButton } from "@/components/form";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatDateTime } from "@/lib/datetime";
 import { requireOrg } from "@/server/session";
-import { getAgent } from "@/server/services/ai";
+import { getAgent, getAiSetup } from "@/server/services/ai";
 import { listSources } from "@/server/services/knowledge";
 import { orgPrefs } from "@/server/services/crm-common";
 import { listSectors } from "@/server/services/sectors";
@@ -31,16 +32,21 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
     if (isAppError(e) && e.code === "not_found") notFound();
     throw e;
   });
-  const [sectors, prefs, sources] = await Promise.all([
+  const [sectors, prefs, sources, setup] = await Promise.all([
     listSectors(ctx),
     orgPrefs(ctx),
     can(ctx.role, "ai.knowledge") ? listSources(ctx) : Promise.resolve([]),
+    getAiSetup(ctx),
   ]);
+  const conversation = setup.conversation;
+  const models = { options: conversation?.models ?? [], defaultModel: conversation?.defaultModel ?? null, providerLabel: conversation?.label ?? null };
   const { agent, versions, channels } = detail;
   const published = versions.find((v) => v.id === agent.published_version_id) ?? null;
   const latest = versions[0] ?? null;
   const draft = latest && !latest.published_at ? latest : null;
   const base = draft ?? published ?? latest;
+  // Trocou de provedor com o agente no ar: o modelo da versão pode não existir no provedor novo (ADR 0028).
+  const modelMismatch = published && conversation && modelFitsProvider(published.model, conversation) === false ? published.model : null;
   const versionLabel = (v: (typeof versions)[number]) =>
     `v${v.version}${v.id === agent.published_version_id ? " · no ar" : v.published_at ? " · publicada antes" : " · rascunho"}`;
 
@@ -76,6 +82,17 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
         }
       />
 
+      {modelMismatch ? (
+        <Alert variant="destructive">
+          <TriangleAlertIcon />
+          <AlertTitle>Modelo de outro provedor</AlertTitle>
+          <AlertDescription>
+            A versão no ar usa <span className="font-mono">{modelMismatch}</span>, que não é de {conversation?.label}, a chave de conversa em uso. O
+            agente vai falhar e passar as conversas para a equipe. Salve um rascunho com outro modelo e publique.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
       <Tabs defaultValue={published ? "instrucoes" : "testar"}>
         <TabsList>
           <TabsTrigger value="instrucoes">Instruções</TabsTrigger>
@@ -99,6 +116,7 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
                 <input type="hidden" name="agent_id" value={agent.id} />
                 <VersionFields
                   key={base?.id ?? "nova"}
+                  models={models}
                   initial={
                     base
                       ? { system_prompt: base.system_prompt, model: base.model, effort: base.effort, tools: base.tools, guardrails: base.guardrails, notes: draft ? draft.notes : "" }

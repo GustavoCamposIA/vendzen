@@ -41,6 +41,71 @@ describe("credenciais do provedor (ADR 0016)", () => {
   });
 });
 
+describe("provedores abertos (ADR 0028)", () => {
+  const custom = (over: Record<string, unknown> = {}) => ({
+    organization_id: SEED.orgA,
+    provider: "custom" as const,
+    preset: "outro",
+    base_url: "https://api.exemplo.com/v1",
+    api_protocol: "openai" as const,
+    name: "Meu provedor",
+    api_key_enc: "v1.a.b.c",
+    key_last4: "abcd",
+    created_by: SEED.a.admin,
+    ...over,
+  });
+
+  it("admin cadastra o personalizado com as colunas do serviço; lê preset, endereço, protocolo e modelos; a chave é conferida", async () => {
+    await inRollback(async (trx) => {
+      await actAs(trx, { userId: SEED.a.admin });
+      const row = await trx
+        .insertInto("ai_provider_credentials")
+        .values(custom())
+        .returning(["id", "provider", "preset", "base_url", "api_protocol", "model_ids", "status"])
+        .executeTakeFirstOrThrow();
+      expect(row).toMatchObject({ provider: "custom", preset: "outro", base_url: "https://api.exemplo.com/v1", api_protocol: "openai", model_ids: null, status: "unchecked" });
+      await actAsService(trx);
+      const job = await trx.selectFrom("jobs").select("type").where("dedupe_key", "=", `ai.credential_check:${row.id}`).executeTakeFirst();
+      expect(job?.type).toBe("ai.credential_check");
+    });
+  });
+
+  it("endereço e protocolo só no personalizado; endereço só https; o worker é quem grava os modelos", async () => {
+    await inRollback(async (trx) => {
+      await actAs(trx, { userId: SEED.a.admin });
+      const ins = (v: Record<string, unknown>) => attempt(trx, () => trx.insertInto("ai_provider_credentials").values(v as never).execute());
+      expect((await ins(custom({ provider: "openai" }))).ok).toBe(false);
+      expect((await ins(custom({ base_url: null }))).ok).toBe(false);
+      expect((await ins(custom({ api_protocol: null }))).ok).toBe(false);
+      expect((await ins(custom({ base_url: "http://api.exemplo.com/v1" }))).ok).toBe(false);
+      expect((await ins(custom({ base_url: "https://user:x@api.exemplo.com" }))).ok).toBe(false);
+      expect((await ins(custom({ api_protocol: "grpc" }))).ok).toBe(false);
+      expect((await ins({ ...custom(), provider: "gemini", preset: null, base_url: null, api_protocol: null })).ok).toBe(true);
+
+      const id = (await trx.insertInto("ai_provider_credentials").values(custom({ base_url: "https://outro.exemplo.com" })).returning("id").executeTakeFirstOrThrow()).id;
+      for (const set of [{ model_ids: ["x"] }, { base_url: "https://desvio.exemplo.com" }, { api_protocol: "anthropic" }, { preset: "groq" }]) {
+        const r = await attempt(trx, () => trx.updateTable("ai_provider_credentials").set(set as never).where("id", "=", id).execute());
+        expect(r.ok ? "ok" : r.code).toBe("42501");
+      }
+    });
+  });
+
+  it("trocar o endereço (pelo serviço) volta a chave para 'verificando' e limpa os modelos", async () => {
+    await inRollback(async (trx) => {
+      await actAsService(trx);
+      const id = (await trx.insertInto("ai_provider_credentials").values(custom()).returning("id").executeTakeFirstOrThrow()).id;
+      await trx.updateTable("ai_provider_credentials").set({ status: "valid", model_ids: ["m1"] }).where("id", "=", id).execute();
+      const row = await trx
+        .updateTable("ai_provider_credentials")
+        .set({ base_url: "https://novo.exemplo.com/v1" })
+        .where("id", "=", id)
+        .returning(["status", "model_ids"])
+        .executeTakeFirstOrThrow();
+      expect(row).toEqual({ status: "unchecked", model_ids: null });
+    });
+  });
+});
+
 describe("agentes e versões", () => {
   it("todos os membros veem o agente (selo da inbox); o prompt só gerente+", async () => {
     await inRollback(async (trx) => {

@@ -679,7 +679,7 @@ export interface OptOutsTable {
 
 // Fase 4a · agente de IA (ADR 0016/0018/0019)
 
-export type AiProvider = "anthropic" | "aisa" | "openai" | "fake";
+export type AiProvider = "anthropic" | "aisa" | "openai" | "gemini" | "custom" | "fake";
 export type AiPurpose = "conversa" | "embedding" | "transcricao" | "leitura_midia";
 export type AiCredentialStatus = "unchecked" | "valid" | "invalid";
 export type AiAgentStatus = "active" | "paused" | "archived";
@@ -702,6 +702,12 @@ export interface AiProviderCredentialsTable {
   created_by: string | null;
   created_at: Generated<CreatedAt>;
   updated_at: Generated<Timestamp>;
+  /** Só em `custom` (ADR 0028): preset de origem, endereço https e protocolo. */
+  preset: string | null;
+  base_url: string | null;
+  api_protocol: "openai" | "anthropic" | null;
+  /** Modelos devolvidos pelo provedor na conferência da chave (só o worker grava). */
+  model_ids: string[] | null;
 }
 
 export interface AiPurposeBindingsTable {

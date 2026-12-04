@@ -13,6 +13,7 @@ export * from "./importing";
 export * from "./inbox";
 export * from "./atendimento";
 export * from "./ia";
+export * from "./ia-provedores";
 export * from "./conhecimento";
 export * from "./captacao";
 export * from "./automacoes";

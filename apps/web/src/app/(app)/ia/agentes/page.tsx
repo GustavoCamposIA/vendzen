@@ -41,7 +41,9 @@ export default async function AgentsPage() {
             wide
           >
             <AgentSettingsFields sectors={sectorOptions} />
-            <VersionFields />
+            <VersionFields
+              models={{ options: setup.conversation?.models ?? [], defaultModel: setup.conversation?.defaultModel ?? null, providerLabel: setup.conversation?.label ?? null }}
+            />
           </FormDialog>
         }
       />
@@ -53,14 +55,14 @@ export default async function AgentsPage() {
           <AlertDescription>
             {can(ctx.role, "ai.credentials") ? (
               <span>
-                O agente usa a conta da sua empresa na Anthropic ou no AIsa. Cadastre a chave em{" "}
+                O agente usa a conta de IA da sua empresa (Anthropic, OpenAI, Google Gemini ou outro provedor). Cadastre a chave em{" "}
                 <Link href="/configuracoes/ia" className="text-primary underline-offset-4 hover:underline">
                   Configurações → IA
                 </Link>
                 . Sem ela, ninguém recebe resposta da IA.
               </span>
             ) : (
-              "Peça a um administrador para cadastrar a chave de IA (Anthropic ou AIsa) em Configurações → IA. Sem ela, a IA não responde."
+              "Peça a um administrador para cadastrar a chave de IA em Configurações → IA. Sem ela, a IA não responde."
             )}
           </AlertDescription>
         </Alert>

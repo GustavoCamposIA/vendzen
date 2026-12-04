@@ -54,7 +54,7 @@ export const KNOWLEDGE_AUTO_TOP_K = 5;
 export const EMBEDDING_DIMENSIONS = 1536;
 export const DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small";
 export const DEFAULT_TRANSCRIPTION_MODEL = "gpt-transcribe";
-/** Leitura de imagem/PDF do cliente: modelo barato da Anthropic, pela chave de conversa. */
+/** Leitura de imagem/PDF do cliente pela chave de conversa: o padrão de cada provedor está em `AI_PRESETS[…].mediaModel`; este é o da Anthropic. */
 export const DEFAULT_MEDIA_READING_MODEL = "claude-haiku-5-5";
 
 // ============================================================================
