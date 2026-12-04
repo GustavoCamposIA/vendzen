@@ -42,7 +42,7 @@ Como `gerente@sorriso.test`, em **Agente de IA → Agentes**:
 1. No agente, aba **Números** → **Ligar a este número** no número pareado.
 2. Do celular "cliente" (um número **sem conversa aberta**), mande "Oi, vocês atendem sábado?".
    - Na inbox, a conversa aparece **Com a IA (Assistente da clínica)**.
-   - Depois da espera configurada (8 s por padrão), a resposta chega no celular, em até 2 balões. Na conversa, o balão mostra **IA** (para gerente, o "IA" é um link para a execução).
+   - Depois da espera configurada (8 s por padrão), a resposta chega no celular, um balão por parágrafo (até 4, ADR 0031). Na conversa, o balão mostra **IA** (para gerente, o "IA" é um link para a execução).
 3. Mande duas mensagens seguidas rápido ("Queria saber" … "do clareamento") → a IA responde **uma vez**, às duas juntas.
 4. "Meu nome é Carla" → o contato passa a se chamar Carla (ferramenta Atualizar contato), com o autor "IA" na auditoria.
 5. "Quero agendar uma avaliação sexta de manhã" → aparece um lead novo no funil, com a nota "🤖 …".

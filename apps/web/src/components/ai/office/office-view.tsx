@@ -124,7 +124,7 @@ function AgentPanel({ agent, measured, timezone }: { agent: OfficeAgent; measure
         <dl className="text-muted-foreground grid grid-cols-2 gap-2 text-xs">
           <Stat label="Conversas" value={agent.today.conversations} />
           <Stat label="Respostas enviadas" value={agent.today.replies} />
-          <Stat label="Leads salvos" value={agent.today.leads} />
+          <Stat label="Leads criados" value={agent.today.leads} />
           <Stat label="Passou para humano" value={agent.today.handoffs} />
         </dl>
         <p className="text-muted-foreground text-xs">Custo de hoje: {measured ? formatUsdMicros(agent.today.costMicros) : "não medido (provedor sem preço cadastrado)"}</p>

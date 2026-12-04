@@ -774,13 +774,16 @@ async function complete(trx: Tx, state: TurnState, loop: LoopResult): Promise<"d
   const text = loop.finalText.trim();
   const replyIds: string[] = [];
   if (text || !state.handoff) {
+    // Respostas = turnos que enviaram algo (uma resposta pode ter vários balões).
     const replies = await trx
-      .selectFrom("messages")
+      .selectFrom("ai_agent_runs")
       .select((eb) => eb.fn.countAll<string>().as("n"))
       .where("organization_id", "=", org)
       .where("conversation_id", "=", state.conversationId)
-      .where("sent_via", "=", "ai_agent")
-      .where("created_at", ">", new Date(now.getTime() - 3600_000))
+      .where("is_test", "=", false)
+      .where("id", "<>", state.runId)
+      .where(sql<boolean>`cardinality(reply_message_ids) > 0`)
+      .where("started_at", ">", new Date(now.getTime() - 3600_000))
       .executeTakeFirstOrThrow();
     const verdict = checkReply(text, state.guardrails, {
       repliesLastHour: Number(replies.n),

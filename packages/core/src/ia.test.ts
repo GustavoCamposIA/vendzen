@@ -82,12 +82,24 @@ describe("guardrails", () => {
     expect(r.checks).toHaveLength(7);
   });
 
-  it("divide em dois balões no parágrafo e reprova acima de 3000", () => {
+  it("cada parágrafo vira um balão e reprova acima de 4 × 1500", () => {
     const a = "a".repeat(1000);
     const b = "b".repeat(1000);
     expect(splitBubbles(`${a}\n\n${b}`)).toEqual([a, b]);
+    expect(splitBubbles("Oi, Maria!\n\nTudo bem?\n\n  \n\nVocê vende pelo WhatsApp?")).toEqual(["Oi, Maria!", "Tudo bem?", "Você vende pelo WhatsApp?"]);
+    expect(splitBubbles("Linha um.\nLinha dois.")).toEqual(["Linha um.\nLinha dois."]); // quebra simples fica no mesmo balão
     expect(splitBubbles("x".repeat(1600))).toBeNull(); // sem ponto de corte
-    expect(checkReply("Frase. ".repeat(500), none, opts).ok).toBe(false);
+    expect(checkReply("Frase. ".repeat(900), none, opts).ok).toBe(false);
+  });
+
+  it("parágrafos demais: junta os vizinhos mais curtos até caber em 4", () => {
+    expect(splitBubbles("Um.\n\nDois.\n\nTrês.\n\nQuatro.\n\nCinco longo demais aqui.")).toEqual(["Um.\n\nDois.", "Três.", "Quatro.", "Cinco longo demais aqui."]);
+  });
+
+  it("parágrafo acima de 1500 é cortado na última frase que cabe", () => {
+    const parts = splitBubbles("Frase de teste. ".repeat(150))!; // 2400 caracteres
+    expect(parts).toHaveLength(2);
+    expect(parts.every((p) => p.length <= 1500 && p.endsWith("."))).toBe(true);
   });
 
   it("barra CPF (formatado ou 11 dígitos válidos) e cartão", () => {

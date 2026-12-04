@@ -32,7 +32,7 @@ O agente precisa responder ao cliente do WhatsApp sem atropelar o atendente, sem
    Mover para uma etapa `requires_human` passa a conversa para humano depois de mover. No máximo 5 voltas de ferramenta por turno.
 5. **Guardrails antes de enviar** (funções puras em `@vendzen/core`, cada resultado em `before_send_traces`):
    - resposta vazia;
-   - resposta longa demais (no máximo 2 balões de até 1.500 caracteres);
+   - resposta longa demais (no máximo 4 balões de até 1.500 caracteres, um por parágrafo — ADR 0031);
    - CPF ou número de cartão no texto;
    - link fora da lista permitida do agente;
    - termo bloqueado;

@@ -100,17 +100,14 @@ export async function getAgentOffice(ctx: RequestCtx): Promise<Office> {
         .where("r.started_at", ">=", dayStart)
         .groupBy("r.agent_id")
         .execute(),
-      // Leads salvos hoje: a ferramenta salvar_lead nos passos do turno (sem erro).
+      // Leads criados hoje pelo agente (o salvar_lead que só atualiza o lead aberto não conta).
       trx
-        .selectFrom("agent_turn_traces as t")
-        .innerJoin("ai_agent_runs as r", "r.id", "t.run_id")
-        .innerJoin(sql<{ s: unknown }>`jsonb_array_elements(t.steps)`.as("step"), (j) => j.onTrue())
-        .select(["r.agent_id", sql<string>`count(*)`.as("n")])
-        .where("t.organization_id", "=", ctx.orgId)
-        .where("r.is_test", "=", false)
-        .where("r.started_at", ">=", dayStart)
-        .where(sql<boolean>`step.value->>'kind' = 'ferramenta' and step.value->>'nome' = 'salvar_lead' and coalesce((step.value->>'erro')::boolean, false) = false`)
-        .groupBy("r.agent_id")
+        .selectFrom("leads")
+        .select([sql<string>`source_meta->>'agent_id'`.as("agent_id"), sql<string>`count(*)`.as("n")])
+        .where("organization_id", "=", ctx.orgId)
+        .where("created_at", ">=", dayStart)
+        .where(sql<boolean>`source_meta->>'via' = 'ai_agent'`)
+        .groupBy(sql`source_meta->>'agent_id'`)
         .execute(),
       trx
         .selectFrom("llm_calls")

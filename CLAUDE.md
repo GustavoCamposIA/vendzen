@@ -98,6 +98,7 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - Conversa com a IA = `assignee_kind='ai_agent'` + `assignee_agent_id`. Assumir/devolver **só** pelas RPCs `take_over_conversation` / `return_conversation_to_ai`; passar para humano = `handoff()` do worker (caso em `agent_cases`, bot silenciado). `contacts.force_human` = IA nunca responde.
 - Custo em **micro-dólares** inteiros (`*_usd_micros`, `costMicros` com BigInt) por `llm_calls`; orçamento em `ai_budgets` (centavos de dólar), mês no fuso da organização (`monthPeriod`); estouro com parada → `budget_blocked` + handoff + `ai_alerts` (ADR 0019). Traces somem em 90 dias.
 - Recusa (`refusal`) ou `max_tokens` → passa para humano (sem fallback de modelo).
+- Resposta = um balão por parágrafo (`splitBubbles`, até 4); "respostas por hora" conta turnos, não balões. Persona livre (nome e cargo da empresa), mas o piso em `PLATFORM_RULES` fica: perguntado com sinceridade, nunca nega ser assistente virtual (ADR 0031).
 
 ### Escritório dos agentes (Fase 7)
 - `/ia/escritorio` (ADR 0030): só leitura, permissão `ai.runs.view`, sem migration. Estado de cada agente **só** pela regra pura `officeState` (`@vendzen/core`, `escritorio.ts`); a tela desenha o que sai dela e recarrega no `until`. Execuções de teste (`is_test`) nunca contam.
