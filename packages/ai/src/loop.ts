@@ -10,7 +10,7 @@ export type ToolUse = Extract<AiBlock, { type: "tool_use" }>;
 export type ToolExecution = { content: string; isError?: boolean };
 
 export type LoopResult = {
-  /** Texto a enviar: o da última resposta ou, se vazio, os textos do turno juntos. */
+  /** Texto a enviar: os textos de todas as respostas do turno, em ordem. */
   finalText: string;
   stopReason: StopReason;
   responses: ChatResponse[];
@@ -68,12 +68,14 @@ export async function runToolLoop(opts: {
   }
 }
 
+/**
+ * Tudo o que o modelo escreveu no turno, em ordem. O texto antes de uma ferramenta também vai:
+ * é comum o modelo responder e depois chamar `salvar_lead`; mandar só o da última volta perdia a
+ * resposta e enviava só o comentário final.
+ */
 function finalTextOf(responses: ChatResponse[]): string {
-  const last = responses.at(-1);
-  const text = last ? textOf(last.content) : "";
-  if (text) return text;
   return responses
-    .map((r) => textOf(r.content))
+    .map((r) => textOf(r.content).trim())
     .filter(Boolean)
     .join("\n\n")
     .trim();

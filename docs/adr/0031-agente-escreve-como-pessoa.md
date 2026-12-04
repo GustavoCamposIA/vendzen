@@ -21,6 +21,10 @@ e o agente atualiza o mesmo lead várias vezes na conversa.
   assistente virtual. Se o cliente perguntar com sinceridade se fala com uma pessoa ou um robô, ele
   não nega: diz que é assistente virtual da equipe e oferece chamar uma pessoa. Nunca afirma ser
   humano. Esse piso fica nas regras da plataforma, que a empresa não sobrescreve.
+- **Texto do turno = tudo o que o modelo escreveu**, em ordem, inclusive antes de chamar uma
+  ferramenta. Antes ia só o texto da última volta: o modelo respondia ("aqui está o link…"), chamava
+  `salvar_lead` e o cliente recebia só o comentário final ("registrei o resumo…"). As regras fixas
+  pedem para escrever a resposta uma vez só e nunca comentar com o cliente que registrou algo.
 - **Escritório:** "Leads criados" = leads criados hoje pelo agente (`source_meta.via = 'ai_agent'`).
 
 ## Consequências

@@ -83,10 +83,8 @@ export function createFakeProvider(): LlmProvider {
 
       if (/\b(humano|atendente|pessoa de verdade)\b/.test(said) && toolNames.has("transferir_para_humano")) {
         return respond(
-          [
-            { type: "text", text: "Vou te passar para a equipe." },
-            { type: "tool_use", id: id(), name: "transferir_para_humano", input: { motivo: "Cliente pediu atendimento humano", resumo: said.slice(0, 200) } },
-          ],
+          // Sem texto antes da ferramenta: o turno envia tudo o que o modelo escreve (loop.ts).
+          [{ type: "tool_use", id: id(), name: "transferir_para_humano", input: { motivo: "Cliente pediu atendimento humano", resumo: said.slice(0, 200) } }],
           "tool_use",
         );
       }
