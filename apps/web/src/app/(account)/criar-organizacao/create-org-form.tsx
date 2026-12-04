@@ -13,11 +13,10 @@ export function CreateOrgForm() {
       <CardContent>
         <form action={action} className="grid gap-4" noValidate>
           <FormError state={state} />
-          <Field label="Nome da empresa" name="name" placeholder="Clínica Sorriso" required state={state} />
+          <Field label="Nome da empresa" name="name" required state={state} />
           <Field
             label="Identificador (opcional)"
             name="slug"
-            placeholder="clinica-sorriso"
             hint="Letras minúsculas, números e hífen. Se vazio, geramos a partir do nome."
             state={state}
           />

@@ -84,9 +84,6 @@ export function VersionFields({
         rows={12}
         maxLength={20000}
         defaultValue={initial?.system_prompt}
-        placeholder={
-          "Você é a recepcionista virtual da Clínica Sorriso.\n\nO que fazemos: clareamento, implantes, ortodontia.\nHorário: seg a sex, 8h às 18h.\nPreços: avaliação gratuita; clareamento a partir de R$ 600.\n\nObjetivo: entender o que a pessoa quer, registrar o interesse e oferecer a avaliação."
-        }
         hint="Diga quem o agente é, o que a empresa faz, preços e horários que ele pode informar e o objetivo da conversa. As regras de segurança da plataforma já vêm antes destas instruções."
       />
       <div className="grid gap-4 sm:grid-cols-2">
