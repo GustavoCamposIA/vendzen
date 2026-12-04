@@ -46,10 +46,10 @@ decisões: [ADR 0026](../adr/0026-codigo-aberto-instalacao-propria.md).
 
 Isto substitui a parte B do roteiro da 5c.
 
-1. [ ] VPS Ubuntu 24.04 nova (4 GB). Entrar por SSH e colar o comando do README.
-       → o `bootstrap.sh` clona em `/opt/vendzen/app`, instala o Claude Code e mostra os comandos.
-2. [ ] `cd /opt/vendzen/app && ~/.local/bin/claude`, fazer o login (link no navegador do PC) e
-       escrever **quero instalar o Vendzen**.
+1. [ ] VPS Ubuntu 24.04 nova (4 GB). Entrar por SSH e seguir os passos 2 e 3 do README: instalar o
+       Claude Code pelo instalador oficial e abrir o Claude em `/opt/vendzen` (ADR 0029).
+2. [ ] Fazer o login (link no navegador do PC) e colar o prompt de instalação do README.
+       → o Claude clona em `/opt/vendzen/app`, cria a swap se precisar e lê o roteiro da skill.
 3. [ ] O Claude se apresenta, avisa que vai pedir aprovação a cada comando e roda o
        `install.sh --check`.
 4. [ ] Ele pergunta o domínio e explica o registro A para o seu painel. Depois espera o DNS
@@ -75,4 +75,4 @@ Isto substitui a parte B do roteiro da 5c.
 - `admin-grant.sh` pelo `lib.sh` funcionou: "primeira@exemplo.test agora é platform admin".
 - Projeto `vendzen-smoke` desmontado (contêineres, volumes e imagens). O dev ficou intacto.
 - Não testado aqui, porque precisa de uma VPS Linux de verdade: o `install.sh` completo (apt, ufw,
-  swap, cron), o `bootstrap.sh`, o `update.sh` e a conversa com o Claude. Isso é a parte B acima.
+  swap, cron), o prompt de instalação do README, o `update.sh` e a conversa com o Claude. Isso é a parte B acima.

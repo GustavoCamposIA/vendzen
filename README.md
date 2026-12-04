@@ -34,34 +34,102 @@ Você precisa de:
 | **E-mail SMTP** | para os e-mails de login e convite (Brevo tem plano grátis) |
 | **Claude** | uma conta paga do Claude (Pro ou superior) ou uma chave da Anthropic Console, para o assistente que guia a instalação. O plano grátis não inclui o Claude Code |
 
-**1.** Entre na VPS pelo terminal (no Windows, PowerShell; no Mac, Terminal):
+São quatro passos. Você só cola comandos; o Claude faz o resto conversando com você.
+
+### 1. Entre na VPS
+
+No seu computador, abra o terminal (Windows: **PowerShell**; Mac: **Terminal**) e conecte na VPS com o
+IP e a senha que o provedor te mandou:
 
 ```bash
 ssh root@IP-DA-SUA-VPS
 ```
 
-**2.** Cole este comando. Ele baixa o Vendzen e instala o Claude Code:
+Na primeira vez ele pergunta se confia no servidor: escreva `yes` e aperte Enter. A senha não aparece
+enquanto você digita; é normal.
+
+> Se o provedor te deu um usuário que não é `root` (por exemplo, `ubuntu`), entre com ele e rode
+> `sudo -i` antes de seguir.
+
+### 2. Instale o Claude Code
+
+Cole este comando. É o instalador oficial da Anthropic e instala só o Claude Code (o Vendzen vem
+depois, pelas mãos do próprio Claude):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/GustavoCamposIA/vendzen/main/infra/bootstrap.sh | sudo bash
+curl -fsSL https://claude.ai/install.sh | bash
 ```
 
-**3.** Abra o Claude e peça ajuda:
+Depois, cole este para o terminal achar o comando `claude`:
 
 ```bash
-cd /opt/vendzen/app && ~/.local/bin/claude
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc
 ```
 
-Escreva: **quero instalar o Vendzen**. O Claude confere a VPS e pergunta uma coisa de cada vez. Ele
-explica como apontar o domínio e configurar o e-mail, instala, resolve os problemas comuns e te
-acompanha até o primeiro acesso, o WhatsApp conectado e o primeiro backup. Cada comando que ele for
-rodar aparece para você aprovar antes.
+### 3. Abra o Claude e faça o login
+
+Crie a pasta onde o Vendzen vai morar e abra o Claude dentro dela:
+
+```bash
+mkdir -p /opt/vendzen && chmod 700 /opt/vendzen && cd /opt/vendzen && claude
+```
+
+Na primeira vez:
+
+1. Ele pergunta o tema de cores: escolha qualquer um e aperte Enter.
+2. Escolha entrar com a sua conta do Claude. Ele mostra um **link**: copie, abra no navegador do seu
+   computador e autorize. Se aparecer um **código**, copie e cole no terminal.
+3. Ele pergunta se você confia nesta pasta: confirme.
+
+### 4. Cole o prompt de instalação
+
+Copie o texto abaixo inteiro e cole no Claude:
+
+```text
+Quero instalar o Vendzen nesta VPS. O Vendzen é um CRM de código aberto, e o repositório oficial é
+https://github.com/GustavoCamposIA/vendzen
+
+Faça nesta ordem:
+
+1. Confira que estamos como root numa VPS Ubuntu (de preferência 24.04). Se não estivermos como
+   root, pare e me explique como entrar como root.
+2. Instale o git, se faltar, e baixe o repositório oficial em /opt/vendzen/app:
+   git clone https://github.com/GustavoCamposIA/vendzen.git /opt/vendzen/app
+   Se essa pasta já existir, não apague nada: só atualize com
+   git -C /opt/vendzen/app pull --ff-only
+3. Leia inteiro o roteiro de instalação que vem no repositório,
+   /opt/vendzen/app/.claude/skills/instalar-vendzen/SKILL.md, e siga esse roteiro do começo ao
+   fim, rodando os comandos de dentro de /opt/vendzen/app. Ele é o jeito certo de instalar: tem a
+   ordem dos passos, as regras de segurança e a solução dos erros mais comuns.
+
+Como quero que você conduza:
+- Fale comigo em português simples: eu posso não entender nada de servidor. Quando usar um termo
+  técnico, explique numa frase.
+- Faça uma pergunta por vez e espere a minha resposta.
+- Antes de cada comando que muda alguma coisa na VPS, diga em uma frase o que ele faz.
+- Nunca me peça senha, chave de API ou token aqui no chat, e nunca abra o arquivo /opt/vendzen/.env.
+  A senha do e-mail eu digito numa outra janela do terminal, e a chave da IA, na tela do Vendzen.
+- Não pare nem apague nada que já existia na VPS sem me perguntar antes.
+- Não altere os arquivos do repositório.
+
+Vá até o fim: o Vendzen no ar com HTTPS no meu domínio, a minha conta de administrador criada, o
+WhatsApp e a IA conectados e o primeiro backup feito.
+```
+
+O Claude confere a VPS e pergunta uma coisa de cada vez. Ele explica como apontar o domínio e
+configurar o e-mail, instala (uns 10 a 20 minutos), resolve os problemas comuns e te acompanha até o
+primeiro acesso. **Cada comando que ele for rodar aparece para você aprovar antes**: se tiver dúvida,
+pergunte o que o comando faz antes de aprovar.
 
 Senhas e chaves **nunca** passam pelo chat do Claude: a senha do e-mail você digita numa janela
 separada, e a chave da IA, direto na tela do Vendzen.
 
-Depois, para atualizar, fazer backup ou resolver um problema, abra o Claude na mesma pasta e peça
-("atualizar o Vendzen", "o Vendzen caiu").
+Depois, para atualizar, fazer backup ou resolver um problema, entre na VPS, abra o Claude na pasta do
+Vendzen e peça (por exemplo, "atualizar o Vendzen" ou "o Vendzen caiu"):
+
+```bash
+cd /opt/vendzen/app && claude
+```
 
 <details>
 <summary>Prefere instalar sem o Claude?</summary>

@@ -46,9 +46,13 @@ Com o Claude (recomendado), veja o [README](../README.md#instalar-com-a-ajuda-do
 
 ```bash
 ssh root@IP-DA-VPS
-curl -fsSL https://raw.githubusercontent.com/GustavoCamposIA/vendzen/main/infra/bootstrap.sh | sudo bash
-cd /opt/vendzen/app && ~/.local/bin/claude      # e peça: quero instalar o Vendzen
+curl -fsSL https://claude.ai/install.sh | bash          # instalador oficial do Claude Code
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc
+mkdir -p /opt/vendzen && chmod 700 /opt/vendzen && cd /opt/vendzen && claude
 ```
+
+Depois do login, cole o prompt de instalação do README. Ele manda o Claude clonar o repositório em
+`/opt/vendzen/app` e seguir o roteiro `.claude/skills/instalar-vendzen/SKILL.md`.
 
 Sem o Claude:
 

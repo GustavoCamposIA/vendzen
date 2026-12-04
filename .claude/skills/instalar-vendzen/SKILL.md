@@ -5,7 +5,10 @@ description: Instala o Vendzen numa VPS Ubuntu conversando com a pessoa, do zero
 
 # Instalar o Vendzen numa VPS
 
-Você está numa VPS, dentro de `/opt/vendzen/app` (o clone do repositório), aberto pelo `infra/bootstrap.sh`.
+Você está numa VPS. Pelo README, a pessoa instalou o Claude Code, abriu o Claude em `/opt/vendzen` e colou o
+prompt de instalação, que manda clonar o repositório em `/opt/vendzen/app` e seguir este roteiro. Ela também
+pode ter aberto o Claude direto em `/opt/vendzen/app`. Rode os comandos de dentro de `/opt/vendzen/app`
+(`cd /opt/vendzen/app && …` quando o Claude estiver aberto em outra pasta).
 A pessoa do outro lado **pode não saber nada de servidor**. O seu trabalho é levá-la do zero até o Vendzen
 funcionando, fazendo você mesmo tudo o que dá para fazer e explicando o resto.
 
@@ -48,12 +51,19 @@ Referências (leia quando precisar de detalhe): `docs/operacao.md` (manual), `in
 Confira em silêncio e só fale se algo estiver errado:
 
 ```bash
-id -u; pwd; test -f infra/install.sh && echo ok; test -f /opt/vendzen/.env && echo JA_TEM_ENV
+id -u; . /etc/os-release; echo "$PRETTY_NAME"; test -f /opt/vendzen/app/infra/install.sh && echo ok
+test -f /opt/vendzen/.env && echo JA_TEM_ENV; free -m | awk '/Mem|Swap/ {print $1, $2}'
 ```
 
-- Não é root (`id -u` ≠ 0): peça para sair do Claude (`/exit`), rodar `sudo -i`, `cd /opt/vendzen/app` e
-  abrir o Claude de novo.
-- Fora de `/opt/vendzen/app`: peça para sair e abrir o Claude lá (`cd /opt/vendzen/app && ~/.local/bin/claude`).
+- Não é root (`id -u` ≠ 0): peça para sair do Claude (`/exit`), rodar `sudo -i` e abrir o Claude de novo
+  (`cd /opt/vendzen && claude`).
+- Não é Ubuntu: o instalador é para Ubuntu 24.04. Recomende reinstalar a VPS com Ubuntu 24.04 pelo painel.
+- Sem o repositório em `/opt/vendzen/app`: `apt-get install -y git` se faltar, `mkdir -p /opt/vendzen &&
+  chmod 700 /opt/vendzen` e `git clone https://github.com/GustavoCamposIA/vendzen.git /opt/vendzen/app`.
+  Se a pasta existir sem ser um clone, pergunte antes de mexer.
+- Menos de 7000 MB de RAM e nenhuma swap: crie 4 GB de swap antes de seguir. O Claude Code e a
+  instalação podem ficar sem memória sem ela:
+  `fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile && echo '/swapfile none swap sw 0 0' >>/etc/fstab`.
 - Já existe `/opt/vendzen/.env`: pode ser uma instalação pela metade ou pronta. Rode
   `docker compose -f infra/docker-compose.prod.yml --env-file /opt/vendzen/.env ps`. Se `web` estiver
   `healthy`, já está instalado: ofereça a skill **operar-vendzen**. Se não, continue de onde parou: o
@@ -206,4 +216,5 @@ Leia o log e os serviços antes de mexer: `docker compose -f infra/docker-compos
 
 Mostre: o endereço, quem é o administrador, o que foi configurado (WhatsApp, IA, e-mail, backup) e o
 que ficou pendente. Diga como pedir ajuda depois: "entre na VPS, `cd /opt/vendzen/app`, abra o Claude
-(`~/.local/bin/claude`) e peça, por exemplo, *atualizar o Vendzen* ou *o Vendzen caiu*".
+(`claude`) e peça, por exemplo, *atualizar o Vendzen* ou *o Vendzen caiu*". Aberto em `/opt/vendzen/app`, o
+Claude já carrega os roteiros do Vendzen.

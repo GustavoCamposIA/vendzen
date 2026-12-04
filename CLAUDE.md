@@ -25,7 +25,7 @@ packages/channels   adaptadores de canal: WAHA (cliente HTTP, normalização dos
 packages/ai         camada própria de LLM: protocolos Messages (SDK da Anthropic) e Chat Completions (SDK da OpenAI), presets/capacidades, guarda de rede do personalizado, provedor falso, loop de ferramentas; embeddings e transcrição só OpenAI — ADR 0016/0017/0028
 infra/              docker-compose.dev.yml (WAHA local); produção (ADR 0025): docker-compose.prod.yml, Dockerfile, Caddyfile,
                     db/ (migrate.sh, privileges.sql, reset-default-acl.sql), install/update/backup/restore/admin-grant.sh — manual em docs/operacao.md
-                    Fase 5d (ADR 0026): bootstrap.sh (1º comando na VPS), lib.sh (compose + imagens por commit), set-env.sh
+                    Fase 5d (ADR 0026): lib.sh (compose + imagens por commit), set-env.sh. Instalar = Claude Code + prompt do README (ADR 0029)
 .claude/skills/     instalar-vendzen e operar-vendzen: o roteiro do Claude Code na VPS de quem instala
 supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates de e-mail, config.jsonc
 ```
