@@ -9,6 +9,8 @@ export const USERS = {
   agentA: "atendente@sorriso.test",
   viewerA: "leitor@sorriso.test",
   adminB: "admin@horizonte.test",
+  managerB: "gerente@horizonte.test",
+  viewerB: "leitor@horizonte.test",
   platform: "plataforma@vendzen.test",
 } as const;
 

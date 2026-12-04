@@ -19,7 +19,7 @@ Idioma do produto, dos commits e da documentação: **pt-BR**.
 apps/web            Next.js: telas, /api/v1, server actions, proxy.ts
   src/server/       DAL: session.ts (requireOrg/requireUser), context.ts, api.ts (wrapper REST + rate limit), services/*
 apps/worker         processo contínuo da fila `jobs` (importação, CNPJ, WhatsApp: channel.event, message.send, message.fetch_media; rodízio conversation.distribute; media.cleanup; IA: agent.turn, ai.credential_check, ai.trace_cleanup; conhecimento: knowledge.index, media.derive; captação: capture.process; automações: automation.dispatch, automation.run, automation.sweep, automation.cleanup; LGPD: lgpd.erase, lgpd.export, lgpd.cleanup) — ADR 0003/0008/0014/0017/0018/0022/0023/0024
-packages/core       domínio puro: RBAC (can/PERMISSIONS), erros, envelope, crypto, dinheiro, schemas Zod
+packages/core       domínio puro: RBAC (can/PERMISSIONS), erros, envelope, crypto, dinheiro, schemas Zod, estado do escritório (officeState)
 packages/db         Kysely: withUser / withOrg / withService, tipos (schema.ts), testes de RLS (test/)
 packages/channels   adaptadores de canal: WAHA (cliente HTTP, normalização dos eventos, HMAC do webhook) — ADR 0012
 packages/ai         camada própria de LLM: protocolos Messages (SDK da Anthropic) e Chat Completions (SDK da OpenAI), presets/capacidades, guarda de rede do personalizado, provedor falso, loop de ferramentas; embeddings e transcrição só OpenAI — ADR 0016/0017/0028
@@ -98,6 +98,11 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - Conversa com a IA = `assignee_kind='ai_agent'` + `assignee_agent_id`. Assumir/devolver **só** pelas RPCs `take_over_conversation` / `return_conversation_to_ai`; passar para humano = `handoff()` do worker (caso em `agent_cases`, bot silenciado). `contacts.force_human` = IA nunca responde.
 - Custo em **micro-dólares** inteiros (`*_usd_micros`, `costMicros` com BigInt) por `llm_calls`; orçamento em `ai_budgets` (centavos de dólar), mês no fuso da organização (`monthPeriod`); estouro com parada → `budget_blocked` + handoff + `ai_alerts` (ADR 0019). Traces somem em 90 dias.
 - Recusa (`refusal`) ou `max_tokens` → passa para humano (sem fallback de modelo).
+
+### Escritório dos agentes (Fase 7)
+- `/ia/escritorio` (ADR 0030): só leitura, permissão `ai.runs.view`, sem migration. Estado de cada agente **só** pela regra pura `officeState` (`@vendzen/core`, `escritorio.ts`); a tela desenha o que sai dela e recarrega no `until`. Execuções de teste (`is_test`) nunca contam.
+- Dados por `getAgentOffice` (`server/services/office.ts`, `withUser`; a chave de conversa só com status/preset via `asOrg`). Tempo real pelos sinais existentes (`ai_run`, `ai_alert`, `conversation`).
+- Pixel art desenhada no código (`components/ai/office/sprites.ts`, canvas 64×48 + `image-rendering: pixelated`): nada de imagem de terceiros; cores da marca pelas variáveis do tema; canvas `aria-hidden`, o estado em texto fica no botão da sala; parado com `prefers-reduced-motion`.
 
 ### Conhecimento e mídia (Fase 4b)
 - Fontes em `ai_knowledge_sources` (texto/arquivo/url/faq), trechos em `ai_chunks` (`vector(1536)` + `tsv` português). Só o worker grava trechos e status; a tela muda conteúdo e o trigger sobe a `revision` e enfileira `knowledge.index` (ADR 0017).

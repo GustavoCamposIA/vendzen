@@ -4,7 +4,7 @@ import type { Permission } from "@vendzen/core";
  * Navegação lateral. TODA tela do app precisa de uma entrada aqui (spec §4: nenhuma
  * tela só acessível por URL). Itens com `phase` maior que a atual ficam ocultos.
  */
-export const CURRENT_PHASE = 5;
+export const CURRENT_PHASE = 7;
 
 export type NavItem = {
   /** Chave em messages/*.json → nav.<key>. */
@@ -33,6 +33,7 @@ export const NAV: NavGroup[] = [
     key: "ai",
     items: [
       { key: "agents", href: "/ia/agentes", icon: "bot", permission: "ai.manage", phase: 4 },
+      { key: "aiOffice", href: "/ia/escritorio", icon: "aiOffice", permission: "ai.runs.view", phase: 7 },
       { key: "knowledge", href: "/ia/conhecimento", icon: "knowledge", permission: "ai.knowledge", phase: 4 },
       { key: "aiRuns", href: "/ia/execucoes", icon: "aiRuns", permission: "ai.runs.view", phase: 4 },
       { key: "aiUsage", href: "/ia/uso", icon: "aiUsage", permission: "ai.runs.view", phase: 4 },

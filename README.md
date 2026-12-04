@@ -14,7 +14,8 @@ infoprodutos, agências e serviços.
   anti-bloqueio (limites, horário, aquecimento do número, descadastro por STOP).
 - **Agente de IA que trabalha no CRM**: responde, qualifica, atualiza o contato, cria o lead e passa
   para uma pessoa quando precisa. Usa uma base de conhecimento (textos, arquivos, sites, FAQ), entende
-  áudio, imagem e PDF, e respeita um orçamento mensal. A chave da IA é da própria empresa: Anthropic,
+  áudio, imagem e PDF, e respeita um orçamento mensal. Um **escritório em pixel art** mostra cada
+  agente na sua sala, ao vivo: pensando, atendendo, livre ou parado, e por quê. A chave da IA é da própria empresa: Anthropic,
   OpenAI, Google Gemini, OpenRouter, DeepSeek, Groq, Mistral, xAI ou qualquer serviço compatível.
 - **CRM**: contatos (CPF cifrado), empresas (enriquecidas pelo CNPJ), funis com o vocabulário do seu
   negócio, kanban, tarefas, importação de planilhas.
