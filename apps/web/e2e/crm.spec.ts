@@ -70,7 +70,8 @@ test.describe("funil e kanban", () => {
     const announcer = page.locator('[id^="DndLiveRegion"]');
     await page.getByRole("button", { name: `Mover ${title}` }).focus();
     await page.keyboard.press("Space");
-    await expect(announcer).toContainText(title); // "Pegou …" e logo "… sobre Novo."
+    // "Pegou …" sai antes de o sensor de teclado ouvir as setas: espera o "… sobre Novo.".
+    await expect(announcer).toHaveText(`${title} sobre Novo.`);
     await page.keyboard.press("ArrowRight");
     await expect(announcer).toHaveText(`${title} sobre Qualificado.`);
     const saved = page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/crm/funil/"));

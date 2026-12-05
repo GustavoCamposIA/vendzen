@@ -7,7 +7,7 @@ test.describe("autenticação", () => {
     await expectAccessible(page);
     await signIn(page, USERS.adminA);
     await expect(page.getByRole("heading", { name: /Olá/ })).toBeVisible();
-    await expect(page.getByText("Primeiros passos")).toBeVisible();
+    await expect(page.getByText("Primeiros passos", { exact: true })).toBeVisible();
     await expectAccessible(page);
   });
 
