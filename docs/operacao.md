@@ -136,6 +136,34 @@ anterior (regra para quem desenvolve):
 Se uma migration falhar, nada daquele arquivo fica aplicado (cada arquivo roda numa transação) e o
 app antigo continua no ar. Veja `vzn logs migrate`.
 
+### Pela tela (Admin → Atualizações)
+
+Quem é admin da plataforma atualiza dentro do Vendzen, em **Admin → Atualizações** (ADR 0034). A
+tela mostra a versão em uso, a mais nova, o que muda, se mexe no banco e se vai compilar. Os botões
+são **Verificar agora** e **Atualizar agora**; a atualização roda o mesmo `update.sh` acima.
+- Quando há versão nova, aparece "Atualização disponível" na barra lateral. Ninguém recebe e-mail.
+- Nada atualiza sozinho.
+
+Quem faz o trabalho na VPS é o **vigia** (`infra/vigia.sh`), que o cron roda a cada minuto, fora dos
+contêineres. O app só deixa o pedido no banco. O vigia também verifica sozinho uma vez por dia, às 4h.
+
+```bash
+sudo bash /opt/vendzen/app/infra/vigia.sh --install   # instala (o install.sh já faz; numa VPS antiga, uma vez)
+sudo bash /opt/vendzen/app/infra/vigia.sh --status    # estado e últimos pedidos
+tail -n 50 /var/log/vendzen-vigia.log                 # o que o vigia fez
+ls -t /var/log/vendzen-update-*.log | head -1         # registro da última atualização
+```
+
+- Enquanto o app reinicia (1 a 2 minutos), quem abrir o Vendzen vê "Atualizando o Vendzen", e a
+  página volta sozinha.
+- **"Sem sinal do vigia"** na tela:
+  - confira `ls /etc/cron.d/vendzen-vigia` e `systemctl status cron`;
+  - rode `vigia.sh --install` de novo.
+- **"Voltou para a versão anterior":** a versão nova não subiu. O registro mostra o motivo, e o
+  sistema continua na versão antiga.
+- **"Interrompida no meio":** a VPS reiniciou durante a atualização. Confira a versão em uso
+  (`git -C /opt/vendzen/app log -1 --oneline` e `vzn ps`) antes de tentar de novo.
+
 ## 4. Backup
 
 Automático todo dia às 03:30 (`/etc/cron.d/vendzen-backup`). Cada backup é uma pasta com:

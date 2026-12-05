@@ -220,6 +220,8 @@ cat >/etc/cron.d/vendzen-backup <<EOF
 EOF
 chmod 644 /etc/cron.d/vendzen-backup
 echo "backup diário às 03:30 (7 diários + 4 semanais em $BASE_DIR/backups)"
+# Atualizações pela tela (Admin → Atualizações, ADR 0034): o vigia roda fora dos contêineres.
+bash "$APP_DIR/infra/vigia.sh" --install
 
 cat <<EOF
 

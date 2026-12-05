@@ -234,6 +234,7 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ../supabase/templates:/srv/email:ro
+      - ./caddy:/srv/vendzen:ro
       - caddy-data:/data
       - caddy-config:/config
     networks:

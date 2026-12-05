@@ -14,6 +14,8 @@ export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-vendzen}"
 PROJECT="$COMPOSE_PROJECT_NAME"
 
 say() { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
+# Etapa para o vigia das atualizações (ADR 0034): só aparece com VENDZEN_PROGRESS=1.
+progress() { if [ "${VENDZEN_PROGRESS:-}" = "1" ]; then printf '::vendzen-etapa %s\n' "$1"; fi; }
 warn() { printf '\033[1;33mATENÇÃO: %s\033[0m\n' "$*" >&2; }
 die() { printf '\033[1;31mERRO: %s\033[0m\n' "$*" >&2; exit "${2:-1}"; }
 

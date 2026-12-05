@@ -7,6 +7,21 @@ import { formToObject, runAction } from "@/server/actions";
 import { getRequestId } from "@/server/request";
 import { requirePlatformAdmin } from "@/server/session";
 import { setOrganizationStatus, updatePlatformSettings } from "@/server/services/platform-admin";
+import { requestUpdate } from "@/server/services/updates";
+
+/** Pedido para o vigia da VPS (ADR 0034): só o tipo. Quem roda o update.sh é o vigia. */
+export async function requestUpdateAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const admin = await requirePlatformAdmin();
+    const kind = z.enum(["verificar", "atualizar"]).parse(form.get("kind"));
+    await requestUpdate(admin.id, kind, await getRequestId());
+    revalidatePath("/admin/atualizacoes");
+    return {
+      ok: true,
+      message: kind === "atualizar" ? "Pedido enviado. O vigia começa em até 1 minuto." : "Verificando. Leva até 1 minuto.",
+    };
+  });
+}
 
 export async function setOrgStatusAction(form: FormData): Promise<void> {
   const admin = await requirePlatformAdmin();

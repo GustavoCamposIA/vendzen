@@ -6,9 +6,12 @@ import { Separator } from "@/components/ui/separator";
 import type { OrgSession } from "@/server/session";
 import { signOutAction } from "@/app/(auth)/actions";
 import { switchOrganizationAction } from "@/app/(account)/actions";
+import { hasPendingUpdate } from "@/server/services/updates";
 
 /** Barra lateral + cabeçalho do app. Usado pelo app e pelas telas de conta de quem já tem empresa. */
-export function AppFrame({ session, children }: { session: OrgSession; children: React.ReactNode }) {
+export async function AppFrame({ session, children }: { session: OrgSession; children: React.ReactNode }) {
+  // Aviso de versão nova só para quem pode atualizar (ADR 0034).
+  const updateAvailable = session.isPlatformAdmin ? await hasPendingUpdate() : false;
   return (
     <RealtimeProvider key={session.membership.orgId}>
       <SidebarProvider>
@@ -21,6 +24,7 @@ export function AppFrame({ session, children }: { session: OrgSession; children:
           orgs={session.memberships.map((m) => ({ id: m.orgId, name: m.name }))}
           user={{ email: session.user.email, fullName: session.user.fullName }}
           isPlatformAdmin={session.isPlatformAdmin}
+          updateAvailable={updateAvailable}
           switchOrg={switchOrganizationAction}
           signOut={signOutAction}
         />

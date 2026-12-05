@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
+  ArrowUpCircleIcon,
   BotIcon,
   Building2Icon,
   CalendarCogIcon,
@@ -102,11 +103,13 @@ type Props = {
   orgs: Array<{ id: string; name: string }>;
   user: { email: string; fullName: string };
   isPlatformAdmin: boolean;
+  /** Versão nova do Vendzen esperando o clique (só platform admin; ADR 0034). */
+  updateAvailable?: boolean;
   switchOrg: (form: FormData) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
-export function AppSidebar({ org, orgs, user, isPlatformAdmin, switchOrg, signOut }: Props) {
+export function AppSidebar({ org, orgs, user, isPlatformAdmin, updateAvailable = false, switchOrg, signOut }: Props) {
   const t = useTranslations("nav");
   const pathname = usePathname();
 
@@ -208,6 +211,16 @@ export function AppSidebar({ org, orgs, user, isPlatformAdmin, switchOrg, signOu
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
+                  {updateAvailable ? (
+                    <SidebarMenuItem>
+                      <SidebarMenuButton asChild tooltip={t("updateAvailable")}>
+                        <Link href="/admin/atualizacoes">
+                          <ArrowUpCircleIcon className="text-highlight" />
+                          <span>{t("updateAvailable")}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ) : null}
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>

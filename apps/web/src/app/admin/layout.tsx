@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { requirePlatformAdmin } from "@/server/session";
+import { hasPendingUpdate } from "@/server/services/updates";
 
 export const metadata = { title: { default: "Admin", template: "%s · Admin · Vendzen" } };
 
@@ -9,11 +10,13 @@ const LINKS = [
   { href: "/admin/organizacoes", label: "Organizações" },
   { href: "/admin/usuarios", label: "Usuários" },
   { href: "/admin/configuracoes", label: "Configurações" },
+  { href: "/admin/atualizacoes", label: "Atualizações" },
 ];
 
 /** Área do platform admin (dono da instalação SaaS). */
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   await requirePlatformAdmin();
+  const updateAvailable = await hasPendingUpdate();
   return (
     <div className="min-h-screen">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b px-6 py-3">
@@ -21,7 +24,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <nav aria-label="Admin" className="flex flex-wrap gap-1">
           {LINKS.map((l) => (
             <Button key={l.href} asChild variant="ghost" size="sm">
-              <Link href={l.href}>{l.label}</Link>
+              <Link href={l.href}>
+                {l.label}
+                {l.href === "/admin/atualizacoes" && updateAvailable ? (
+                  <span className="bg-primary size-2 rounded-full" role="img" aria-label="versão nova disponível" />
+                ) : null}
+              </Link>
             </Button>
           ))}
           <Button asChild variant="outline" size="sm">

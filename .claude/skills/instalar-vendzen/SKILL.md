@@ -232,3 +232,7 @@ Mostre: o endereço, quem é o administrador, o que foi configurado (WhatsApp, I
 que ficou pendente. Diga como pedir ajuda depois: "entre na VPS, `cd /opt/vendzen/app`, abra o Claude
 (`claude`) e peça, por exemplo, *atualizar o Vendzen* ou *o Vendzen caiu*". Aberto em `/opt/vendzen/app`, o
 Claude já carrega os roteiros do Vendzen.
+
+Conte também que dá para atualizar sem terminal: em **Admin → Atualizações**, dentro do Vendzen, quem é
+administrador vê quando há versão nova e atualiza com um clique. O vigia que faz isso na VPS já foi instalado
+pelo `install.sh` (confira com `ls /etc/cron.d/vendzen-vigia`).

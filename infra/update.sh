@@ -19,23 +19,29 @@ if [ "${1:-}" = "--check" ]; then
 fi
 [ "$before" != "$target" ] || { echo "Já está na versão mais nova ($before)."; exit 0; }
 
+progress backup
 say "Backup antes de atualizar"
 bash "$APP_DIR/infra/backup.sh"
 
+progress codigo
 say "Código novo"
 git -C "$APP_DIR" merge -q --ff-only "$target"
 echo "$before → $target"
 git -C "$APP_DIR" log --oneline "$before..$target"
 
+progress imagens
 say "Imagens da versão nova"
 export VENDZEN_IMAGE_TAG="sha-$target"
 ensure_images
 
+progress app
 say "Migrations e app"
 "${COMPOSE[@]}" up -d --no-build
 
 if wait_healthy 36; then
   say "Atualizado ($target)"
+  # Vigia das atualizações pela tela (ADR 0034): entra na primeira atualização que já o conhece.
+  [ -f /etc/cron.d/vendzen-vigia ] || bash "$APP_DIR/infra/vigia.sh" --install || warn "não consegui instalar o vigia das atualizações"
   # Limpa imagens antigas do app (cada versão tem ~2,5 GB); fica a anterior, para voltar.
   docker images --format '{{.Repository}}:{{.Tag}}' |
     grep -E "^$VENDZEN_IMAGES-(web|worker):sha-" |

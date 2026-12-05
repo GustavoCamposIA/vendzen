@@ -1,6 +1,6 @@
 ---
 name: operar-vendzen
-description: Cuida de um Vendzen já instalado numa VPS — ver se está tudo no ar, atualizar para a versão nova, fazer, baixar e restaurar backup, ler logs, trocar o e-mail (SMTP) ou o domínio, resolver "o Vendzen caiu", disco cheio, certificado HTTPS e WhatsApp desconectado. Use quando, numa VPS com o Vendzen, pedirem "atualizar o Vendzen", "o app caiu", "fazer backup", "restaurar", "trocar o SMTP", "ver os logs" ou parecido. Para instalar do zero use instalar-vendzen; no computador de desenvolvimento vale o CLAUDE.md.
+description: Cuida de um Vendzen já instalado numa VPS — ver se está tudo no ar, atualizar para a versão nova, fazer, baixar e restaurar backup, ler logs, trocar o e-mail (SMTP) ou o domínio, resolver "o Vendzen caiu", disco cheio, certificado HTTPS, WhatsApp desconectado e o vigia das atualizações pela tela (Admin → Atualizações). Use quando, numa VPS com o Vendzen, pedirem "atualizar o Vendzen", "o app caiu", "fazer backup", "restaurar", "trocar o SMTP", "ver os logs", "a atualização pela tela falhou" ou parecido. Para instalar do zero use instalar-vendzen; no computador de desenvolvimento vale o CLAUDE.md.
 ---
 
 # Operar o Vendzen numa VPS
@@ -41,6 +41,15 @@ antes de mexer em qualquer coisa.
    para a versão anterior.
 3. Código ≠ 0: mostre o fim do log e explique. Não tente "forçar". Sugira abrir uma issue no GitHub
    com o trecho do log (sem dados de clientes).
+4. Depois de atualizar, confira se o **vigia das atualizações** está instalado:
+   `ls /etc/cron.d/vendzen-vigia`. Se não estiver, rode `bash infra/vigia.sh --install`. VPS
+   instalada antes da Fase 9 não tem o vigia. Com ele, a pessoa atualiza sozinha em
+   **Admin → Atualizações**, dentro do Vendzen. Conte isso a ela.
+
+Pela tela, o vigia (cron, a cada minuto) roda o mesmo `update.sh`. Para ver o que aconteceu:
+- `bash infra/vigia.sh --status`;
+- `tail -n 50 /var/log/vendzen-vigia.log`;
+- o registro mais novo em `/var/log/vendzen-update-*.log`.
 
 ## Backup
 
@@ -93,6 +102,8 @@ atual não é o da época do backup: veja `docs/operacao.md`, seção 6.
 | disco cheio | `df -h /`; `docker system df`; `du -sh /opt/vendzen/backups/*` | `docker image prune -f` (imagens sem uso). Backups: só os 7+4 mais novos ficam; se ainda faltar, aumentar o disco. Nunca apague volumes. |
 | lento / sem memória | `free -h`; `docker stats --no-stream` | Mais RAM na VPS; `WORKER_CONCURRENCY` menor (`set-env.sh WORKER_CONCURRENCY 2`). |
 | Google Agenda "erro" / reunião sem Meet | tela Agenda → Google Agenda; `vzn logs --tail 100 worker \| grep -i google` | A pessoa clica em **Conectar de novo**. "redirect_uri_mismatch": o URI no Google Cloud tem de ser `https://DOMINIO/api/agenda/google/callback`. App em "Teste" cai a cada 7 dias: publicar. |
+| Admin → Atualizações diz "sem sinal do vigia" ou "vigia não instalado" | `ls /etc/cron.d/vendzen-vigia`; `systemctl status cron`; `tail -n 30 /var/log/vendzen-vigia.log` | `bash infra/vigia.sh --install`. Banco fora do ar também cala o vigia: veja `vzn ps`. |
+| a atualização pela tela "voltou" ou "falhou" | `bash infra/vigia.sh --status`; o `/var/log/vendzen-update-*.log` mais novo | "Voltou": a versão nova não subiu e o sistema ficou na anterior. Explique o motivo do log. "Interrompida no meio": confira `git log -1 --oneline` e `vzn ps` antes de tentar de novo. |
 | esqueceu a senha | — | "Esqueci a senha" na tela de entrar. Se for o único admin e o e-mail não chega, resolva o SMTP primeiro. |
 | a IA não responde | tela Configurações → IA (status da chave) e o aviso no topo do app; `vzn logs --tail 100 worker \| grep -i -E "provedor\|ia"` | Chave "Recusada" ou sem crédito: a pessoa troca a chave ou põe crédito **na tela** (nunca peça a chave no chat). Personalizado com "endereço interno": só endereço https público é aceito. Modelo de outro provedor: criar versão nova do agente com um modelo da lista. |
 

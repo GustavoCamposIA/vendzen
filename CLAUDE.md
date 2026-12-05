@@ -26,6 +26,7 @@ packages/ai         camada própria de LLM: protocolos Messages (SDK da Anthropi
 infra/              docker-compose.dev.yml (WAHA local); produção (ADR 0025): docker-compose.prod.yml, Dockerfile, Caddyfile,
                     db/ (migrate.sh, privileges.sql, reset-default-acl.sql), install/update/backup/restore/admin-grant.sh — manual em docs/operacao.md
                     Fase 5d (ADR 0026): lib.sh (compose + imagens por commit), set-env.sh. Instalar = Claude Code + prompt do README (ADR 0029)
+                    Fase 9 (ADR 0034): vigia.sh (cron da VPS: verifica e roda o update.sh pedido pela tela), caddy/manutencao.html
 .claude/skills/     instalar-vendzen e operar-vendzen: o roteiro do Claude Code na VPS de quem instala
 supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates de e-mail, config.jsonc
 ```
@@ -119,6 +120,13 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - WhatsApp para contato fora do turno (agenda, automação) **só** por `queueWhatsappToContact` (`apps/worker/src/jobs/outbound.ts`): `out/queued`, `sent_via='automation'`, opt-out conferido, número da conversa mais recente. Aviso da reunião sai junto com o `notify_pending` (depois do Google: leva o Meet).
 - Lembrete = job `booking.remind` criado pelo `booking_enqueue_sync` (1 dia e 1 h antes, dedupe com o epoch do início); o job confere status, início e flags do tipo (`whatsapp_notices`, `remind_day_before`, `remind_hour_before`) e não apaga job velho.
 - Gatilhos `booking.scheduled|cancelled|no_show` por trigger (`booking_domain_events`); "agendada" sai quando a reunião ganha contato. Linha do tempo do lead por trigger (`booking_*` em `lead_activities`).
+
+### Atualizações pela tela (Fase 9)
+- ADR 0034. **Admin → Atualizações** (`/admin/atualizacoes`, só platform admin) e "Atualização disponível" na barra lateral. Sem atualização automática nem e-mail.
+- O app **só** grava pedido em `platform_update_requests` (o tipo `verificar`/`atualizar`, sem parâmetro; um aberto por vez) e lê `platform_update_state`. Tabelas da plataforma: RLS sem grant para `authenticated`, acesso por `withService`. Regras dos botões **só** por `updateStatus` (`@vendzen/core`, `atualizacoes.ts`); a action revalida.
+- Quem roda é o `infra/vigia.sh` (cron da VPS a cada minuto, como root, `flock`): nunca o app, nunca Docker/git de dentro do contêiner. Versão = sempre `@{upstream}`; nada do banco vira comando; valores no psql só como `-v nome=valor` → `:'nome'`.
+- Etapas pelo `progress` do `lib.sh` (`::vendzen-etapa`, só com `VENDZEN_PROGRESS=1`). Mudou as etapas do `update.sh`? Atualize `UPDATE_STEPS` e o vigia juntos. Script novo do vigia passa no `shellcheck` e no teste `packages/db/test/atualizacoes.test.ts` (trocas `VIGIA_*`).
+- Caddy mostra `infra/caddy/manutencao.html` (502/503/504) e JSON `unavailable` em `/api`. Mudou o `Caddyfile` sem mudar o serviço no compose? O Caddy não é recriado: avise na doc (`vzn restart caddy`).
 
 ### Conhecimento e mídia (Fase 4b)
 - Fontes em `ai_knowledge_sources` (texto/arquivo/url/faq), trechos em `ai_chunks` (`vector(1536)` + `tsv` português). Só o worker grava trechos e status; a tela muda conteúdo e o trigger sobe a `revision` e enfileira `knowledge.index` (ADR 0017).

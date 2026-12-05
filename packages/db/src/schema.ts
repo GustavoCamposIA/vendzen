@@ -40,6 +40,38 @@ export interface PlatformSettingsTable {
   updated_at: Generated<Timestamp>;
 }
 
+/** Fase 9 (ADR 0034): estado das atualizações, gravado pelo vigia da VPS. Uma linha. */
+export interface PlatformUpdateStateTable {
+  id: Generated<boolean>;
+  current_sha: string | null;
+  latest_sha: string | null;
+  changes: Generated<Json>;
+  changes_total: Generated<number>;
+  touches_db: Generated<boolean>;
+  images_ready: boolean | null;
+  checked_at: Timestamp | null;
+  check_error: string | null;
+  vigia_seen_at: Timestamp | null;
+  vigia_version: number | null;
+  updated_at: Generated<Timestamp>;
+}
+
+/** Fase 9: pedido de verificar/atualizar (só o tipo; o vigia decide a versão). */
+export interface PlatformUpdateRequestsTable {
+  id: Generated<string>;
+  kind: "verificar" | "atualizar";
+  status: Generated<"pendente" | "rodando" | "ok" | "voltou" | "falhou" | "expirado">;
+  step: "backup" | "codigo" | "imagens" | "app" | "pronto" | null;
+  requested_by: string | null;
+  from_sha: string | null;
+  to_sha: string | null;
+  log_tail: string | null;
+  error: string | null;
+  created_at: Generated<Timestamp>;
+  started_at: Timestamp | null;
+  finished_at: Timestamp | null;
+}
+
 export interface MfaRecoveryCodesTable {
   id: Generated<string>;
   user_id: string;
@@ -1185,6 +1217,8 @@ export interface Database {
   profiles: ProfilesTable;
   platform_admins: PlatformAdminsTable;
   platform_settings: PlatformSettingsTable;
+  platform_update_state: PlatformUpdateStateTable;
+  platform_update_requests: PlatformUpdateRequestsTable;
   mfa_recovery_codes: MfaRecoveryCodesTable;
   trusted_devices: TrustedDevicesTable;
   organizations: OrganizationsTable;

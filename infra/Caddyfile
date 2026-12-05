@@ -20,6 +20,25 @@
 		reverse_proxy web:3000
 	}
 
+	# App fora do ar (reiniciando numa atualização, ADR 0034): aviso em vez do erro cru do Caddy.
+	# Só erros do próprio Caddy (sem resposta do app); um 503 que o app devolve passa direto.
+	handle_errors 502 503 504 {
+		header Cache-Control "no-store"
+		header Retry-After "15"
+		@api path /api/* /auth/v1/* /storage/v1/*
+		handle @api {
+			header Content-Type "application/json"
+			respond `{"ok":false,"error":{"code":"unavailable","message":"O Vendzen está reiniciando. Tente de novo em instantes."}}` 503
+		}
+		handle {
+			root * /srv/vendzen
+			rewrite * /manutencao.html
+			file_server {
+				status 503
+			}
+		}
+	}
+
 	log {
 		output stdout
 		format json
