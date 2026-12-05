@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { WahaClient } from "@vendzen/channels";
+import { GoogleCalendarClient, WahaClient } from "@vendzen/channels";
 import { KNOWLEDGE_BUCKET, KNOWLEDGE_FILE_MAX_BYTES } from "@vendzen/core";
 import { derivePiiKeys, deriveSecretKeys, type PiiKeys } from "@vendzen/core/pii";
 
@@ -21,6 +21,30 @@ export function wahaClient(): WahaClient {
     wahaKey = key;
   }
   return waha;
+}
+
+let google: GoogleCalendarClient | null = null;
+let googleKey = "";
+let googleFetch: typeof fetch | undefined;
+
+/** Google Agenda (Fase 8a). null = a instalação não configurou o app OAuth (agenda sem Meet). */
+export function googleClient(): GoogleCalendarClient | null {
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  if (!clientId || !clientSecret) return null;
+  const key = `${clientId}|${clientSecret}`;
+  if (!google || googleKey !== key) {
+    google = new GoogleCalendarClient({ clientId, clientSecret, fetch: googleFetch });
+    googleKey = key;
+  }
+  return google;
+}
+
+/** Só testes: troca a rede do cliente do Google. */
+export function setGoogleFetchForTests(fn: typeof fetch | undefined): void {
+  if (process.env.NODE_ENV !== "test" && fn) throw new Error("setGoogleFetchForTests só vale em testes");
+  googleFetch = fn;
+  google = null;
 }
 
 let piiKeysCache: PiiKeys | null = null;

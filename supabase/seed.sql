@@ -461,3 +461,32 @@ insert into public.lgpd_requests (id, organization_id, contact_id, kind, channel
    'exportar', 'email', 'Pediu por e-mail uma cópia dos dados.', '00000000-0000-4000-a000-0000000000a2'),
   ('00000000-0000-4000-fe00-0000000000b1', '00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-c000-0000000000b3',
    'exportar', 'whatsapp', 'Pediu pelo WhatsApp uma cópia dos dados.', '00000000-0000-4000-a000-0000000000b2');
+
+-- Fase 8a · Agenda. IDs 8a… = tipos de reunião, 8b… = reuniões. Conexões Google de exemplo
+-- ficam com erro (o token não é real). As reuniões do seed já passaram: não criam job.
+insert into public.availability_schedules (organization_id, user_id) values
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-a000-0000000000a2'),
+  ('00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-a000-0000000000b2');
+
+insert into public.calendar_connections (organization_id, user_id, account_email, refresh_token_enc, status, last_error) values
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-a000-0000000000a2', 'gerente@sorriso.test', 'seed-sem-token', 'erro', 'Conexão de exemplo do seed: conecte de novo.'),
+  ('00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-a000-0000000000b2', 'gerente@horizonte.test', 'seed-sem-token', 'erro', 'Conexão de exemplo do seed: conecte de novo.');
+
+insert into public.booking_event_types (id, organization_id, owner_user_id, slug, name, description, duration_minutes,
+                                        location_kind, min_notice_minutes, created_by) values
+  ('00000000-0000-4000-8a00-0000000000a1', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-a000-0000000000a2',
+   'avaliacao', 'Avaliação', 'Primeira conversa para entender o que você precisa.', 30, 'google_meet', 240,
+   '00000000-0000-4000-a000-0000000000a2'),
+  ('00000000-0000-4000-8a00-0000000000b1', '00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-a000-0000000000b2',
+   'conversa', 'Conversa inicial', 'Vamos entender o imóvel que você procura.', 40, 'google_meet', 60,
+   '00000000-0000-4000-a000-0000000000b2');
+
+insert into public.bookings (id, organization_id, event_type_id, contact_id, starts_at, ends_at, status, invitee_name,
+                             invitee_email, invitee_phone, answers, title, source) values
+  ('00000000-0000-4000-8b00-0000000000a1', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-8a00-0000000000a1',
+   '00000000-0000-4000-c000-0000000000a1', now() - interval '10 days', now() - interval '10 days' + interval '30 minutes',
+   'realizada', 'Marina Costa', 'marina@exemplo.test', '+5511987650001', '{"assunto":"Marina quer saber do implante"}',
+   'Avaliação', 'pagina'),
+  ('00000000-0000-4000-8b00-0000000000b1', '00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-8a00-0000000000b1',
+   '00000000-0000-4000-c000-0000000000b1', now() - interval '8 days', now() - interval '8 days' + interval '40 minutes',
+   'realizada', 'Rafael Lima', 'rafael@exemplo.test', '+5521998760001', '{}', 'Conversa inicial', 'equipe');

@@ -24,6 +24,8 @@ const schema = z.object({
   WAHA_URL: z.url().default("http://127.0.0.1:3100"),
   WAHA_API_KEY: z.string().default(""),
   WAHA_WEBHOOK_BASE_URL: z.url().default("http://host.docker.internal:3000"),
+  GOOGLE_CLIENT_ID: z.string().default(""),
+  GOOGLE_CLIENT_SECRET: z.string().default(""),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
 });
 

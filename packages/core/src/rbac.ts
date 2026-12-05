@@ -85,6 +85,10 @@ export const PERMISSIONS = {
   // LGPD (Fase 5c): registrar, aprovar e baixar solicitações do titular.
   "lgpd.manage": "manager",
   "conversation.ai_toggle": "agent",
+  // Agenda (Fase 8a). Quais reuniões cada um vê é decidido na RLS (ADR 0032).
+  "calendar.view": "viewer",
+  "calendar.own": "agent",
+  "calendar.manage": "manager",
 } as const satisfies Record<string, OrgRole>;
 
 export type Permission = keyof typeof PERMISSIONS;

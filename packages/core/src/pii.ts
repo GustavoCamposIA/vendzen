@@ -55,6 +55,14 @@ export function blindIndex(keys: PiiKeys, kind: string, normalized: string): str
   return createHmac("sha256", keys.idx).update(`${kind}:${normalized}`).digest("hex");
 }
 
+/**
+ * Token do link "remarcar ou cancelar" da reunião (Fase 8a): HMAC do id com a chave de
+ * segredos, sem coluna no banco. Quem tem o link mexe só naquela reunião.
+ */
+export function bookingManageToken(secretKeys: PiiKeys, bookingId: string): string {
+  return blindIndex(secretKeys, "booking:manage", bookingId.toLowerCase()).slice(0, 40);
+}
+
 /** Gera uma chave nova (scripts/env-local.mjs usa a mesma receita). */
 export function generatePiiMasterKey(): string {
   return randomBytes(32).toString("base64");

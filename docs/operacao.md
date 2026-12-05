@@ -12,7 +12,7 @@ Decisões em [ADR 0025](adr/0025-producao-vps.md) e [ADR 0026](adr/0026-codigo-a
 |----------|--------------------------------------------------------------------------|---------------|
 | caddy    | HTTPS automático (Let's Encrypt), encaminha `/auth/v1`, `/storage/v1` e o app | 80, 443       |
 | web      | Next.js (telas, `/api/v1`, webhooks)                                     | —             |
-| worker   | fila `jobs` (WhatsApp, IA, automações, LGPD, backups de mídia)            | —             |
+| worker   | fila `jobs` (WhatsApp, IA, automações, agenda, LGPD, backups de mídia)    | —             |
 | db       | Postgres do Supabase (mesma versão do dev)                               | —             |
 | auth     | Supabase Auth (login, convites, MFA)                                     | —             |
 | storage  | Supabase Storage (mídia, anexos, conhecimento, exportações LGPD)         | —             |
@@ -274,3 +274,38 @@ corrigir), aprova ou recusa. Exportar gera um ZIP (dados + mídias) que fica 7 d
 apagar remove mensagens, mídias, notas, anexos e identificadores do contato e deixa um recibo. O
 `audit_log` fica intacto (obrigação legal), mas sem o conteúdo apagado. Prazo legal: 15 dias.
 Detalhes em [ADR 0024](adr/0024-lgpd-titulares.md).
+
+## 10. Google Agenda e Meet (agenda)
+
+A agenda (menu **Agenda**) funciona sem Google: as reuniões ficam no Vendzen e o local vem do tipo
+de reunião (telefone, endereço ou link). Para cada pessoa poder conectar o Google Agenda, com o
+"ocupado" dela e o link do Meet criado sozinho, a instalação precisa de um app OAuth do Google,
+criado uma vez. Detalhes em [ADR 0032](adr/0032-agenda-propria.md).
+
+1. Em [console.cloud.google.com](https://console.cloud.google.com), crie um projeto (ex.: "Vendzen").
+2. **APIs e serviços → Biblioteca**: ative a **Google Calendar API**.
+3. **Tela de consentimento OAuth** (ou "Google Auth Platform"):
+   - tipo **Externo**; nome do app, e-mail de suporte e o domínio do Vendzen;
+   - escopos: `openid`, `email`, `.../auth/calendar.events` e `.../auth/calendar.freebusy`;
+   - **Publicar o app** ("Em produção"). Em "Teste" o Google derruba a conexão a cada 7 dias. Sem a
+     verificação do Google, quem conecta vê um aviso de "app não verificado" (Avançado → continuar);
+     o limite é de 100 contas, o que basta para uma instalação própria.
+4. **Credenciais → Criar credenciais → ID do cliente OAuth**, tipo **Aplicativo da Web**, com o URI
+   de redirecionamento autorizado:
+
+   ```
+   https://SEU-DOMINIO/api/agenda/google/callback
+   ```
+
+5. Na VPS, grave os dois valores (o segredo é digitado sem aparecer):
+
+   ```bash
+   bash infra/set-env.sh GOOGLE_CLIENT_ID 1234-abc.apps.googleusercontent.com
+   bash infra/set-env.sh --secret GOOGLE_CLIENT_SECRET
+   ```
+
+6. Cada pessoa entra em **Agenda → Google Agenda → Conectar o Google** e autoriza com a conta dela.
+
+Se a conexão aparecer como "erro" (senha trocada, acesso removido na conta Google), a pessoa clica em
+**Conectar de novo**. As reuniões continuam valendo; só não criam evento no Google enquanto isso.
+Trocar a `DATA_ENCRYPTION_KEY` derruba todas as conexões e os links de remarcar já enviados.

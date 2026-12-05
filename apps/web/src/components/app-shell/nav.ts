@@ -4,7 +4,7 @@ import type { Permission } from "@vendzen/core";
  * Navegação lateral. TODA tela do app precisa de uma entrada aqui (spec §4: nenhuma
  * tela só acessível por URL). Itens com `phase` maior que a atual ficam ocultos.
  */
-export const CURRENT_PHASE = 7;
+export const CURRENT_PHASE = 8;
 
 export type NavItem = {
   /** Chave em messages/*.json → nav.<key>. */
@@ -20,6 +20,15 @@ export type NavGroup = { key: string; items: NavItem[] };
 export const NAV: NavGroup[] = [
   { key: "home", items: [{ key: "home", href: "/inicio", icon: "home", phase: 1 }] },
   { key: "service", items: [{ key: "inbox", href: "/atendimento", icon: "inbox", permission: "inbox.read", phase: 3 }] },
+  {
+    key: "agenda",
+    items: [
+      { key: "agenda", href: "/agenda", icon: "calendar", permission: "calendar.view", phase: 8 },
+      { key: "bookingTypes", href: "/agenda/tipos", icon: "bookingTypes", permission: "calendar.own", phase: 8 },
+      { key: "availability", href: "/agenda/horarios", icon: "availability", permission: "calendar.own", phase: 8 },
+      { key: "googleCalendar", href: "/agenda/google", icon: "googleCalendar", permission: "calendar.own", phase: 8 },
+    ],
+  },
   {
     key: "crm",
     items: [

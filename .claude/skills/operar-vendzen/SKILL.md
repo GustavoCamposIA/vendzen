@@ -73,6 +73,10 @@ atual não é o da época do backup: veja `docs/operacao.md`, seção 6.
 - Domínio novo: primeiro o registro A do domínio novo (como no passo 3 da instalação), depois
   `bash infra/set-env.sh VENDZEN_DOMAIN novo.dominio.com.br`. Avise que todo mundo vai precisar entrar
   de novo e que links antigos de convite deixam de funcionar.
+- Google Agenda e Meet (menu Agenda): sem isso a agenda funciona, só sem Meet e sem o "ocupado" do Google.
+  Siga a seção 10 do `docs/operacao.md` junto com a pessoa, um passo por vez (ela faz no Google Cloud,
+  no navegador dela). O ID do cliente você grava com `bash infra/set-env.sh GOOGLE_CLIENT_ID …`; o segredo
+  a pessoa digita numa outra janela: `bash /opt/vendzen/app/infra/set-env.sh --secret GOOGLE_CLIENT_SECRET`.
 - Segredos gerados na instalação (`DATA_ENCRYPTION_KEY`, `JWT_SECRET`, `APP_SECRET`, `POSTGRES_PASSWORD`,
   `WAHA_API_KEY`): **não** troque por conta própria. Mostre a tabela da seção 7 do `docs/operacao.md` e
   deixe a pessoa decidir.
@@ -88,6 +92,7 @@ atual não é o da época do backup: veja `docs/operacao.md`, seção 6.
 | e-mails não chegam | `vzn logs --tail 100 auth \| grep -i -E "smtp\|mail"` | Conferir SMTP (`set-env.sh --show SMTP_HOST` etc.), spam, domínio verificado no provedor. |
 | disco cheio | `df -h /`; `docker system df`; `du -sh /opt/vendzen/backups/*` | `docker image prune -f` (imagens sem uso). Backups: só os 7+4 mais novos ficam; se ainda faltar, aumentar o disco. Nunca apague volumes. |
 | lento / sem memória | `free -h`; `docker stats --no-stream` | Mais RAM na VPS; `WORKER_CONCURRENCY` menor (`set-env.sh WORKER_CONCURRENCY 2`). |
+| Google Agenda "erro" / reunião sem Meet | tela Agenda → Google Agenda; `vzn logs --tail 100 worker \| grep -i google` | A pessoa clica em **Conectar de novo**. "redirect_uri_mismatch": o URI no Google Cloud tem de ser `https://DOMINIO/api/agenda/google/callback`. App em "Teste" cai a cada 7 dias: publicar. |
 | esqueceu a senha | — | "Esqueci a senha" na tela de entrar. Se for o único admin e o e-mail não chega, resolva o SMTP primeiro. |
 | a IA não responde | tela Configurações → IA (status da chave) e o aviso no topo do app; `vzn logs --tail 100 worker \| grep -i -E "provedor\|ia"` | Chave "Recusada" ou sem crédito: a pessoa troca a chave ou põe crédito **na tela** (nunca peça a chave no chat). Personalizado com "endereço interno": só endereço https público é aceito. Modelo de outro provedor: criar versão nova do agente com um modelo da lista. |
 

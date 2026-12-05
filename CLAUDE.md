@@ -18,10 +18,10 @@ Idioma do produto, dos commits e da documentação: **pt-BR**.
 ```
 apps/web            Next.js: telas, /api/v1, server actions, proxy.ts
   src/server/       DAL: session.ts (requireOrg/requireUser), context.ts, api.ts (wrapper REST + rate limit), services/*
-apps/worker         processo contínuo da fila `jobs` (importação, CNPJ, WhatsApp: channel.event, message.send, message.fetch_media; rodízio conversation.distribute; media.cleanup; IA: agent.turn, ai.credential_check, ai.trace_cleanup; conhecimento: knowledge.index, media.derive; captação: capture.process; automações: automation.dispatch, automation.run, automation.sweep, automation.cleanup; LGPD: lgpd.erase, lgpd.export, lgpd.cleanup) — ADR 0003/0008/0014/0017/0018/0022/0023/0024
+apps/worker         processo contínuo da fila `jobs` (importação, CNPJ, WhatsApp: channel.event, message.send, message.fetch_media; rodízio conversation.distribute; media.cleanup; IA: agent.turn, ai.credential_check, ai.trace_cleanup; conhecimento: knowledge.index, media.derive; captação: capture.process; automações: automation.dispatch, automation.run, automation.sweep, automation.cleanup; agenda: booking.sync; LGPD: lgpd.erase, lgpd.export, lgpd.cleanup) — ADR 0003/0008/0014/0017/0018/0022/0023/0024/0032
 packages/core       domínio puro: RBAC (can/PERMISSIONS), erros, envelope, crypto, dinheiro, schemas Zod, estado do escritório (officeState)
 packages/db         Kysely: withUser / withOrg / withService, tipos (schema.ts), testes de RLS (test/)
-packages/channels   adaptadores de canal: WAHA (cliente HTTP, normalização dos eventos, HMAC do webhook) — ADR 0012
+packages/channels   adaptadores de canal: WAHA (cliente HTTP, normalização dos eventos, HMAC do webhook) — ADR 0012; Google Agenda (OAuth, freebusy, evento com Meet) — ADR 0032
 packages/ai         camada própria de LLM: protocolos Messages (SDK da Anthropic) e Chat Completions (SDK da OpenAI), presets/capacidades, guarda de rede do personalizado, provedor falso, loop de ferramentas; embeddings e transcrição só OpenAI — ADR 0016/0017/0028
 infra/              docker-compose.dev.yml (WAHA local); produção (ADR 0025): docker-compose.prod.yml, Dockerfile, Caddyfile,
                     db/ (migrate.sh, privileges.sql, reset-default-acl.sql), install/update/backup/restore/admin-grant.sh — manual em docs/operacao.md
@@ -104,6 +104,14 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - `/ia/escritorio` (ADR 0030): só leitura, permissão `ai.runs.view`, sem migration. Estado de cada agente **só** pela regra pura `officeState` (`@vendzen/core`, `escritorio.ts`); a tela desenha o que sai dela e recarrega no `until`. Execuções de teste (`is_test`) nunca contam.
 - Dados por `getAgentOffice` (`server/services/office.ts`, `withUser`; a chave de conversa só com status/preset via `asOrg`). Tempo real pelos sinais existentes (`ai_run`, `ai_alert`, `conversation`).
 - Pixel art desenhada no código (`components/ai/office/sprites.ts`, canvas 64×48 + `image-rendering: pixelated`): nada de imagem de terceiros; cores da marca pelas variáveis do tema; canvas `aria-hidden`, o estado em texto fica no botão da sala; parado com `prefers-reduced-motion`.
+
+### Agenda (Fase 8a)
+- ADR 0032. Tabelas `calendar_connections`, `booking_event_types`, `availability_schedules` (semana + `overrides` jsonb), `bookings`. Permissões `calendar.view` (leitor), `calendar.own` (atendente), `calendar.manage` (gerente: agenda dos outros).
+- Horário dobrado é barrado pelo banco (`bookings_no_overlap`, `exclude using gist`, erro 23P01 → mensagem amigável). Mesmo assim, marcar = advisory lock `agendar:{dono}` + `isSlotFree` de novo. Horários livres **só** por `computeSlots` (`@vendzen/core`, `agenda.ts`).
+- Gravar reunião (insert, status, horário) dispara `booking.sync` por trigger; o `booking_before_write` define quem atende, o retrato do tipo e o `notify_pending`. O worker faz, nesta ordem: CRM (`findContact` da captação, nunca duplica) → Google → e-mails. Nada de Google ou e-mail na rota/action.
+- Google: só por `GoogleCalendarClient` de `@vendzen/channels`. Id do evento = `googleEventIdFor(bookingId)` (409 → PATCH), Meet com `requestId` = id, `sendUpdates=none` (o convite é o nosso e-mail com `.ics`). Token em `refresh_token_enc` (`integrationSecretKeys`, sem grant de SELECT); revogado → conexão `erro`. `state` do OAuth assinado com `APP_SECRET` e conferido contra a sessão.
+- Página pública `/agendar/{empresa}/{tipo}` e link `/reuniao/{id}?t=` (sem login, em `PUBLIC_PREFIXES`): empresa por `withService`, o resto em `withOrg`; rate limit por IP, isca `_hp`, tempo mínimo `_t`, até 3 futuras por e-mail. O `t` é `bookingManageToken` (HMAC, sem coluna); conferir com `safeEqual`. Freebusy com 4 s de limite e sem derrubar a página.
+- E-mail da agenda sai **só do worker** (`apps/worker/src/mail.ts`); testes trocam o transporte por `setMailForTests`.
 
 ### Conhecimento e mídia (Fase 4b)
 - Fontes em `ai_knowledge_sources` (texto/arquivo/url/faq), trechos em `ai_chunks` (`vector(1536)` + `tsv` português). Só o worker grava trechos e status; a tela muda conteúdo e o trigger sobe a `revision` e enfileira `knowledge.index` (ADR 0017).

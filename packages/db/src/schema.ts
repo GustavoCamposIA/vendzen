@@ -1077,6 +1077,104 @@ export interface AuthUsersTable {
   last_sign_in_at: Date | null;
 }
 
+// ---------------------------------------------------------------------------
+// Fase 8a · Agenda (ADR 0032)
+// ---------------------------------------------------------------------------
+
+export type BookingLocationKind = "google_meet" | "telefone" | "presencial" | "link";
+export type BookingStatus = "agendada" | "cancelada" | "nao_compareceu" | "realizada";
+export type BookingSource = "pagina" | "ai_agent" | "equipe" | "api";
+export type BookingNotify = "confirmacao" | "remarcacao" | "cancelamento";
+
+export interface CalendarConnectionsTable {
+  id: Generated<string>;
+  organization_id: string;
+  user_id: string;
+  provider: Generated<"google">;
+  account_email: string;
+  /** Nunca legível por authenticated: só o servidor grava (asOrg). */
+  refresh_token_enc: string;
+  scopes: Generated<string[]>;
+  status: Generated<"ativa" | "erro">;
+  last_error: string | null;
+  last_checked_at: Timestamp | null;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface AvailabilitySchedulesTable {
+  id: Generated<string>;
+  organization_id: string;
+  user_id: string;
+  timezone: Generated<string>;
+  weekly: Generated<Json>;
+  overrides: Generated<Json>;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface BookingEventTypesTable {
+  id: Generated<string>;
+  organization_id: string;
+  owner_user_id: string;
+  slug: string;
+  name: string;
+  description: Generated<string>;
+  duration_minutes: Generated<number>;
+  location_kind: Generated<BookingLocationKind>;
+  location_value: Generated<string>;
+  buffer_before_minutes: Generated<number>;
+  buffer_after_minutes: Generated<number>;
+  min_notice_minutes: Generated<number>;
+  max_days_ahead: Generated<number>;
+  slot_step_minutes: Generated<number>;
+  daily_limit: number | null;
+  questions: Generated<Json>;
+  pipeline_id: string | null;
+  stage_id: string | null;
+  email_note: Generated<string>;
+  status: Generated<"ativo" | "pausado">;
+  created_by: string | null;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface BookingsTable {
+  id: Generated<string>;
+  organization_id: string;
+  event_type_id: string;
+  /** Preenchido pelo trigger (dono do tipo de reunião). */
+  host_user_id: Generated<string>;
+  contact_id: string | null;
+  lead_id: string | null;
+  starts_at: Timestamp;
+  ends_at: Timestamp;
+  invitee_timezone: Generated<string>;
+  status: Generated<BookingStatus>;
+  invitee_name: string;
+  invitee_email: string | null;
+  invitee_phone: string | null;
+  answers: Generated<Json>;
+  /** Retrato do tipo: o trigger preenche se não vier. */
+  title: Generated<string>;
+  location_kind: Generated<BookingLocationKind>;
+  location_value: Generated<string>;
+  meet_url: string | null;
+  google_event_id: string | null;
+  google_ical_uid: string | null;
+  google_status: Generated<"pendente" | "ok" | "sem_google" | "erro">;
+  google_error: string | null;
+  notify_pending: BookingNotify | null;
+  source: BookingSource;
+  cancel_reason: string | null;
+  cancelled_by: "convidado" | "equipe" | "sistema" | null;
+  cancelled_at: Timestamp | null;
+  reschedule_count: Generated<number>;
+  created_by: string | null;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
 export interface Database {
   profiles: ProfilesTable;
   platform_admins: PlatformAdminsTable;
@@ -1142,6 +1240,10 @@ export interface Database {
   automation_runs: AutomationRunsTable;
   automation_run_steps: AutomationRunStepsTable;
   lgpd_requests: LgpdRequestsTable;
+  calendar_connections: CalendarConnectionsTable;
+  availability_schedules: AvailabilitySchedulesTable;
+  booking_event_types: BookingEventTypesTable;
+  bookings: BookingsTable;
   "auth.users": AuthUsersTable;
 }
 
@@ -1166,6 +1268,8 @@ export type AiAgentVersion = Selectable<AiAgentVersionsTable>;
 export type AiAgentRun = Selectable<AiAgentRunsTable>;
 export type AiKnowledgeSource = Selectable<AiKnowledgeSourcesTable>;
 export type AiFaqItem = Selectable<AiFaqItemsTable>;
+export type BookingEventType = Selectable<BookingEventTypesTable>;
+export type Booking = Selectable<BookingsTable>;
 
 export type Organization = Selectable<OrganizationsTable>;
 export type OrganizationMember = Selectable<OrganizationMembersTable>;

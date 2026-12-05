@@ -169,7 +169,7 @@ type MediaRef = { message_id: string; path: string; file: string; size: number |
 /** Junta tudo o que a empresa guarda do titular, em português e sem ids internos de outras pessoas. */
 async function collect(trx: Tx, org: string, contactId: string) {
   const ids = await contactIds(trx, org, contactId);
-  const [organization, contacts, phones, identities, leads, tasks, captures, requests] = await Promise.all([
+  const [organization, contacts, phones, identities, leads, tasks, captures, requests, bookings] = await Promise.all([
     trx.selectFrom("organizations").select(["name"]).where("id", "=", org).executeTakeFirstOrThrow(),
     trx
       .selectFrom("contacts")
@@ -248,6 +248,13 @@ async function collect(trx: Tx, org: string, contactId: string) {
       .select(["kind", "channel", "status", "created_at", "completed_at"])
       .where("organization_id", "=", org)
       .where("contact_id", "in", ids)
+      .execute(),
+    trx
+      .selectFrom("bookings")
+      .select(["title", "starts_at", "ends_at", "status", "invitee_name", "invitee_email", "invitee_phone", "answers", "cancel_reason", "created_at"])
+      .where("organization_id", "=", org)
+      .where("contact_id", "in", ids)
+      .orderBy("starts_at")
       .execute(),
   ]);
 
@@ -376,6 +383,18 @@ async function collect(trx: Tx, org: string, contactId: string) {
             situacao: m.status,
           };
         }),
+    })),
+    reunioes: bookings.map((b) => ({
+      titulo: b.title,
+      inicio: iso(b.starts_at),
+      fim: iso(b.ends_at),
+      situacao: b.status,
+      nome_informado: b.invitee_name,
+      email_informado: b.invitee_email,
+      whatsapp_informado: b.invitee_phone,
+      respostas: b.answers,
+      motivo_do_cancelamento: b.cancel_reason ?? undefined,
+      marcada_em: iso(b.created_at),
     })),
     formularios_recebidos: captures.map((c) => ({ fonte: c.source, campos: c.fields, recebido_em: iso(c.received_at) })),
     solicitacoes_lgpd: requests.map((r) => ({

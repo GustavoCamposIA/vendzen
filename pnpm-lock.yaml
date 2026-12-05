@@ -351,6 +351,9 @@ importers:
       mammoth:
         specifier: ^1.13.0
         version: 1.13.0
+      nodemailer:
+        specifier: ^10.6.2
+        version: 10.6.2
       pino:
         specifier: ^10.4.0
         version: 10.4.0
@@ -360,6 +363,10 @@ importers:
       unpdf:
         specifier: ^2.2.3
         version: 2.2.3
+    devDependencies:
+      '@types/nodemailer':
+        specifier: ^8.0.2
+        version: 8.0.2
 
   packages/ai:
     dependencies:

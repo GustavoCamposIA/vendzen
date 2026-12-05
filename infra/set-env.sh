@@ -4,14 +4,15 @@
 #   bash infra/set-env.sh --check SMTP_PASS         # diz se está preenchido, sem mostrar
 #   bash infra/set-env.sh SMTP_HOST smtp.brevo.com  # valores que não são segredo
 #   bash infra/set-env.sh --show SMTP_HOST          # mostra (só os que não são segredo)
+#   Google Agenda (Fase 8a): GOOGLE_CLIENT_ID por valor, GOOGLE_CLIENT_SECRET por --secret.
 # Se o Vendzen estiver no ar, reinicia o que usa a variável para ela valer.
 # Os segredos gerados na instalação (chaves, senhas do banco) NÃO mudam por aqui: trocar a
 # DATA_ENCRYPTION_KEY perde os dados cifrados (docs/operacao.md, "Trocar segredos").
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-PLAIN="VENDZEN_DOMAIN VENDZEN_TLS SMTP_HOST SMTP_PORT SMTP_USER SMTP_FROM SMTP_ADMIN_EMAIL LOG_LEVEL WORKER_CONCURRENCY"
-SECRET="SMTP_PASS"
+PLAIN="VENDZEN_DOMAIN VENDZEN_TLS SMTP_HOST SMTP_PORT SMTP_USER SMTP_FROM SMTP_ADMIN_EMAIL LOG_LEVEL WORKER_CONCURRENCY GOOGLE_CLIENT_ID"
+SECRET="SMTP_PASS GOOGLE_CLIENT_SECRET"
 is_in() { [[ " $2 " == *" $1 "* ]]; }
 
 [ -f "$ENV_FILE" ] || die "não existe $ENV_FILE ainda: rode o infra/install.sh primeiro."

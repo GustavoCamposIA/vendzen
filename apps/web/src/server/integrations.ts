@@ -1,5 +1,5 @@
 import "server-only";
-import { WahaClient } from "@vendzen/channels";
+import { GoogleCalendarClient, WahaClient } from "@vendzen/channels";
 import { deriveSecretKeys, type PiiKeys } from "@vendzen/core/pii";
 import { env } from "@/lib/env";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
@@ -21,6 +21,20 @@ export function wahaClient(): WahaClient {
   if (!WAHA_API_KEY) throw new Error("WAHA_API_KEY não configurada (rode `pnpm env:local`).");
   waha ??= new WahaClient({ baseUrl: WAHA_URL, apiKey: WAHA_API_KEY });
   return waha;
+}
+
+let google: GoogleCalendarClient | null = null;
+/** Google Agenda (Fase 8a). null = a instalação não configurou o app OAuth (agenda sem Meet). */
+export function googleClient(): GoogleCalendarClient | null {
+  const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } = env();
+  if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) return null;
+  google ??= new GoogleCalendarClient({ clientId: GOOGLE_CLIENT_ID, clientSecret: GOOGLE_CLIENT_SECRET });
+  return google;
+}
+
+/** Endereço de volta do consentimento (cadastrado igual no Google Cloud). */
+export function googleRedirectUri(): string {
+  return `${env().APP_URL.replace(/\/$/, "")}/api/agenda/google/callback`;
 }
 
 /** URL que o WAHA chama para entregar os eventos de uma conexão. */

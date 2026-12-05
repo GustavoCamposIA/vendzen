@@ -82,6 +82,8 @@ const PG_CONSTRAINTS: Record<string, string> = {
   leads_organization_id_pipeline_id_stage_id_fkey: "Esta etapa tem leads. Mova-os antes de apagar.",
   leads_organization_id_contact_id_fkey: "Este contato tem leads. Apague ou mescle os leads antes.",
   lgpd_requests_one_open: "Já existe uma solicitação deste tipo em andamento para este contato.",
+  booking_event_types_organization_id_slug_key: "Já existe um tipo de reunião com este endereço.",
+  bookings_organization_id_event_type_id_fkey: "Este tipo de reunião já tem reuniões. Pause em vez de apagar.",
 };
 
 export function fromPgError(e: unknown): AppError | null {
@@ -102,6 +104,9 @@ export function fromPgError(e: unknown): AppError | null {
       return new AppError("conflict", "Registro relacionado não existe.");
     case "42501":
       return new AppError("forbidden");
+    case "23P01":
+      // Exclusão (Fase 8a): a mesma pessoa não tem duas reuniões ao mesmo tempo.
+      return new AppError("conflict", err.constraint === "bookings_no_overlap" ? "Esse horário acabou de ser ocupado. Escolha outro." : "Conflito com outro registro.");
     case "22P02":
       return new AppError("bad_request", "Identificador inválido.");
     default:

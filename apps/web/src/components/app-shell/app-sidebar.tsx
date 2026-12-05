@@ -6,6 +6,10 @@ import { useTranslations } from "next-intl";
 import {
   BotIcon,
   Building2Icon,
+  CalendarCogIcon,
+  CalendarDaysIcon,
+  CalendarSyncIcon,
+  Clock3Icon,
   ChevronsUpDownIcon,
   LampDeskIcon,
   HomeIcon,
@@ -82,6 +86,10 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   aiProvider: SparklesIcon,
   automations: WebhookIcon,
   lgpd: ShieldCheckIcon,
+  calendar: CalendarDaysIcon,
+  bookingTypes: CalendarCogIcon,
+  availability: Clock3Icon,
+  googleCalendar: CalendarSyncIcon,
 };
 
 function initials(name: string) {
@@ -106,6 +114,11 @@ export function AppSidebar({ org, orgs, user, isPlatformAdmin, switchOrg, signOu
     ...g,
     items: g.items.filter((i) => i.phase <= CURRENT_PHASE && (!i.permission || can(org.role, i.permission))),
   })).filter((g) => g.items.length > 0);
+  // Item ativo = o de endereço mais longo que casa (em /agenda/tipos acende "Tipos", não "Reuniões").
+  const activeHref = groups
+    .flatMap((g) => g.items.map((i) => i.href))
+    .filter((href) => pathname === href || pathname.startsWith(`${href}/`))
+    .sort((a, b) => b.length - a.length)[0];
 
   return (
     <Sidebar collapsible="icon">
@@ -166,7 +179,7 @@ export function AppSidebar({ org, orgs, user, isPlatformAdmin, switchOrg, signOu
                 <SidebarMenu>
                   {g.items.map((item) => {
                     const Icon = ICONS[item.icon] ?? HomeIcon;
-                    const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                    const active = item.href === activeHref;
                     return (
                       <SidebarMenuItem key={item.href}>
                         <SidebarMenuButton asChild isActive={active} tooltip={t(item.key)}>

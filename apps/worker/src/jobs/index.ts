@@ -1,6 +1,7 @@
 import type { Job } from "@vendzen/db";
 import { runAgentTurn } from "./agent";
 import { checkCredential, cleanupTraces } from "./ai-maintenance";
+import { syncBooking } from "./booking";
 import { cleanupAutomations, dispatchAutomation, resumeAutomation, sweepAutomations } from "./automation";
 import { processCapture } from "./capture";
 import { enrichCompany } from "./company-enrich";
@@ -37,4 +38,5 @@ export const HANDLERS: Record<string, JobHandler> = {
   "lgpd.erase": eraseContactJob,
   "lgpd.export": exportContactJob,
   "lgpd.cleanup": cleanupLgpdExports,
+  "booking.sync": syncBooking,
 };

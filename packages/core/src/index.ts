@@ -19,3 +19,4 @@ export * from "./captacao";
 export * from "./automacoes";
 export * from "./lgpd";
 export * from "./escritorio";
+export * from "./agenda";

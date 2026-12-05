@@ -9,7 +9,7 @@ import { logger } from "@/lib/logger";
  */
 
 export type RealtimeSignal = {
-  kind: "lead" | "conversation" | "message" | "channel" | "availability" | "ai_run" | "ai_alert" | "knowledge" | "capture" | "automation" | "lgpd" | "resync";
+  kind: "lead" | "conversation" | "message" | "channel" | "availability" | "ai_run" | "ai_alert" | "knowledge" | "capture" | "automation" | "lgpd" | "booking" | "calendar" | "resync";
   id: string | null;
   conversation?: string | null;
 };
@@ -26,7 +26,7 @@ type Bus = {
 const globalBus = globalThis as unknown as { __vendzenRealtime?: Bus };
 const bus: Bus = (globalBus.__vendzenRealtime ??= { subscribers: new Map(), stop: null, starting: null });
 
-const KINDS = new Set(["lead", "conversation", "message", "channel", "availability", "ai_run", "ai_alert", "knowledge", "capture", "automation", "lgpd"]);
+const KINDS = new Set(["lead", "conversation", "message", "channel", "availability", "ai_run", "ai_alert", "knowledge", "capture", "automation", "lgpd", "booking", "calendar"]);
 
 function dispatch(raw: string) {
   let parsed: { org?: unknown; kind?: unknown; id?: unknown; conversation?: unknown };

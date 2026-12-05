@@ -26,6 +26,9 @@ x-app-env: &app-env
   WAHA_URL: http://waha:3000
   WAHA_API_KEY: ${WAHA_API_KEY:?}
   WAHA_WEBHOOK_BASE_URL: http://web:3000
+  # Google Agenda + Meet (Fase 8a, ADR 0032). Vazio = a agenda funciona sem Google (sem Meet).
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
   LOG_LEVEL: ${LOG_LEVEL:-info}
   # Só no teste local com `tls internal`: certificado raiz da CA do Caddy montado por um override
   # (docs/fases/fase-5c-verificacao.md). Em produção fica vazio (Let's Encrypt é confiável).

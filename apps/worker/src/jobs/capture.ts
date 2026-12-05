@@ -262,7 +262,7 @@ async function splitCustom(trx: Tx, org: string, custom: Record<string, string>)
 
 type ContactRef = { id: string; name: string; owner_user_id: string | null; created: boolean };
 
-async function findContact(trx: Tx, org: string, phone: string | null, email: string | null) {
+export async function findContact(trx: Tx, org: string, phone: string | null, email: string | null) {
   const base = () =>
     trx
       .selectFrom("contacts")

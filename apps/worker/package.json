@@ -12,15 +12,19 @@
     "test:db": "vitest run --dir test"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "@vendzen/ai": "workspace:*",
     "@vendzen/channels": "workspace:*",
     "@vendzen/core": "workspace:*",
     "@vendzen/db": "workspace:*",
-    "@supabase/supabase-js": "^2.120.0",
     "fflate": "^0.8.3",
     "mammoth": "^1.13.0",
+    "nodemailer": "^10.6.2",
     "pino": "^10.4.0",
     "tsx": "^4.23.15",
     "unpdf": "^2.2.3"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "^8.0.2"
   }
 }

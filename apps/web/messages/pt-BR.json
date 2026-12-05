@@ -13,6 +13,7 @@
     "home": "Início",
     "groups": {
       "service": "Atendimento",
+      "agenda": "Agenda",
       "crm": "CRM",
       "ai": "Agente de IA",
       "channels": "Canais",
@@ -21,6 +22,10 @@
       "platform": "Plataforma"
     },
     "inbox": "Inbox",
+    "agenda": "Reuniões",
+    "bookingTypes": "Tipos de reunião",
+    "availability": "Horários",
+    "googleCalendar": "Google Agenda",
     "kanban": "Funil",
     "contacts": "Contatos",
     "companies": "Empresas",
