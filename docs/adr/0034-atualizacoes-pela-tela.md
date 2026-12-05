@@ -45,7 +45,7 @@ Sem `organization_id`, como `platform_settings`: RLS ligada, nenhum grant para `
 ### 3. Andamento e resultado
 - Com `VENDZEN_PROGRESS=1`, o `update.sh` marca cada etapa com `::vendzen-etapa <nome>` (backup,
   codigo, imagens, app). O vigia grava a etapa e guarda o registro em
-  `/var/log/vendzen-update-<data>.log`, com rotação semanal.
+  `/var/log/vendzen-update-<data>-<pedido>.log`, com rotação semanal.
 - Os resultados possíveis:
   - `ok`;
   - `voltou`: o app novo não subiu e o `update.sh` voltou para a versão anterior;

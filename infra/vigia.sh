@@ -143,7 +143,8 @@ update() {
   local id="$1" before after rc stamp logf result err tail
   before="$(git -C "$REPO" rev-parse HEAD)"
   stamp="$(date +%Y%m%d-%H%M%S)"
-  logf="$LOG_DIR/vendzen-update-$stamp.log"
+  # O fim do id (aleatório) separa dois pedidos no mesmo segundo: o registro é só deste pedido.
+  logf="$LOG_DIR/vendzen-update-$stamp-${id##*-}.log"
   q -v id="$id" -v cur="$before" <<<"update public.platform_update_requests set from_sha = :'cur' where id = :'id'::uuid;"
   log "atualizando (pedido $id); registro em $logf"
 

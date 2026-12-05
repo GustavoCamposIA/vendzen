@@ -537,3 +537,9 @@ insert into public.followup_steps_sent (id, organization_id, enrollment_id, step
   ('00000000-0000-4000-ff20-0000000000a1', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-ff10-0000000000a1', 0, 'enviado'),
   ('00000000-0000-4000-ff20-0000000000a2', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-ff10-0000000000a1', 1, 'enviado'),
   ('00000000-0000-4000-ff20-0000000000b1', '00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-ff10-0000000000b1', 0, 'enviado');
+
+-- =============================================================================
+-- Fim: avisos criados pelos triggers durante o próprio seed (atribuições, reuniões...).
+-- Num banco novo as migrations rodam antes do seed; só os avisos fixos acima ficam.
+-- =============================================================================
+delete from public.notifications where id::text not like '00000000-%';
