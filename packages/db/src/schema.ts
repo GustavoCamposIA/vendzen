@@ -527,6 +527,8 @@ export interface ChannelSessionsTable {
   jitter_ms: Generated<number>;
   last_dispatched_at: Timestamp | null;
   default_ai_agent_id: string | null;
+  /** Triagem do número (Fase 11b); nunca junto com `default_ai_agent_id`. */
+  default_ai_router_id: string | null;
   archived_at: Timestamp | null;
   created_by: string | null;
   created_at: Generated<CreatedAt>;
@@ -560,6 +562,9 @@ export interface ConversationsTable {
   last_inbound_at: Timestamp | null;
   snooze_until: Timestamp | null;
   bot_silenced_until: Timestamp | null;
+  /** Triagem pendente (Fase 11b): só o worker grava. */
+  routing_router_id: Generated<string | null>;
+  routing_attempts: Generated<number>;
   tags: Generated<string[]>;
   resolved_at: Timestamp | null;
   sector_id: string | null;
@@ -659,6 +664,8 @@ export interface AssignmentEventsTable {
   to_kind: AssigneeKind | null;
   to_user_id: string | null;
   to_sector_id: string | null;
+  from_agent_id: Generated<string | null>;
+  to_agent_id: Generated<string | null>;
   actor_kind: ActorKind;
   actor_id: string | null;
   reason: string | null;
@@ -715,7 +722,7 @@ export type AiProvider = "anthropic" | "aisa" | "openai" | "gemini" | "custom" |
 export type AiPurpose = "conversa" | "embedding" | "transcricao" | "leitura_midia";
 export type AiCredentialStatus = "unchecked" | "valid" | "invalid";
 export type AiAgentStatus = "active" | "paused" | "archived";
-export type AiRunStatus = "running" | "replied" | "handoff" | "skipped" | "failed" | "budget_blocked" | "superseded";
+export type AiRunStatus = "running" | "replied" | "handoff" | "skipped" | "failed" | "budget_blocked" | "superseded" | "transferred";
 export type AiAlertKind = "budget_warning" | "budget_exceeded" | "credential_invalid" | "provider_error";
 export type AgentCaseStatus = "open" | "resolved";
 /** bigint do Postgres: chega como string (precisão), entra como número ou string. */
@@ -782,6 +789,8 @@ export interface AiAgentVersionsTable {
   knowledge_source_ids: Generated<string[]>;
   /** Tipo de reunião que o agente marca (Fase 8b); nulo = o agente não marca. */
   booking_event_type_id: string | null;
+  /** Colegas para quem o agente pode passar a conversa (Fase 11a). */
+  transfer_agent_ids: Generated<string[]>;
   published_at: Timestamp | null;
   created_by: string | null;
   created_at: Generated<CreatedAt>;
@@ -891,6 +900,60 @@ export interface AgentCasesTable {
   resolved_at: Timestamp | null;
   created_at: Generated<CreatedAt>;
   updated_at: Generated<Timestamp>;
+}
+
+/** Passagem da conversa de um agente de IA para outro (Fase 11a, ADR 0038). */
+export interface AgentTransfersTable {
+  id: Generated<string>;
+  organization_id: string;
+  conversation_id: string;
+  from_agent_id: string | null;
+  to_agent_id: string | null;
+  run_id: string | null;
+  reason: string;
+  summary: Generated<string>;
+  created_at: Generated<CreatedAt>;
+}
+
+export type AiRouterStatus = "active" | "paused" | "archived";
+export type AiRouterOutcome = "escolheu" | "nao_sabe" | "erro";
+
+export interface AiRoutersTable {
+  id: Generated<string>;
+  organization_id: string;
+  name: string;
+  status: Generated<AiRouterStatus>;
+  model: string | null;
+  instructions: Generated<string>;
+  fallback_agent_id: string;
+  created_by: string | null;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface AiRouterMembersTable {
+  id: Generated<string>;
+  organization_id: string;
+  router_id: string;
+  agent_id: string;
+  created_at: Generated<CreatedAt>;
+}
+
+export interface AiRouterDecisionsTable {
+  id: Generated<string>;
+  organization_id: string;
+  router_id: string;
+  conversation_id: string;
+  outcome: AiRouterOutcome;
+  chosen_agent_id: string | null;
+  fallback: boolean;
+  reason: Generated<string>;
+  confidence: "alta" | "media" | "baixa" | null;
+  attempt: number;
+  run_id: string | null;
+  llm_call_id: string | null;
+  cost_usd_micros: Generated<BigIntCol>;
+  created_at: Generated<CreatedAt>;
 }
 
 export type KnowledgeSourceKind = "texto" | "arquivo" | "url" | "faq";
@@ -1351,6 +1414,10 @@ export interface Database {
   ai_budgets: AiBudgetsTable;
   ai_alerts: AiAlertsTable;
   agent_cases: AgentCasesTable;
+  agent_transfers: AgentTransfersTable;
+  ai_routers: AiRoutersTable;
+  ai_router_members: AiRouterMembersTable;
+  ai_router_decisions: AiRouterDecisionsTable;
   ai_knowledge_sources: AiKnowledgeSourcesTable;
   ai_faq_items: AiFaqItemsTable;
   ai_chunks: AiChunksTable;

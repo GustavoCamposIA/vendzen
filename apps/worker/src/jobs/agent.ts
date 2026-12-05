@@ -23,6 +23,9 @@ import {
   costMicros,
   enabledTools,
   evaluateBudget,
+  findTeamMate,
+  teamToolDefinition,
+  transferGuard,
   formatKnowledgeHits,
   formatUsdMicros,
   guardrailsOf,
@@ -38,12 +41,15 @@ import {
   type AiToolName,
   type CustomFieldDefLike,
   type ModelPricing,
+  type TeamMate,
+  type TransferRecord,
 } from "@vendzen/core";
 import { decryptPii } from "@vendzen/core/pii";
-import { sql, withOrg, type Job, type Tx } from "@vendzen/db";
+import { loadAgentTeam, recentTransfers, sql, withOrg, type Job, type Tx } from "@vendzen/db";
 import { integrationSecretKeys } from "../integrations";
 import { logger } from "../logger";
 import { agentBookingSetup, bookForContact, seeSlots, type AgentBooking } from "./agent-agenda";
+import { linkRouting, routeIfPending, type RoutingResult } from "./agent-routing";
 import { readySources, searchKnowledge } from "./knowledge";
 import { payloadOf, PermanentError, RescheduleError } from "./shared";
 
@@ -89,6 +95,10 @@ type TurnState = {
   knowledgeSourceIds: string[];
   /** Tipo de reunião que o agente marca (Fase 8b); null = sem agenda. */
   booking: AgentBooking | null;
+  /** Colegas que podem receber a conversa agora (Fase 11a). */
+  team: TeamMate[];
+  /** Passagens entre agentes desta conversa nas últimas 24 h (freio do pingue-pongue). */
+  recentTransfers: TransferRecord[];
   guardrails: ReturnType<typeof guardrailsOf>;
   provider: AiProviderName;
   /** Preset/endereço/protocolo da credencial (ADR 0028). */
@@ -102,6 +112,8 @@ type TurnState = {
   pendingText: string;
   steps: TraceStep[];
   handoff: { reason: string; summary: string } | null;
+  /** Passagem para um colega pedida pelo modelo (Fase 11a): o `complete()` troca o dono. */
+  transfer: { to: TeamMate; reason: string; summary: string } | null;
   started: number;
 };
 
@@ -122,7 +134,9 @@ export async function runAgentTurn(job: Job): Promise<void> {
   const { conversation_id: conversationId } = payloadOf<{ conversation_id?: string }>(job);
   if (!orgId || !conversationId) throw new PermanentError("Job sem organização ou conversa.");
 
-  const prep = await withOrg({ orgId, actorKind: "ai_agent" }, (trx, org) => prepare(trx, org, conversationId));
+  // Triagem do número pendente (Fase 11b): escolhe o agente antes do turno (pode trocar o dono).
+  const routing = await routeIfPending(orgId, conversationId);
+  const prep = await withOrg({ orgId, actorKind: "ai_agent" }, (trx, org) => prepare(trx, org, conversationId, routing));
   if (prep.kind === "stop") return;
   // Áudio/imagem do cliente ainda sendo lidos: espera um pouco para responder já sabendo o que é.
   if (prep.kind === "wait") throw new RescheduleError(new Date(Date.now() + MEDIA_WAIT_MS), "esperando a leitura da mídia");
@@ -147,6 +161,9 @@ export async function runAgentTurn(job: Job): Promise<void> {
   }
 
   const outcome = await withOrg({ orgId, actorKind: "ai_agent", actorId: state.agent.id }, (trx) => complete(trx, state, loop));
+  // Passou para um colega (Fase 11a): o mesmo job roda de novo na hora, já com o colega como
+  // dono. As mensagens do cliente continuam esperando resposta (o texto de quem passou não saiu).
+  if (outcome === "transferred") throw new RescheduleError(new Date(), "passou para um colega");
   if (outcome === "superseded") {
     // Chegou mensagem durante o turno: o job da conversa estava rodando, então ninguém o
     // empurrou. Refaz já com todas as mensagens.
@@ -160,7 +177,7 @@ export async function runAgentTurn(job: Job): Promise<void> {
 
 type Prepared = { kind: "stop" } | { kind: "wait" } | { kind: "run"; state: TurnState; request: ChatRequest };
 
-async function prepare(trx: Tx, org: string, conversationId: string): Promise<Prepared> {
+async function prepare(trx: Tx, org: string, conversationId: string, routing: RoutingResult | null = null): Promise<Prepared> {
   await lock(trx, lockKey(conversationId));
   const now = new Date();
 
@@ -233,6 +250,7 @@ async function prepare(trx: Tx, org: string, conversationId: string): Promise<Pr
       "v.guardrails",
       "v.knowledge_source_ids",
       "v.booking_event_type_id",
+      "v.transfer_agent_ids",
     ])
     .where("a.organization_id", "=", org)
     .where("a.id", "=", conv.assignee_agent_id)
@@ -265,13 +283,15 @@ async function prepare(trx: Tx, org: string, conversationId: string): Promise<Pr
       })
       .returning("id")
       .executeTakeFirstOrThrow();
+    if (routing) await linkRouting(trx, org, routing, run.id);
     return run.id;
   };
+  const routingSteps = routing ? [step("triagem", routing.step)] : [];
 
   /** Encerra sem chamar o modelo, com ou sem passar para humano. */
   const stopWith = async (status: "skipped" | "handoff" | "budget_blocked", reason: string, toHuman: boolean): Promise<Prepared> => {
     const runId = await openRun(status, reason);
-    await trx.insertInto("agent_turn_traces").values({ organization_id: org, run_id: runId, steps: JSON.stringify([step("parou", { motivo: reason })]) }).execute();
+    await trx.insertInto("agent_turn_traces").values({ organization_id: org, run_id: runId, steps: JSON.stringify([...routingSteps, step("parou", { motivo: reason })]) }).execute();
     if (toHuman) await handoff(trx, org, conv.id, agent, runId, reason, "");
     return { kind: "stop" };
   };
@@ -321,7 +341,9 @@ async function prepare(trx: Tx, org: string, conversationId: string): Promise<Pr
   const runId = await openRun("running", null);
   const knowledgeSourceIds = await readySources(trx, org, agentRow.knowledge_source_ids ?? []);
   const booking = await agentBookingSetup(trx, org, agentRow.booking_event_type_id, contact.id, orgRow.timezone);
-  const tools = enabledTools(agentRow.tools ?? [], { knowledge: knowledgeSourceIds.length > 0, booking: booking !== null });
+  const team = await loadAgentTeam(trx, org, agent.id, agentRow.transfer_agent_ids ?? []);
+  const tools = enabledTools(agentRow.tools ?? [], { knowledge: knowledgeSourceIds.length > 0, booking: booking !== null, team: team.length > 0 });
+  const arrival = await transferArrival(trx, org, conv.id, agent.id);
 
   // Histórico: últimas mensagens, em ordem.
   const history = (
@@ -354,6 +376,7 @@ async function prepare(trx: Tx, org: string, conversationId: string): Promise<Pr
     pipelines: await pipelinesForContext(trx, org),
     enabledTools: tools,
     booking,
+    arrival,
   });
   // Contexto que muda a cada turno vai depois do prompt fixo (cache), logo após a última fala do cliente.
   const messages: AiMessage[] = withTurnContext(conversation, context);
@@ -369,6 +392,8 @@ async function prepare(trx: Tx, org: string, conversationId: string): Promise<Pr
     tools,
     knowledgeSourceIds,
     booking,
+    team,
+    recentTransfers: team.length ? await recentTransfers(trx, org, conv.id) : [],
     guardrails: withAgendaLinks(guardrailsOf(agentRow.guardrails), booking !== null),
     provider: credential.provider,
     providerConfig: { provider: credential.provider, preset: credential.preset, base_url: credential.base_url, api_protocol: credential.api_protocol },
@@ -378,15 +403,16 @@ async function prepare(trx: Tx, org: string, conversationId: string): Promise<Pr
     timeZone: orgRow.timezone,
     lastTriggerId,
     pendingText,
-    steps: [step("contexto", { mensagens_do_cliente: pending.length, historico: conversation.length, contexto: context, modelo: model })],
+    steps: [...routingSteps, step("contexto", { mensagens_do_cliente: pending.length, historico: conversation.length, contexto: context, modelo: model })],
     handoff: null,
+    transfer: null,
     started: Date.now(),
   };
   const request: ChatRequest = {
     model: credential.provider === "fake" ? "fake" : model,
     system: [PLATFORM_RULES, `Instruções da empresa para o agente "${agent.name}":\n\n${agentRow.system_prompt}`],
     messages,
-    tools: tools.map((t) => AI_TOOL_DEFINITIONS[t]),
+    tools: tools.map((t) => (t === "transferir_para_agente" ? teamToolDefinition(team) : AI_TOOL_DEFINITIONS[t])),
     effort: (agentRow.effort ?? "low") as ChatRequest["effort"],
     maxTokens: MAX_TOKENS,
   };
@@ -530,6 +556,24 @@ async function runTool(state: TurnState, use: ToolUse): Promise<ToolExecution> {
         ? formatKnowledgeHits(found.hits)
         : `Nada encontrado na base para "${consulta}". Se não souber responder com segurança, passe para a equipe.`,
     };
+  }
+
+  if (name === "transferir_para_agente") {
+    const data = parsed.data as { agente: string; motivo: string; resumo: string };
+    const mate = findTeamMate(state.team, data.agente);
+    if (!mate) {
+      return { content: `"${data.agente}" não é um colega seu. Colegas: ${state.team.map((m) => m.name).join(", ")}.`, isError: true };
+    }
+    const guard = transferGuard(state.recentTransfers, { from: state.agent.id, to: mate.id, now: new Date() });
+    if (!guard.ok) {
+      state.handoff = { reason: guard.reason, summary: data.resumo };
+      return {
+        content: "Não dá para passar para outro agente agora: a conversa vai para uma pessoa da equipe. Despeça-se avisando que alguém vai continuar o atendimento.",
+        isError: true,
+      };
+    }
+    state.transfer = { to: mate, reason: data.motivo, summary: data.resumo };
+    return { content: `Passagem registrada: ${mate.name} continua a conversa agora. Não escreva mais nada para o cliente.` };
   }
 
   if (name === "transferir_para_humano") {
@@ -751,7 +795,7 @@ async function createTask(trx: Tx, org: string, state: TurnState, data: ToolData
 // 3. Concluir
 // ============================================================================
 
-async function complete(trx: Tx, state: TurnState, loop: LoopResult): Promise<"done" | "superseded"> {
+async function complete(trx: Tx, state: TurnState, loop: LoopResult): Promise<"done" | "superseded" | "transferred"> {
   const { org } = state;
   await lock(trx, lockKey(state.conversationId));
   const now = new Date();
@@ -802,6 +846,8 @@ async function complete(trx: Tx, state: TurnState, loop: LoopResult): Promise<"d
     await handoff(trx, org, state.conversationId, state.agent, state.runId, stopProblem, state.handoff?.summary ?? "");
     return "done";
   }
+
+  if (state.transfer && !state.handoff && (await transferTo(trx, state, loop))) return "transferred";
 
   const text = loop.finalText.trim();
   const replyIds: string[] = [];
@@ -871,7 +917,7 @@ async function complete(trx: Tx, state: TurnState, loop: LoopResult): Promise<"d
 export async function finishRun(
   trx: Tx,
   state: RunState,
-  status: "replied" | "handoff" | "skipped" | "failed" | "superseded",
+  status: "replied" | "handoff" | "skipped" | "failed" | "superseded" | "transferred",
   reason: string | null,
   replyIds: string[],
 ) {
@@ -948,6 +994,84 @@ async function providerFailed(state: TurnState, job: Job, e: unknown) {
  * Passa para humano (ADR 0018 §7): fila do setor do agente (ou o atual), silencia a IA,
  * abre um caso. O trigger de atribuição grava o evento com o motivo; o rodízio distribui.
  */
+// ============================================================================
+// Passagem entre agentes (Fase 11a, ADR 0038)
+// ============================================================================
+
+/**
+ * Passagem para este agente ainda sem resposta (depois da última mensagem enviada): vira o
+ * aviso no contexto. `firstTime` = o agente ainda não respondeu nada nesta conversa.
+ */
+async function transferArrival(trx: Tx, org: string, conversationId: string, agentId: string) {
+  const row = await trx
+    .selectFrom("agent_transfers as t")
+    .leftJoin("ai_agents as a", "a.id", "t.from_agent_id")
+    .select(["a.name as from_name", "t.reason", "t.summary"])
+    .where("t.organization_id", "=", org)
+    .where("t.conversation_id", "=", conversationId)
+    .where("t.to_agent_id", "=", agentId)
+    .where(
+      "t.created_at",
+      ">",
+      sql<Date>`coalesce((select max(o.created_at) from public.messages o
+                           where o.conversation_id = ${conversationId} and o.direction = 'out'), '-infinity')`,
+    )
+    .orderBy("t.created_at", "desc")
+    .limit(1)
+    .executeTakeFirst();
+  if (!row) return null;
+  const spoke = await trx
+    .selectFrom("ai_agent_runs")
+    .select("id")
+    .where("organization_id", "=", org)
+    .where("conversation_id", "=", conversationId)
+    .where("agent_id", "=", agentId)
+    .where("is_test", "=", false)
+    .where(sql<boolean>`cardinality(reply_message_ids) > 0`)
+    .limit(1)
+    .executeTakeFirst();
+  return { fromName: row.from_name ?? "um colega", reason: row.reason, summary: row.summary, firstTime: !spoke };
+}
+
+/**
+ * Troca o dono da conversa para o colega (passagem invisível: o texto deste turno não sai).
+ * Reconfere o freio com o que está no banco agora. Falhou (freio, colega pausado, alguém
+ * assumiu) → `state.handoff` e o turno segue como passagem para humano.
+ */
+async function transferTo(trx: Tx, state: TurnState, loop: LoopResult): Promise<boolean> {
+  const t = state.transfer!;
+  const { org } = state;
+  const guard = transferGuard(await recentTransfers(trx, org, state.conversationId), { from: state.agent.id, to: t.to.id, now: new Date() });
+  if (!guard.ok) {
+    state.handoff = { reason: guard.reason, summary: t.summary };
+    return false;
+  }
+  const reason = `IA: passou para ${t.to.name}: ${t.reason}`.slice(0, 500);
+  const done = await sql<{ ok: boolean }>`
+    select app.transfer_to_agent(${org}::uuid, ${state.conversationId}::uuid, ${state.agent.id}::uuid, ${t.to.id}::uuid, ${reason}) as ok`.execute(trx);
+  if (!done.rows[0]?.ok) {
+    state.handoff = { reason: `Não deu para passar a conversa para ${t.to.name}.`, summary: t.summary };
+    return false;
+  }
+  await trx
+    .insertInto("agent_transfers")
+    .values({
+      organization_id: org,
+      conversation_id: state.conversationId,
+      from_agent_id: state.agent.id,
+      to_agent_id: t.to.id,
+      run_id: state.runId,
+      reason: t.reason.slice(0, 500),
+      summary: t.summary.slice(0, 1500),
+    })
+    .execute();
+  const discarded = loop.finalText.trim();
+  if (discarded) state.steps.push(step("texto_descartado", { texto: discarded.slice(0, 1500), motivo: "Passagem invisível: o colega responde." }));
+  state.steps.push(step("passagem", { para: t.to.name, motivo: t.reason, resumo: t.summary }));
+  await finishRun(trx, state, "transferred", `Passou para ${t.to.name}: ${t.reason}`, []);
+  return true;
+}
+
 export async function handoff(trx: Tx, org: string, conversationId: string, agent: Agent, runId: string | null, reason: string, summary: string) {
   const why = reason.slice(0, 500);
   await sql`select set_config('app.assignment_reason', ${`IA: ${why}`.slice(0, 500)}, true)`.execute(trx);

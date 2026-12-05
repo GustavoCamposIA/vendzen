@@ -25,7 +25,8 @@ export const OFFICE_HANDOFF_SHOW_MS = 60_000;
 /** Por quanto tempo uma falha do provedor deixa o agente "com problema". */
 export const OFFICE_ERROR_SHOW_MS = 10 * 60_000;
 
-export type OfficeRunStatus = "running" | "replied" | "handoff" | "skipped" | "failed" | "budget_blocked" | "superseded";
+/** `transferred` (passou para colega, Fase 11a) conta como trabalho normal: atendendo ou livre. */
+export type OfficeRunStatus = "running" | "replied" | "handoff" | "skipped" | "failed" | "budget_blocked" | "superseded" | "transferred";
 
 export type OfficeInput = {
   agentStatus: "active" | "paused" | "archived";

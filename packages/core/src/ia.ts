@@ -3,6 +3,7 @@ import { isValidCpf, onlyDigits } from "./br";
 import { zonedParts, zonedTimeToUtc } from "./atendimento";
 import { uuidSchema } from "./schemas";
 import { AI_PRESETS, aiCredentialInputSchema } from "./ia-provedores";
+import { arrivalContext, type TransferArrival } from "./equipe";
 
 /**
  * Agente de IA (Fase 4a): custo, orçamento, guardrails, ferramentas e contratos.
@@ -50,6 +51,7 @@ export const AI_RUN_STATUS_LABELS = {
   failed: "Falhou",
   budget_blocked: "Orçamento estourado",
   superseded: "Refeita (nova mensagem)",
+  transferred: "Passou para colega",
 } as const;
 
 export const AI_CREDENTIAL_STATUS_LABELS = { unchecked: "Verificando…", valid: "Válida", invalid: "Recusada" } as const;
@@ -424,6 +426,7 @@ export const AI_TOOL_NAMES = [
   "buscar_conhecimento",
   "ver_horarios",
   "agendar_reuniao",
+  "transferir_para_agente",
   "transferir_para_humano",
 ] as const;
 export type AiToolName = (typeof AI_TOOL_NAMES)[number];
@@ -438,6 +441,7 @@ export const AI_TOOL_LABELS: Record<AiToolName, { label: string; help: string }>
   buscar_conhecimento: { label: "Buscar na base", help: "Consulta a base de conhecimento (ligada quando a versão tem fontes)." },
   ver_horarios: { label: "Ver horários", help: "Horários livres do tipo de reunião do agente (ligada quando a versão tem um tipo de reunião)." },
   agendar_reuniao: { label: "Marcar reunião", help: "Marca o horário escolhido pelo cliente (ligada quando a versão tem um tipo de reunião)." },
+  transferir_para_agente: { label: "Passar para colega", help: "Passa a conversa para outro agente da equipe (ligada quando a versão tem colegas)." },
   transferir_para_humano: { label: "Passar para humano", help: "Manda a conversa para a fila do setor, com motivo e resumo." },
 };
 
@@ -543,6 +547,21 @@ export const AI_TOOL_DEFINITIONS: Record<AiToolName, { name: AiToolName; descrip
       },
     },
   },
+  // Genérica: o turno troca pela versão com os nomes dos colegas (`teamToolDefinition`).
+  transferir_para_agente: {
+    name: "transferir_para_agente",
+    description: "Passa a conversa para um colega (outro agente de IA da empresa) quando o assunto for dele.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["agente", "motivo", "resumo"],
+      properties: {
+        agente: { type: "string", description: "Nome do colega.", maxLength: 80 },
+        motivo: { type: "string", description: "Por que o assunto é desse colega (uma frase).", maxLength: 300 },
+        resumo: { type: "string", description: "Resumo da conversa e do que o cliente quer, para o colega.", maxLength: 1500 },
+      },
+    },
+  },
   transferir_para_humano: {
     name: "transferir_para_humano",
     description:
@@ -618,6 +637,11 @@ export const AI_TOOL_INPUT_SCHEMAS = {
       .transform((v) => (v ? v.toLowerCase() : null))
       .refine((v) => v == null || z.email().safeParse(v).success, "E-mail inválido."),
   }),
+  transferir_para_agente: z.object({
+    agente: z.string().trim().min(1, "Diga para qual colega.").max(80),
+    motivo: z.string().trim().min(1, "Motivo vazio.").max(300),
+    resumo: z.string().trim().max(1500).default(""),
+  }),
   transferir_para_humano: z.object({
     motivo: z.string().trim().min(1, "Motivo vazio.").max(300),
     resumo: z.string().trim().max(1500).default(""),
@@ -643,13 +667,15 @@ export function isAiToolName(v: string): v is AiToolName {
 /**
  * Ferramentas ligadas na versão, na ordem estável de AI_TOOL_NAMES. `transferir_para_humano`
  * sempre vai; `buscar_conhecimento` só quando a versão tem fontes (`knowledge`); `ver_horarios`
- * e `agendar_reuniao` só quando a versão tem um tipo de reunião ativo (`booking`, Fase 8b).
+ * e `agendar_reuniao` só quando a versão tem um tipo de reunião ativo (`booking`, Fase 8b);
+ * `transferir_para_agente` só quando a versão tem colegas que podem receber (`team`, Fase 11a).
  */
-export function enabledTools(tools: readonly string[], opts: { knowledge?: boolean; booking?: boolean } = {}): AiToolName[] {
+export function enabledTools(tools: readonly string[], opts: { knowledge?: boolean; booking?: boolean; team?: boolean } = {}): AiToolName[] {
   return AI_TOOL_NAMES.filter((t) => {
     if (t === "transferir_para_humano") return true;
     if (t === "buscar_conhecimento") return !!opts.knowledge;
     if (t === "ver_horarios" || t === "agendar_reuniao") return !!opts.booking;
+    if (t === "transferir_para_agente") return !!opts.team;
     return tools.includes(t);
   });
 }
@@ -682,6 +708,7 @@ Ferramentas:
 - Tudo o que você escreve no turno vai para o cliente, inclusive o texto antes de chamar uma ferramenta. Escreva a resposta uma vez só, sem repetir depois da ferramenta.
 - O registro é interno: nunca comente com o cliente que salvou, anotou, registrou ou atualizou algo no sistema.
 - Chame transferir_para_humano quando o cliente pedir uma pessoa, quando estiver irritado, quando o assunto fugir do escopo da empresa ou quando você não puder responder com segurança. Depois, despeça-se avisando que alguém da equipe vai continuar.
+- Se tiver a ferramenta transferir_para_agente, chame-a quando o assunto for de um colega. Não se despeça nem avise a troca: o colega continua a conversa na hora.
 - O contexto do atendimento (data, hora, dados do contato, lead, funis e trechos da base de conhecimento) chega numa mensagem do sistema logo depois da última mensagem do cliente. Use-o, mas não o recite.
 - Áudio, imagem e documento do cliente chegam transcritos ou descritos entre colchetes. Trate como o que o cliente disse ou mostrou.
 - Se a empresa tiver base de conhecimento, os trechos mais relevantes já vêm no contexto; se não bastarem, use buscar_conhecimento antes de dizer que não sabe. Não cite números de trecho nem nomes de arquivo para o cliente.`;
@@ -770,7 +797,7 @@ export const aiResumeSchema = z.object({ agent_id: uuidSchema.optional(), reason
 
 export const aiRunFiltersSchema = z.object({
   agent_id: uuidSchema.optional(),
-  status: z.enum(["running", "replied", "handoff", "skipped", "failed", "budget_blocked", "superseded"]).optional(),
+  status: z.enum(["running", "replied", "handoff", "skipped", "failed", "budget_blocked", "superseded", "transferred"]).optional(),
   conversation_id: uuidSchema.optional(),
   is_test: z.preprocess((v) => (v === "true" ? true : v === "false" ? false : v), z.boolean().optional()),
 });
@@ -804,6 +831,8 @@ export type TurnContextInput = {
     pageUrl: string | null;
     upcoming: { title: string; when: string; manageUrl: string | null }[];
   } | null;
+  /** Passagem entre agentes (Fase 11a): este agente acabou de receber a conversa de um colega. */
+  arrival?: TransferArrival | null;
 };
 
 function money(cents: number, currency: string): string {
@@ -848,6 +877,7 @@ export function buildTurnContext(i: TurnContextInput): string {
       lines.push(`- Reunião já marcada: "${u.title}", ${u.when}.${u.manageUrl ? ` Para remarcar ou cancelar, o cliente usa: ${u.manageUrl}` : ""}`);
     }
   }
+  if (i.arrival) lines.push(arrivalContext(i.arrival));
   if (i.knowledge) lines.push("", i.knowledge);
   return lines.join("\n");
 }

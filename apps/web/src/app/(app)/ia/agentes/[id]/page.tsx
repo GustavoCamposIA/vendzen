@@ -17,7 +17,15 @@ import { getAgent, getAiSetup } from "@/server/services/ai";
 import { listSources } from "@/server/services/knowledge";
 import { orgPrefs } from "@/server/services/crm-common";
 import { listSectors } from "@/server/services/sectors";
-import { publishVersionAction, saveDraftAction, setAgentBookingTypeAction, setAgentStatusAction, setChannelAgentAction, updateAgentAction } from "../../actions";
+import {
+  publishVersionAction,
+  saveDraftAction,
+  setAgentBookingTypeAction,
+  setAgentStatusAction,
+  setAgentTeamAction,
+  setChannelAgentAction,
+  updateAgentAction,
+} from "../../actions";
 import { setAgentKnowledgeAction } from "../../conhecimento/actions";
 import { TestChat } from "./test-chat";
 
@@ -43,7 +51,8 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
   const typeName = (typeId: string | null) => (typeId ? (eventTypes.find((t) => t.id === typeId)?.name ?? "tipo excluído") : null);
   const conversation = setup.conversation;
   const models = { options: conversation?.models ?? [], defaultModel: conversation?.defaultModel ?? null, providerLabel: conversation?.label ?? null };
-  const { agent, versions, channels } = detail;
+  const { agent, versions, channels, colleagues } = detail;
+  const colleagueNames = (ids: readonly string[]) => ids.map((cid) => colleagues.find((c) => c.id === cid)?.name ?? "agente excluído").join(", ");
   const published = versions.find((v) => v.id === agent.published_version_id) ?? null;
   const latest = versions[0] ?? null;
   const draft = latest && !latest.published_at ? latest : null;
@@ -101,6 +110,7 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
           <TabsTrigger value="instrucoes">Instruções</TabsTrigger>
           <TabsTrigger value="conhecimento">Conhecimento</TabsTrigger>
           <TabsTrigger value="agenda">Agenda</TabsTrigger>
+          <TabsTrigger value="equipe">Equipe</TabsTrigger>
           <TabsTrigger value="testar">Testar</TabsTrigger>
           <TabsTrigger value="versoes">Versões ({versions.length})</TabsTrigger>
           <TabsTrigger value="numeros">Números</TabsTrigger>
@@ -238,6 +248,68 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
           </Card>
         </TabsContent>
 
+        <TabsContent value="equipe" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Equipe</CardTitle>
+              <CardDescription>
+                Colegas para quem este agente pode passar a conversa quando o assunto for deles. O colega responde na hora, já sabendo o que
+                foi dito, e o cliente continua na mesma conversa. Quem passa decide pelo “O que este agente atende” de cada colega (aba
+                Comportamento da ficha dele). No máximo 3 passagens por conversa em 24 horas: passou disso, a conversa vai para a equipe. A
+                escolha fica no rascunho: teste e publique para valer.
+                {published ? ` No ar: ${published.transfer_agent_ids.length ? colleagueNames(published.transfer_agent_ids) : "não passa para colegas"}.` : ""}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {colleagues.length === 0 ? (
+                <p className="text-muted-foreground text-sm">
+                  Nenhum outro agente ainda.{" "}
+                  <Link href="/ia/agentes" className="text-primary underline-offset-4 hover:underline">
+                    Criar outro agente
+                  </Link>
+                  .
+                </p>
+              ) : (
+                <ActionForm action={setAgentTeamAction} className="grid gap-3">
+                  <input type="hidden" name="agent_id" value={agent.id} />
+                  <fieldset className="grid gap-2">
+                    <legend className="sr-only">Colegas do agente</legend>
+                    {colleagues.map((c) => {
+                      const ready = c.status === "active" && c.published_version_id !== null;
+                      return (
+                        <label key={c.id} className="hover:bg-muted/50 flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm">
+                          <input
+                            type="checkbox"
+                            name="transfer_agent_ids"
+                            value={c.id}
+                            defaultChecked={(base?.transfer_agent_ids ?? []).includes(c.id)}
+                            className="mt-0.5 size-4 accent-[var(--primary)]"
+                          />
+                          <span className="grid gap-0.5">
+                            <span className="flex flex-wrap items-center gap-2 font-medium">
+                              {c.name}
+                              {ready ? null : <Badge variant="warning">Não recebe agora</Badge>}
+                            </span>
+                            <span className="text-muted-foreground text-xs">
+                              {c.description || "Sem “O que este agente atende”: preencha na ficha dele para os colegas saberem quando chamá-lo."}
+                            </span>
+                            {ready ? null : (
+                              <span className="text-muted-foreground text-xs">Pausado ou sem versão publicada: só recebe depois de ativado e publicado.</span>
+                            )}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </fieldset>
+                  <div>
+                    <SubmitButton>Salvar no rascunho</SubmitButton>
+                  </div>
+                </ActionForm>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
         <TabsContent value="testar" className="mt-4">
           <Card>
             <CardHeader>
@@ -285,6 +357,7 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
                       {g.blockedTerms.length ? ` · ${g.blockedTerms.length} termo(s) proibido(s)` : ""}
                       {v.knowledge_source_ids.length ? ` · ${v.knowledge_source_ids.length} fonte(s) da base` : ""}
                       {v.booking_event_type_id ? ` · marca “${typeName(v.booking_event_type_id)}”` : ""}
+                      {v.transfer_agent_ids.length ? ` · passa para ${colleagueNames(v.transfer_agent_ids)}` : ""}
                     </p>
                     <details>
                       <summary className="text-muted-foreground cursor-pointer text-xs">Ver instruções</summary>
@@ -314,7 +387,13 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
                   <div key={ch.id} className="flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm">
                     <span className="font-medium">{ch.name}</span>
                     <span className="text-muted-foreground">{ch.phone_e164 ? formatPhone(ch.phone_e164) : "sem número pareado"}</span>
-                    {mine ? <Badge>Este agente atende</Badge> : other ? <Badge variant="secondary">Outro agente atende</Badge> : null}
+                    {mine ? (
+                      <Badge>Este agente atende</Badge>
+                    ) : other ? (
+                      <Badge variant="secondary">Outro agente atende</Badge>
+                    ) : ch.router_name ? (
+                      <Badge variant="secondary">Triagem: {ch.router_name}</Badge>
+                    ) : null}
                     <ActionForm action={setChannelAgentAction} toastErrors className="ml-auto">
                       <input type="hidden" name="channel_id" value={ch.id} />
                       <input type="hidden" name="agent_id" value={mine ? "" : agent.id} />
@@ -323,7 +402,7 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
                           Desligar
                         </ConfirmSubmit>
                       ) : (
-                        <ConfirmSubmit size="sm" disabled={!published || agent.status !== "active"} message={`Ligar ${agent.name} ao número ${ch.name}? Conversas novas começam com a IA.`}>
+                        <ConfirmSubmit size="sm" disabled={!published || agent.status !== "active"} message={`Ligar ${agent.name} ao número ${ch.name}?${ch.router_name ? ` A triagem ${ch.router_name} sai do número.` : ""} Conversas novas começam com a IA.`}>
                           Ligar a este número
                         </ConfirmSubmit>
                       )}

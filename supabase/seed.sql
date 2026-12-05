@@ -301,6 +301,13 @@ insert into public.ai_agents (id, organization_id, name, description, handoff_se
    '00000000-0000-4000-f200-0000000000a1', '00000000-0000-4000-a000-0000000000a2'),
   ('00000000-0000-4000-f500-0000000000b1', '00000000-0000-4000-b000-00000000000b', 'Assistente de vendas',
    'Qualifica interessados em imóveis e agenda visitas.',
+   '00000000-0000-4000-f200-0000000000b1', '00000000-0000-4000-a000-0000000000b2'),
+  -- Fase 11a · colegas: o primeiro agente de cada empresa pode passar a conversa para eles.
+  ('00000000-0000-4000-f500-0000000000a2', '00000000-0000-4000-b000-00000000000a', 'Financeiro da clínica',
+   'Segunda via de boleto, parcelamento, reembolso e pagamentos.',
+   '00000000-0000-4000-f200-0000000000a1', '00000000-0000-4000-a000-0000000000a2'),
+  ('00000000-0000-4000-f500-0000000000b2', '00000000-0000-4000-b000-00000000000b', 'Locação',
+   'Aluguel: documentos, fiador, contrato e vistoria.',
    '00000000-0000-4000-f200-0000000000b1', '00000000-0000-4000-a000-0000000000b2');
 
 -- Fase 4b · Base de conhecimento. IDs f8… = fontes. Uma FAQ por tenant, já indexada
@@ -349,10 +356,30 @@ insert into public.ai_agent_versions (id, organization_id, agent_id, system_prom
    '- Ofereça agendar uma visita e registre o lead.',
    'claude-sonnet-5-5', '{00000000-0000-4000-f800-0000000000b1}', '00000000-0000-4000-a000-0000000000b2');
 
+-- Fase 11a · os colegas e a equipe do primeiro agente (antes de publicar: a versão publicada não muda).
+insert into public.ai_agent_versions (id, organization_id, agent_id, system_prompt, model, created_by) values
+  ('00000000-0000-4000-f600-0000000000a2', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f500-0000000000a2',
+   E'Você é a Bia, do financeiro da Clínica Sorriso.\n'
+   '- Ajude com segunda via de boleto, parcelamento (até 12 vezes sem juros no cartão) e reembolso.\n'
+   '- Para segunda via e reembolso, registre uma tarefa para a equipe do financeiro.',
+   'claude-sonnet-5-5', '00000000-0000-4000-a000-0000000000a2'),
+  ('00000000-0000-4000-f600-0000000000b2', '00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-f500-0000000000b2',
+   E'Você é o Caio, da equipe de locação da Imobiliária Horizonte.\n'
+   '- Explique os documentos para alugar, as garantias (fiador, seguro-fiança ou caução) e como é a vistoria.',
+   'claude-sonnet-5-5', '00000000-0000-4000-a000-0000000000b2');
+update public.ai_agent_versions set transfer_agent_ids = '{00000000-0000-4000-f500-0000000000a2}'
+ where id = '00000000-0000-4000-f600-0000000000a1';
+update public.ai_agent_versions set transfer_agent_ids = '{00000000-0000-4000-f500-0000000000b2}'
+ where id = '00000000-0000-4000-f600-0000000000b1';
+
 update public.ai_agents set published_version_id = '00000000-0000-4000-f600-0000000000a1'
  where id = '00000000-0000-4000-f500-0000000000a1';
 update public.ai_agents set published_version_id = '00000000-0000-4000-f600-0000000000b1'
  where id = '00000000-0000-4000-f500-0000000000b1';
+update public.ai_agents set published_version_id = '00000000-0000-4000-f600-0000000000a2'
+ where id = '00000000-0000-4000-f500-0000000000a2';
+update public.ai_agents set published_version_id = '00000000-0000-4000-f600-0000000000b2'
+ where id = '00000000-0000-4000-f500-0000000000b2';
 
 insert into public.ai_budgets (organization_id, monthly_limit_cents) values
   ('00000000-0000-4000-b000-00000000000a', 5000),
@@ -397,6 +424,34 @@ insert into public.agent_cases (organization_id, conversation_id, agent_id, reas
    'Exemplo do seed', 'Perguntou sobre convênio.', 'resolved', '00000000-0000-4000-a000-0000000000a2', now()),
   ('00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-f100-0000000000b1', '00000000-0000-4000-f500-0000000000b1',
    'Exemplo do seed', 'Quer visitar no sábado.', 'resolved', '00000000-0000-4000-a000-0000000000b2', now());
+
+-- Fase 11a · uma passagem antiga entre agentes por tenant (só o registro: a conversa não muda).
+insert into public.agent_transfers (organization_id, conversation_id, from_agent_id, to_agent_id, reason, summary, created_at) values
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-f100-0000000000a3', '00000000-0000-4000-f500-0000000000a1',
+   '00000000-0000-4000-f500-0000000000a2', 'Exemplo do seed', 'Quis saber do parcelamento.', now() - interval '2 days'),
+  ('00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-f100-0000000000b1', '00000000-0000-4000-f500-0000000000b1',
+   '00000000-0000-4000-f500-0000000000b2', 'Exemplo do seed', 'Quer alugar, não comprar.', now() - interval '2 days');
+
+-- Fase 11b · Triagem por número (ADR 0038). IDs e100… = triagens, e200… = membros,
+-- e300… = decisões. Nenhum número do seed usa triagem (os agentes padrão continuam).
+insert into public.ai_routers (id, organization_id, name, instructions, fallback_agent_id, created_by) values
+  ('00000000-0000-4000-e100-0000000000a1', '00000000-0000-4000-b000-00000000000a', 'Triagem da recepção',
+   'Quem fala de boleto ou pagamento é o financeiro.', '00000000-0000-4000-f500-0000000000a1', '00000000-0000-4000-a000-0000000000a2'),
+  ('00000000-0000-4000-e100-0000000000b1', '00000000-0000-4000-b000-00000000000b', 'Triagem da imobiliária',
+   '', '00000000-0000-4000-f500-0000000000b1', '00000000-0000-4000-a000-0000000000b2');
+insert into public.ai_router_members (id, organization_id, router_id, agent_id) values
+  ('00000000-0000-4000-e200-0000000000a1', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-e100-0000000000a1', '00000000-0000-4000-f500-0000000000a1'),
+  ('00000000-0000-4000-e200-0000000000a2', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-e100-0000000000a1', '00000000-0000-4000-f500-0000000000a2'),
+  ('00000000-0000-4000-e200-0000000000b1', '00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-e100-0000000000b1', '00000000-0000-4000-f500-0000000000b1'),
+  ('00000000-0000-4000-e200-0000000000b2', '00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-e100-0000000000b1', '00000000-0000-4000-f500-0000000000b2');
+insert into public.ai_router_decisions (id, organization_id, router_id, conversation_id, outcome, chosen_agent_id, fallback,
+                                        reason, confidence, attempt, created_at) values
+  ('00000000-0000-4000-e300-0000000000a1', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-e100-0000000000a1',
+   '00000000-0000-4000-f100-0000000000a3', 'escolheu', '00000000-0000-4000-f500-0000000000a2', false,
+   'Exemplo do seed: perguntou do parcelamento.', 'alta', 1, now() - interval '2 days'),
+  ('00000000-0000-4000-e300-0000000000b1', '00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-e100-0000000000b1',
+   '00000000-0000-4000-f100-0000000000b1', 'nao_sabe', null, true, 'Exemplo do seed: só disse oi.', 'baixa', 1,
+   now() - interval '2 days');
 
 -- Fase 5 · Captação e automações. IDs f9… = fontes, fa… = regras, fb… = recebimentos,
 -- fc… = execuções. Tokens do seed (só dev): cap_seed_sorriso / cap_seed_horizonte.

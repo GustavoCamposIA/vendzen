@@ -187,6 +187,21 @@ export default async function ConversationPage({
           </Link>
         </section>
 
+        {aiState.lastTransfer ? (
+          <section className="bg-card ring-border/70 mt-3 grid gap-1.5 rounded-xl p-3 shadow-sm ring-1" aria-labelledby="panel-transfer">
+            <h3 id="panel-transfer" className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+              Passagem entre agentes
+            </h3>
+            <p>
+              {aiState.lastTransfer.from_name ?? "Um agente"} → <span className="font-medium">{aiState.lastTransfer.to_name ?? "outro agente"}</span>
+            </p>
+            <p className="text-muted-foreground text-xs">
+              {aiState.lastTransfer.reason} · {formatDateTime(aiState.lastTransfer.created_at, prefs.timezone)}
+            </p>
+            {aiState.lastTransfer.summary ? <p className="text-muted-foreground text-xs">{aiState.lastTransfer.summary}</p> : null}
+          </section>
+        ) : null}
+
         {followup ? (
           <ConversationFollowupPanel
             conversationId={conversation.id}

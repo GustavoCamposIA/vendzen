@@ -304,8 +304,16 @@ async function timelineExtras(ctx: RequestCtx, conversationId: string, from: Dat
       .leftJoin("profiles as au", "au.id", "e.actor_id")
       .leftJoin("sectors as fs", "fs.id", "e.from_sector_id")
       .leftJoin("sectors as ts", "ts.id", "e.to_sector_id")
+      .leftJoin("ai_agents as fa", "fa.id", "e.from_agent_id")
+      .leftJoin("ai_agents as ta", "ta.id", "e.to_agent_id")
       .select([
         "e.id",
+        "e.from_kind",
+        "e.to_kind",
+        "e.from_agent_id",
+        "fa.name as from_agent_name",
+        "e.to_agent_id",
+        "ta.name as to_agent_name",
         "e.from_user_id",
         "fu.full_name as from_user_name",
         "e.to_user_id",

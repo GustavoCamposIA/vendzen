@@ -23,7 +23,14 @@ export function AgentSettingsFields({
   return (
     <>
       <Field label="Nome" name="name" required maxLength={80} defaultValue={initial?.name} />
-      <Field label="Descrição (só para a equipe)" name="description" maxLength={500} defaultValue={initial?.description} />
+      <Field
+        label="O que este agente atende"
+        name="description"
+        maxLength={500}
+        defaultValue={initial?.description}
+        placeholder="Ex.: segunda via de boleto, parcelamento e reembolso"
+        hint="Os colegas (aba Equipe) e a triagem leem este texto para decidir quando chamar este agente."
+      />
       <SelectField
         label="Ao passar para humano, vai para o setor"
         name="handoff_sector_id"

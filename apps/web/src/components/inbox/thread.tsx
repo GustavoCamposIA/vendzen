@@ -537,10 +537,22 @@ function NoteRow({ n, timezone, userId }: { n: NoteItem; timezone: string; userI
 function eventReason(e: AssignmentEventItem): string | null {
   if (!e.reason) return null;
   if (/^IA: Falha do provedor de IA/i.test(e.reason)) return "A IA não conseguiu responder agora.";
+  // Passagem entre agentes (Fase 11a): o nome do colega já está na frase; fica só o motivo.
+  if (isAgentTransfer(e)) return e.reason.replace(/^IA:\s*passou para .+?:\s*/, "").replace(/^Triagem:\s*/, "") || null;
   return e.actor_kind === "ai_agent" ? e.reason.replace(/^IA:\s*/, "") : e.reason;
 }
 
+/** De um agente de IA para outro (passagem da Fase 11a ou triagem da 11b). */
+function isAgentTransfer(e: AssignmentEventItem): boolean {
+  return e.from_kind === "ai_agent" && e.to_kind === "ai_agent" && e.from_agent_id !== e.to_agent_id;
+}
+
 function describeEvent(e: AssignmentEventItem): string {
+  if (isAgentTransfer(e)) {
+    const to = e.to_agent_name ? `${e.to_agent_name} (IA)` : "outro agente";
+    if (e.reason?.startsWith("Triagem:")) return `A triagem passou para ${to}`;
+    return `${e.from_agent_name ? `${e.from_agent_name} (IA)` : "A IA"} passou para ${to}`;
+  }
   if (e.actor_kind === "ai_agent" && !e.to_user_id) {
     const text = "A IA passou para a equipe";
     return e.to_sector_id && e.to_sector_id !== e.from_sector_id ? `${text} · setor ${e.to_sector_name ?? ""}` : text;

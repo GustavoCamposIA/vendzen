@@ -4,6 +4,7 @@ export const RUN_VARIANT: Record<string, "default" | "secondary" | "destructive"
   handoff: "secondary",
   skipped: "outline",
   superseded: "outline",
+  transferred: "secondary",
   running: "outline",
   failed: "destructive",
   budget_blocked: "destructive",

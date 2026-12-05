@@ -23,3 +23,5 @@ export * from "./agenda";
 export * from "./atualizacoes";
 export * from "./avisos";
 export * from "./follow-up";
+export * from "./equipe";
+export * from "./triagem";

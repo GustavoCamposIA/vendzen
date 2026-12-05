@@ -170,6 +170,32 @@ describe("apagamento", () => {
         .values({ organization_id: SEED.orgA, conversation_id: conv.id, channel_session_id: conv.channel_session_id, direction: "out", status: "queued", sent_via: "automation", body: "Olá Marina" })
         .returning("id")
         .executeTakeFirstOrThrow();
+      // Passagem entre agentes (Fase 11a) com o nome e o e-mail no motivo e no resumo.
+      await trx
+        .insertInto("agent_transfers")
+        .values({
+          organization_id: SEED.orgA,
+          conversation_id: conv.id,
+          from_agent_id: "00000000-0000-4000-f500-0000000000a1",
+          to_agent_id: "00000000-0000-4000-f500-0000000000a2",
+          reason: "Marina quer a segunda via",
+          summary: "Marina Costa, marina@exemplo.test",
+        })
+        .execute();
+      // Decisão da triagem (Fase 11b) com o nome no motivo.
+      await trx
+        .insertInto("ai_router_decisions")
+        .values({
+          organization_id: SEED.orgA,
+          router_id: "00000000-0000-4000-e100-0000000000a1",
+          conversation_id: conv.id,
+          outcome: "escolheu",
+          chosen_agent_id: "00000000-0000-4000-f500-0000000000a2",
+          fallback: false,
+          reason: "Marina falou de boleto",
+          attempt: 1,
+        })
+        .execute();
       await sql`insert into public.opt_outs (organization_id, address_hash, contact_id, source, reason)
                  values (${SEED.orgA}::uuid, md5(random()::text) || md5(random()::text), ${MARINA}::uuid, 'stop', 'STOP')`.execute(trx);
       const before = await leftovers(trx, ["Marina", "987650001", "marina@exemplo"]);

@@ -15,6 +15,10 @@ import { ProviderError, textOf, type AiBlock, type AiMessage, type ChatRequest, 
  * - "[buscar] termo" → ferramenta `buscar_conhecimento`;
  * - "[encerrar]" → `encerrar_follow_up` (passo de follow-up escrito pela IA);
  * - "[horarios]" → `ver_horarios`; "[marcar] <ISO>" → `agendar_reuniao` nesse horário;
+ * - "[passar] Nome" → `transferir_para_agente` para esse colega (Fase 11a);
+ * - pedido da triagem (Fase 11b): "[rota] Nome" → escolhe esse agente; "[rota-quebrada]" → resposta
+ *   fora do JSON; "[triagem-falha]" → erro do provedor; senão → "ainda não dá para saber";
+ * - contexto "Você acabou de receber esta conversa" → "Oi! Aqui é <agente>, continuo daqui.";
  * - contexto com trechos da base → responde com o primeiro trecho;
  * - senão, eco.
  * Depois de um resultado de ferramenta, devolve um texto final fixo.
@@ -70,6 +74,10 @@ export function createFakeProvider(): LlmProvider {
             ? `Encontrei na base: ${found.slice(0, 300)}`
             : name === "transferir_para_humano"
             ? "Certo! Vou chamar uma pessoa da equipe para continuar com você."
+            : name === "transferir_para_agente"
+            ? failed
+              ? "Desculpe, não consegui passar agora."
+              : "Vou te passar para um colega."
             : name === "atualizar_contato"
               ? "Prazer! Anotei seu nome. Como posso ajudar?"
               : name === "salvar_lead"
@@ -86,9 +94,38 @@ export function createFakeProvider(): LlmProvider {
         return respond([{ type: "text", text }], "end_turn");
       }
 
+      // Triagem (Fase 11b): devolve o JSON da decisão, sem conversar.
+      if (req.system.join("\n").includes("Você é a triagem de atendimento")) {
+        if (said.includes("[triagem-falha]")) throw new ProviderError("overloaded", "Falha simulada da triagem.", true, 529);
+        if (said.includes("[rota-quebrada]")) return respond([{ type: "text", text: "Acho que é com vendas." }], "end_turn");
+        const route = /\[rota\]\s*([^\n[]+)/i.exec(userText(req.messages));
+        const verdict = route
+          ? { agente: route[1]!.trim(), motivo: `Assunto de ${route[1]!.trim()}`, certeza: "alta" }
+          : { agente: null, motivo: "Ainda não dá para saber o assunto.", certeza: "baixa" };
+        return respond([{ type: "text", text: JSON.stringify(verdict) }], "end_turn");
+      }
+
       if (said.includes("[falha]")) throw new ProviderError("overloaded", "Falha simulada do provedor de teste.", true, 529);
       if (said.includes("[auth]")) throw new ProviderError("auth", "Chave recusada (simulação).", false, 401);
       if (said.includes("[credito]")) throw new ProviderError("billing", "Sem crédito na conta (simulação).", false, 402);
+
+      // Quem acabou de receber a conversa de um colega se apresenta (antes das outras regras).
+      const sysText = req.messages
+        .filter((m) => m.role === "system")
+        .map((m) => (typeof m.content === "string" ? m.content : textOf(m.content)))
+        .join("\n");
+      if (sysText.includes("Você acabou de receber esta conversa")) {
+        const me = /agente "([^"]+)"/.exec(req.system.join("\n"))?.[1] ?? "o colega";
+        return respond([{ type: "text", text: `Oi! Aqui é ${me}, continuo daqui.` }], "end_turn");
+      }
+
+      const pass = /\[passar\]\s*(.+)/.exec(userText(req.messages));
+      if (pass && toolNames.has("transferir_para_agente")) {
+        return respond(
+          [{ type: "tool_use", id: id(), name: "transferir_para_agente", input: { agente: pass[1]!.trim(), motivo: "Assunto do colega", resumo: said.slice(0, 200) } }],
+          "tool_use",
+        );
+      }
 
       if (/\b(humano|atendente|pessoa de verdade)\b/.test(said) && toolNames.has("transferir_para_humano")) {
         return respond(

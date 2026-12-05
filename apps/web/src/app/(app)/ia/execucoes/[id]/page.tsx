@@ -25,6 +25,8 @@ const STEP_LABELS: Record<string, string> = {
   refeita: "Refeita",
   descartada: "Descartada",
   parou: "Não chamou o modelo",
+  passagem: "Passou para colega",
+  texto_descartado: "Texto não enviado",
 };
 
 function StepBody({ step }: { step: Record<string, unknown> }) {

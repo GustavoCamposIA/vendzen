@@ -1,12 +1,14 @@
 /**
  * Turno do agente de IA (Fase 4a) contra o banco local, com o provedor falso: entrada da
  * conversa na IA, espera que junta mensagens, ferramentas com ator `ai_agent`, guardrails,
- * passagem para humano, humano assumindo, orçamento, chave recusada e falha do provedor.
+ * passagem para humano, humano assumindo, orçamento, chave recusada, falha do provedor e
+ * passagem entre agentes (Fase 11a) e triagem por número (Fase 11b).
  * Cada teste usa uma organização temporária. Nenhum envio ao WhatsApp roda aqui.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setAiFetchForTests } from "@vendzen/ai";
 import { normalizeWahaEnvelope } from "@vendzen/channels";
+import { TRANSFER_LOOP_REASON } from "@vendzen/core";
 import { encryptPii } from "@vendzen/core/pii";
 import { closeDb, sql } from "@vendzen/db";
 import { SEED, closeTestDb, getTestDb } from "@vendzen/db/testing";
@@ -555,5 +557,223 @@ describe("agenda no turno (Fase 8b, ADR 0033)", () => {
     await receive("[horarios]");
     await turn();
     expect((await aiReplies()).at(-1)!.body).toMatch(/^Olá! Sou o assistente de teste/);
+  });
+});
+
+/** Colega publicado na mesma empresa. */
+async function addColleague(name: string, status: "active" | "paused" = "active") {
+  const id = (
+    await db()
+      .insertInto("ai_agents")
+      .values({ organization_id: orgId, name, description: `Assuntos de ${name}.`, handoff_sector_id: sectorId, reply_delay_seconds: 0, status })
+      .returning("id")
+      .executeTakeFirstOrThrow()
+  ).id;
+  const version = await db()
+    .insertInto("ai_agent_versions")
+    .values({ organization_id: orgId, agent_id: id, version: 1, system_prompt: `Você cuida de ${name}.` })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  await db().updateTable("ai_agents").set({ published_version_id: version.id }).where("id", "=", id).execute();
+  return id;
+}
+
+/** A versão publicada é imutável: equipe nova = versão nova publicada. */
+async function setTeam(agent: string, team: string[]) {
+  const last = await db()
+    .selectFrom("ai_agent_versions")
+    .select([sql<number>`max(version)`.as("v"), sql<string>`max(system_prompt)`.as("prompt")])
+    .where("agent_id", "=", agent)
+    .executeTakeFirstOrThrow();
+  const version = await db()
+    .insertInto("ai_agent_versions")
+    .values({ organization_id: orgId, agent_id: agent, version: last.v + 1, system_prompt: last.prompt, transfer_agent_ids: team })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  await db().updateTable("ai_agents").set({ published_version_id: version.id }).where("id", "=", agent).execute();
+}
+
+async function runsByAgent() {
+  return db()
+    .selectFrom("ai_agent_runs")
+    .select(["id", "agent_id", "status", "reason", "trigger_message_ids"])
+    .where("organization_id", "=", orgId)
+    .orderBy("started_at")
+    .execute();
+}
+
+describe("passagem entre agentes (Fase 11a, ADR 0038)", () => {
+  it("o colega responde às mesmas mensagens na hora; o texto de quem passou não sai", async () => {
+    const fin = await addColleague("Financeiro");
+    await setTeam(agentId, [fin]);
+    await receive("Preciso da segunda via do boleto [passar] Financeiro");
+    await turn();
+
+    expect(await conversation()).toMatchObject({ assignee_kind: "ai_agent", assignee_agent_id: fin, assignee_user_id: null });
+    expect((await aiReplies()).map((r) => r.body)).toEqual(["Oi! Aqui é Financeiro, continuo daqui."]);
+
+    const [from, to] = await runsByAgent();
+    expect(from).toMatchObject({ agent_id: agentId, status: "transferred" });
+    expect(to).toMatchObject({ agent_id: fin, status: "replied" });
+    expect(to!.trigger_message_ids).toEqual(from!.trigger_message_ids);
+
+    const conv = await conversation();
+    const transfers = await db()
+      .selectFrom("agent_transfers")
+      .select(["from_agent_id", "to_agent_id", "run_id", "reason"])
+      .where("conversation_id", "=", conv.id)
+      .execute();
+    expect(transfers).toEqual([{ from_agent_id: agentId, to_agent_id: fin, run_id: from!.id, reason: "Assunto do colega" }]);
+
+    const ev = await db()
+      .selectFrom("assignment_events")
+      .select(["from_agent_id", "to_agent_id", "actor_kind", "actor_id", "reason"])
+      .where("conversation_id", "=", conv.id)
+      .orderBy("created_at", "desc")
+      .orderBy("id", "desc")
+      .executeTakeFirstOrThrow();
+    expect(ev).toMatchObject({ from_agent_id: agentId, to_agent_id: fin, actor_kind: "ai_agent", actor_id: agentId });
+    expect(ev.reason).toBe("IA: passou para Financeiro: Assunto do colega");
+
+    const trace = await db().selectFrom("agent_turn_traces").select("steps").where("run_id", "=", from!.id).executeTakeFirstOrThrow();
+    expect((trace.steps as { kind: string }[]).map((s) => s.kind)).toContain("passagem");
+  });
+
+  it("colega pausado não é oferecido: quem recebeu continua respondendo", async () => {
+    const fin = await addColleague("Financeiro", "paused");
+    await setTeam(agentId, [fin]);
+    await receive("Preciso do boleto [passar] Financeiro");
+    await turn();
+    expect((await conversation()).assignee_agent_id).toBe(agentId);
+    expect((await runsByAgent()).map((r) => r.status)).toEqual(["replied"]);
+    expect(await db().selectFrom("agent_transfers").select("id").where("organization_id", "=", orgId).execute()).toEqual([]);
+  });
+
+  it("devolver em 30 min para quem passou (pingue-pongue) leva a conversa para uma pessoa", async () => {
+    const fin = await addColleague("Financeiro");
+    await setTeam(agentId, [fin]);
+    await setTeam(fin, [agentId]);
+    await receive("Quero o boleto [passar] Financeiro");
+    await turn();
+    await receive("Na verdade é outra coisa [passar] Assistente");
+    await turn();
+
+    const conv = await conversation();
+    expect(conv).toMatchObject({ assignee_kind: null, assignee_agent_id: null, last_handoff_reason: TRANSFER_LOOP_REASON });
+    expect((await aiReplies()).map((r) => r.body)).toEqual(["Oi! Aqui é Financeiro, continuo daqui.", "Desculpe, não consegui passar agora."]);
+    expect((await runsByAgent()).map((r) => r.status)).toEqual(["transferred", "replied", "handoff"]);
+    expect(await db().selectFrom("agent_transfers").select("id").where("conversation_id", "=", conv.id).execute()).toHaveLength(1);
+  });
+});
+
+describe("triagem por número (Fase 11b, ADR 0038)", () => {
+  /** Triagem ativa no número, com o agente do `beforeEach` como reserva. */
+  async function addRouter(members: string[]) {
+    const id = (
+      await db()
+        .insertInto("ai_routers")
+        .values({ organization_id: orgId, name: "Recepção", fallback_agent_id: agentId, instructions: "Boleto é com o financeiro." })
+        .returning("id")
+        .executeTakeFirstOrThrow()
+    ).id;
+    await db()
+      .insertInto("ai_router_members")
+      .values(members.map((agent_id) => ({ organization_id: orgId, router_id: id, agent_id })))
+      .execute();
+    await db().updateTable("channel_sessions").set({ default_ai_agent_id: null, default_ai_router_id: id }).where("id", "=", channelId).execute();
+    return id;
+  }
+
+  async function routingState() {
+    return db()
+      .selectFrom("conversations")
+      .select(["assignee_agent_id", "routing_router_id", "routing_attempts"])
+      .where("organization_id", "=", orgId)
+      .executeTakeFirstOrThrow();
+  }
+
+  async function decisions() {
+    return db()
+      .selectFrom("ai_router_decisions")
+      .select(["outcome", "chosen_agent_id", "fallback", "attempt", "run_id", "cost_usd_micros", "reason"])
+      .where("organization_id", "=", orgId)
+      .orderBy("created_at")
+      .execute();
+  }
+
+  it("escolhe o agente antes da primeira resposta: só ele responde e o custo da triagem entra na execução", async () => {
+    const fin = await addColleague("Financeiro");
+    const router = await addRouter([agentId, fin]);
+    await receive("Preciso da segunda via do boleto [rota] Financeiro");
+    expect(await routingState()).toEqual({ assignee_agent_id: agentId, routing_router_id: router, routing_attempts: 0 });
+
+    await turn();
+    expect(await routingState()).toEqual({ assignee_agent_id: fin, routing_router_id: null, routing_attempts: 0 });
+    expect(await aiReplies()).toHaveLength(1);
+
+    const runs = await runsByAgent();
+    expect(runs.map((r) => [r.agent_id, r.status])).toEqual([[fin, "replied"]]);
+    const run = await db().selectFrom("ai_agent_runs").select("cost_usd_micros").where("id", "=", runs[0]!.id).executeTakeFirstOrThrow();
+    expect(run.cost_usd_micros).toBe(String(CALL_COST * 2)); // triagem + resposta
+
+    expect(await decisions()).toEqual([
+      { outcome: "escolheu", chosen_agent_id: fin, fallback: false, attempt: 1, run_id: runs[0]!.id, cost_usd_micros: String(CALL_COST), reason: "Assunto de Financeiro" },
+    ]);
+    const conv = await conversation();
+    const ev = await db()
+      .selectFrom("assignment_events")
+      .select(["from_agent_id", "to_agent_id", "actor_kind", "actor_id", "reason"])
+      .where("conversation_id", "=", conv.id)
+      .orderBy("created_at", "desc")
+      .orderBy("id", "desc")
+      .executeTakeFirstOrThrow();
+    expect(ev).toEqual({ from_agent_id: agentId, to_agent_id: fin, actor_kind: "system", actor_id: router, reason: "Triagem: Assunto de Financeiro" });
+    const trace = await db().selectFrom("agent_turn_traces").select("steps").where("run_id", "=", runs[0]!.id).executeTakeFirstOrThrow();
+    expect((trace.steps as { kind: string }[])[0]!.kind).toBe("triagem");
+  });
+
+  it("ainda não sabe: o reserva responde e a triagem tenta de novo até a terceira mensagem", async () => {
+    const fin = await addColleague("Financeiro");
+    await addRouter([agentId, fin]);
+    await receive("Oi");
+    await turn();
+    expect(await routingState()).toMatchObject({ assignee_agent_id: agentId, routing_attempts: 1 });
+    expect((await runsByAgent()).map((r) => [r.agent_id, r.status])).toEqual([[agentId, "replied"]]);
+
+    await receive("tudo bem?");
+    await turn();
+    await receive("alô");
+    await turn();
+    expect(await routingState()).toEqual({ assignee_agent_id: agentId, routing_router_id: null, routing_attempts: 0 });
+
+    // Sem a marca, a triagem não roda mais: fica com o reserva.
+    await receive("[rota] Financeiro");
+    await turn();
+    expect((await routingState()).assignee_agent_id).toBe(agentId);
+    const d = await decisions();
+    expect(d.map((x) => [x.outcome, x.fallback, x.attempt])).toEqual([
+      ["nao_sabe", true, 1],
+      ["nao_sabe", true, 2],
+      ["nao_sabe", true, 3],
+    ]);
+    expect(await aiReplies()).toHaveLength(4);
+  });
+
+  it("triagem com erro ou resposta fora do formato: o reserva responde na hora", async () => {
+    const fin = await addColleague("Financeiro");
+    await addRouter([agentId, fin]);
+    await receive("Oi [triagem-falha]");
+    await turn();
+    expect(await aiReplies()).toHaveLength(1);
+    await receive("e o boleto? [rota-quebrada]");
+    await turn();
+    expect(await aiReplies()).toHaveLength(2);
+    expect((await decisions()).map((x) => [x.outcome, x.fallback])).toEqual([
+      ["erro", true],
+      ["erro", true],
+    ]);
+    const failed = await db().selectFrom("llm_calls").select("error").where("organization_id", "=", orgId).where("error", "is not", null).execute();
+    expect(failed).toHaveLength(1);
+    expect((await routingState()).assignee_agent_id).toBe(agentId);
   });
 });

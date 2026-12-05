@@ -16,6 +16,7 @@ import {
   saveBudget,
   saveDraftVersion,
   setAgentBookingType,
+  setAgentTeam,
   setChannelAgent,
   setForceHuman,
   takeOverConversation,
@@ -103,6 +104,22 @@ export async function setAgentBookingTypeAction(_prev: ActionState, form: FormDa
       message: typeId
         ? `Agenda salva no rascunho (versão ${v.version}). Teste e publique para o agente começar a marcar.`
         : `Agenda desligada no rascunho (versão ${v.version}). Publique para valer nas conversas.`,
+    };
+  });
+}
+
+export async function setAgentTeamAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const { ctx } = await requireOrg("ai.manage");
+    const id = str(form, "agent_id") ?? "";
+    const ids = form.getAll("transfer_agent_ids").map(String).filter(Boolean);
+    const v = await setAgentTeam(ctx, id, { transfer_agent_ids: ids });
+    revalidatePath(`/ia/agentes/${id}`);
+    return {
+      ok: true,
+      message: ids.length
+        ? `Equipe salva no rascunho (versão ${v.version}). Teste e publique para o agente começar a passar conversas.`
+        : `Equipe vazia no rascunho (versão ${v.version}): o agente não passa para colegas. Publique para valer.`,
     };
   });
 }

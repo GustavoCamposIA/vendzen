@@ -14,6 +14,7 @@ type Turn =
       text: string;
       blocked: string | null;
       handoff: string | null;
+      transfer: string | null;
       tools: { label: string; input: unknown; ok: boolean; note: string }[];
       cost: number;
     };
@@ -46,7 +47,7 @@ export function TestChat({ agentId, versions }: { agentId: string; versions: { i
       }
       setTurns((prev) => [
         ...prev,
-        { role: "assistant", text: r.result.reply, blocked: r.result.blocked, handoff: r.result.handoff, tools: r.result.tools, cost: r.result.costMicros },
+        { role: "assistant", text: r.result.reply, blocked: r.result.blocked, handoff: r.result.handoff, transfer: r.result.transfer, tools: r.result.tools, cost: r.result.costMicros },
       ]);
       inputRef.current?.focus();
     });
@@ -105,6 +106,9 @@ export function TestChat({ agentId, versions }: { agentId: string; versions: { i
                 ) : null}
                 {t.blocked ? <p className="text-destructive text-xs">Não seria enviada: {t.blocked}</p> : null}
                 {t.handoff ? <p className="text-xs font-medium">→ Passaria para a equipe: {t.handoff}</p> : null}
+                {t.transfer ? (
+                  <p className="text-xs font-medium">→ Passaria para {t.transfer}, que continuaria a conversa (teste o colega na ficha dele).</p>
+                ) : null}
                 <p className="text-muted-foreground text-[11px]">{formatUsdMicros(t.cost)}</p>
               </div>
             </div>

@@ -49,6 +49,7 @@ type Channel = Pick<
   | "entry_stage_id"
   | "default_sector_id"
   | "default_ai_agent_id"
+  | "default_ai_router_id"
   | "hourly_limit"
   | "daily_limit"
   | "send_window"
@@ -71,6 +72,7 @@ const CHANNEL_COLUMNS = [
   "entry_stage_id",
   "default_sector_id",
   "default_ai_agent_id",
+  "default_ai_router_id",
   "hourly_limit",
   "daily_limit",
   "send_window",
@@ -398,24 +400,34 @@ async function resolveConversation(
     // Resolvida e sem responsável humano: o contato voltou, a IA do número atende (ADR 0018).
     // Na fila depois de passar para humano (aberta), não volta sozinha.
     if (!m.fromMe && (existing.status === "resolved" || existing.status === "closed") && existing.assignee_kind == null) {
-      const agentId = await aiAgentFor(trx, org, channel, contactId);
-      if (agentId) {
-        await withAssignmentReason(trx, "Contato voltou: atendido pela IA do número", () =>
+      const ai = await aiAgentFor(trx, org, channel, contactId);
+      if (ai) {
+        await withAssignmentReason(trx, ai.routerId ? "Contato voltou: triagem do número" : "Contato voltou: atendido pela IA do número", () =>
           trx
             .updateTable("conversations")
-            .set({ assignee_kind: "ai_agent", assignee_agent_id: agentId, bot_silenced_until: null })
+            .set({ assignee_kind: "ai_agent", assignee_agent_id: ai.agentId, bot_silenced_until: null })
             .where("organization_id", "=", org)
             .where("id", "=", existing.id)
             .execute(),
         );
+        // Depois da troca: o trigger limpa a marca quando o agente muda (Fase 11b).
+        if (ai.routerId) {
+          await trx
+            .updateTable("conversations")
+            .set({ routing_router_id: ai.routerId, routing_attempts: 0 })
+            .where("organization_id", "=", org)
+            .where("id", "=", existing.id)
+            .execute();
+        }
       }
     }
     return { id: existing.id, created: false };
   }
   // Conversa iniciada pelo contato: com agente padrão no número, nasce com a IA; senão entra
   // na fila do setor padrão (o rodízio distribui). O setor fica para a passagem para humano.
-  const agentId = m.fromMe ? null : await aiAgentFor(trx, org, channel, contactId);
-  const created = await withAssignmentReason(trx, agentId ? "Conversa nova: atendida pela IA do número" : null, () =>
+  const ai = m.fromMe ? null : await aiAgentFor(trx, org, channel, contactId);
+  const reason = ai ? (ai.routerId ? "Conversa nova: triagem do número" : "Conversa nova: atendida pela IA do número") : null;
+  const created = await withAssignmentReason(trx, reason, () =>
     trx
       .insertInto("conversations")
       .values({
@@ -424,7 +436,7 @@ async function resolveConversation(
         contact_id: contactId,
         external_chat_id: m.chatId,
         sector_id: m.fromMe ? null : channel.default_sector_id,
-        ...(agentId ? { assignee_kind: "ai_agent" as const, assignee_agent_id: agentId } : {}),
+        ...(ai ? { assignee_kind: "ai_agent" as const, assignee_agent_id: ai.agentId, routing_router_id: ai.routerId } : {}),
       })
       .returning("id")
       .executeTakeFirstOrThrow(),
@@ -433,16 +445,32 @@ async function resolveConversation(
 }
 
 /**
- * Agente padrão do número, se puder atender este contato (ativo, publicado, contato sem
- * `force_human`). Quem inicia a conversa num número com agente fica autorizado para a IA.
+ * Quem atende este contato pela IA no número: o agente padrão ou, com triagem (Fase 11b), o
+ * reserva da triagem com a triagem pendente. Só agente ativo e publicado, contato sem
+ * `force_human`. Quem inicia a conversa num número com IA fica autorizado para a IA.
  */
-async function aiAgentFor(trx: Tx, org: string, channel: Channel, contactId: string): Promise<string | null> {
-  if (!channel.default_ai_agent_id) return null;
+async function aiAgentFor(trx: Tx, org: string, channel: Channel, contactId: string): Promise<{ agentId: string; routerId: string | null } | null> {
+  let agentId = channel.default_ai_agent_id;
+  let routerId: string | null = null;
+  if (!agentId && channel.default_ai_router_id) {
+    const router = await trx
+      .selectFrom("ai_routers")
+      .select(["id", "fallback_agent_id"])
+      .where("organization_id", "=", org)
+      .where("id", "=", channel.default_ai_router_id)
+      .where("status", "=", "active")
+      .executeTakeFirst();
+    if (router) {
+      agentId = router.fallback_agent_id;
+      routerId = router.id;
+    }
+  }
+  if (!agentId) return null;
   const agent = await trx
     .selectFrom("ai_agents")
     .select("id")
     .where("organization_id", "=", org)
-    .where("id", "=", channel.default_ai_agent_id)
+    .where("id", "=", agentId)
     .where("status", "=", "active")
     .where("published_version_id", "is not", null)
     .executeTakeFirst();
@@ -455,7 +483,7 @@ async function aiAgentFor(trx: Tx, org: string, channel: Channel, contactId: str
     .where("force_human", "=", false)
     .returning("id")
     .executeTakeFirst();
-  return contact ? agent.id : null;
+  return contact ? { agentId: agent.id, routerId } : null;
 }
 
 async function withAssignmentReason<T>(trx: Tx, reason: string | null, fn: () => Promise<T>): Promise<T> {

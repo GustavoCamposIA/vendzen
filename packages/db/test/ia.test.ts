@@ -10,6 +10,8 @@ import { SEED, actAs, actAsService, attempt, closeTestDb, inRollback } from "../
 afterAll(closeTestDb);
 
 const AGENT = { a: "00000000-0000-4000-f500-0000000000a1", b: "00000000-0000-4000-f500-0000000000b1" };
+/** Agentes do seed na empresa A (o segundo é o colega da Fase 11a). */
+const AGENTS_A = [AGENT.a, "00000000-0000-4000-f500-0000000000a2"].sort();
 const VERSION_A = "00000000-0000-4000-f600-0000000000a1";
 const RUN = { a: "00000000-0000-4000-f700-0000000000a1", b: "00000000-0000-4000-f700-0000000000b1" };
 const CV_A3 = "00000000-0000-4000-f100-0000000000a3"; // Luiza, na fila (visível ao atendente)
@@ -110,10 +112,10 @@ describe("agentes e versões", () => {
   it("todos os membros veem o agente (selo da inbox); o prompt só gerente+", async () => {
     await inRollback(async (trx) => {
       await actAs(trx, { userId: SEED.a.agent });
-      expect((await trx.selectFrom("ai_agents").select("id").execute()).map((a) => a.id)).toEqual([AGENT.a]);
+      expect((await trx.selectFrom("ai_agents").select("id").execute()).map((a) => a.id).sort()).toEqual(AGENTS_A);
       expect(await trx.selectFrom("ai_agent_versions").select("id").execute()).toEqual([]);
       await actAs(trx, { userId: SEED.a.manager });
-      expect((await trx.selectFrom("ai_agent_versions").select("agent_id").execute()).map((v) => v.agent_id)).toEqual([AGENT.a]);
+      expect([...new Set((await trx.selectFrom("ai_agent_versions").select("agent_id").execute()).map((v) => v.agent_id))].sort()).toEqual(AGENTS_A);
     });
   });
 
