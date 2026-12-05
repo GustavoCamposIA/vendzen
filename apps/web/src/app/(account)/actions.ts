@@ -3,13 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { AppError, passwordSchema, totpCodeSchema } from "@vendzen/core";
+import { AppError, MUTABLE_NOTIFICATION_KINDS, passwordSchema, totpCodeSchema } from "@vendzen/core";
 import { withUser } from "@vendzen/db";
 import type { ActionState } from "@/lib/action-state";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { formToObject, runAction } from "@/server/actions";
 import { getRequestId } from "@/server/request";
-import { getMemberships, getMfaState, requireUser } from "@/server/session";
+import { getMemberships, getMfaState, requireOrg, requireUser } from "@/server/session";
+import { saveNotificationPreferences } from "@/server/services/notifications";
 import { acceptInvitation } from "@/server/services/invitations";
 import {
   regenerateRecoveryCodes,
@@ -158,4 +159,19 @@ export async function revokeDeviceAction(form: FormData): Promise<void> {
   const id = z.uuid().optional().parse(form.get("device_id") || undefined);
   await revokeTrustedDevices(user.id, id);
   revalidatePath("/conta/seguranca");
+}
+
+/** Minha conta → Avisos (Fase 10a): tipos que a pessoa recebe, som e aviso do navegador, nesta empresa. */
+export async function saveNotificationPreferencesAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const { ctx } = await requireOrg();
+    const receive = new Set(form.getAll("receive").map(String));
+    await saveNotificationPreferences(ctx, {
+      muted_kinds: MUTABLE_NOTIFICATION_KINDS.filter((k) => !receive.has(k)),
+      sound: form.get("sound") === "on",
+      browser: form.get("browser") === "on",
+    });
+    revalidatePath("/", "layout");
+    return { ok: true, message: "Preferências de avisos salvas." };
+  });
 }

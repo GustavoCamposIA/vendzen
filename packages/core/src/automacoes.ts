@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { NOTIFY_TEAM_TARGETS, type NotifyTeamTarget } from "./avisos";
 import { formatPhone } from "./br";
 import { formatMoney } from "./money";
 import { uuidSchema } from "./schemas";
@@ -34,6 +35,8 @@ export const AUTOMATION_TRIGGERS = {
   "booking.scheduled": "Reunião agendada",
   "booking.cancelled": "Reunião cancelada",
   "booking.no_show": "Não compareceu à reunião",
+  "followup.replied": "Respondeu ao follow-up",
+  "followup.finished": "Follow-up terminou sem resposta",
 } as const;
 export type AutomationTrigger = keyof typeof AUTOMATION_TRIGGERS;
 export const TIME_TRIGGERS: AutomationTrigger[] = ["lead.idle", "date.reached", "conversation.no_reply"];
@@ -83,6 +86,8 @@ const TRIGGER_PARAM_SCHEMAS: Record<AutomationTrigger, z.ZodType> = {
   "booking.scheduled": z.object({ event_type_id: optUuid }),
   "booking.cancelled": z.object({ event_type_id: optUuid }),
   "booking.no_show": z.object({ event_type_id: optUuid }),
+  "followup.replied": z.object({ flow_id: optUuid }),
+  "followup.finished": z.object({ flow_id: optUuid }),
 };
 
 /** Dados do evento (gravados pelo trigger) que os parâmetros filtram. */
@@ -115,6 +120,9 @@ export function triggerMatches(trigger: AutomationTrigger, params: Record<string
     case "booking.cancelled":
     case "booking.no_show":
       return eq("event_type_id");
+    case "followup.replied":
+    case "followup.finished":
+      return eq("flow_id");
     default:
       return true;
   }
@@ -349,11 +357,14 @@ export const AUTOMATION_ACTIONS = {
   field_set: "Definir campo",
   whatsapp_send: "Enviar WhatsApp",
   webhook_call: "Chamar webhook externo",
+  notify_team: "Notificar a equipe",
+  followup_start: "Iniciar follow-up",
+  followup_stop: "Parar follow-up",
   wait: "Esperar",
 } as const;
 export type AutomationActionType = keyof typeof AUTOMATION_ACTIONS;
 
-const templated = (max: number) =>
+export const templatedTextSchema = (max: number) =>
   z
     .string()
     .trim()
@@ -374,7 +385,7 @@ const httpsUrl = z
 export const automationActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("tag_add"), target: z.enum(["contact", "lead"]), tag: tagName }),
   z.object({ type: z.literal("tag_remove"), target: z.enum(["contact", "lead"]), tag: tagName }),
-  z.object({ type: z.literal("lead_create"), pipeline_id: uuidSchema, stage_id: uuidSchema, title: templated(160).optional() }),
+  z.object({ type: z.literal("lead_create"), pipeline_id: uuidSchema, stage_id: uuidSchema, title: templatedTextSchema(160).optional() }),
   z.object({ type: z.literal("lead_move"), stage_id: uuidSchema }),
   z.object({ type: z.literal("lead_win") }),
   z.object({ type: z.literal("lead_lose"), lost_reason_id: uuidSchema, note: z.string().trim().max(500).optional() }),
@@ -386,7 +397,7 @@ export const automationActionSchema = z.discriminatedUnion("type", [
     .refine((a) => a.user_id || a.sector_id, "Escolha a pessoa ou o setor."),
   z.object({
     type: z.literal("task_create"),
-    title: templated(160),
+    title: templatedTextSchema(160),
     description: z.string().trim().max(2000).optional(),
     due_in_hours: z.coerce.number().min(0).max(8760).default(24),
     assignee: z.union([z.enum(["lead_owner", "contact_owner", "none"]), uuidSchema]).default("lead_owner"),
@@ -398,8 +409,31 @@ export const automationActionSchema = z.discriminatedUnion("type", [
     key: z.string().regex(/^(expected_close_at|custom\.[a-z][a-z0-9_]{0,39})$/, "Campo inválido."),
     value: z.string().trim().max(500),
   }),
-  z.object({ type: z.literal("whatsapp_send"), text: templated(4000) }),
+  z.object({ type: z.literal("whatsapp_send"), text: templatedTextSchema(4000) }),
   z.object({ type: z.literal("webhook_call"), url: httpsUrl }),
+  z
+    .object({
+      type: z.literal("notify_team"),
+      target: z.enum(Object.keys(NOTIFY_TEAM_TARGETS) as [NotifyTeamTarget, ...NotifyTeamTarget[]]),
+      user_id: uuidSchema.optional(),
+      role: z.enum(["agent", "manager", "admin"]).optional(),
+      sector_id: uuidSchema.optional(),
+      title: templatedTextSchema(200),
+      body: z
+        .string()
+        .trim()
+        .max(500)
+        .superRefine((t, ctx) => {
+          const bad = unknownTemplateVariables(t);
+          if (bad.length) ctx.addIssue({ code: "custom", message: `Variável desconhecida: ${bad.map((b) => `{{${b}}}`).join(", ")}.` });
+        })
+        .optional(),
+    })
+    .refine((a) => a.target !== "usuario" || !!a.user_id, { message: "Escolha a pessoa.", path: ["user_id"] })
+    .refine((a) => a.target !== "papel" || !!a.role, { message: "Escolha o papel.", path: ["role"] })
+    .refine((a) => a.target !== "setor" || !!a.sector_id, { message: "Escolha o setor.", path: ["sector_id"] }),
+  z.object({ type: z.literal("followup_start"), flow_id: uuidSchema }),
+  z.object({ type: z.literal("followup_stop") }),
   z.object({ type: z.literal("wait"), minutes: z.coerce.number().int().min(1).max(43_200) }),
 ]);
 export type AutomationAction = z.infer<typeof automationActionSchema>;

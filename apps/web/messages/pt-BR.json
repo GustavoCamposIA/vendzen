@@ -11,6 +11,8 @@
   },
   "nav": {
     "home": "Início",
+    "notifications": "Avisos",
+    "notificationPrefs": "Meus avisos",
     "groups": {
       "service": "Atendimento",
       "agenda": "Agenda",
@@ -31,6 +33,7 @@
     "companies": "Empresas",
     "tasks": "Tarefas",
     "agents": "Agentes",
+    "followups": "Follow-ups",
     "aiOffice": "Escritório",
     "knowledge": "Base de conhecimento",
     "aiRuns": "Execuções",

@@ -9,9 +9,11 @@ import { logger } from "@/lib/logger";
  */
 
 export type RealtimeSignal = {
-  kind: "lead" | "conversation" | "message" | "channel" | "availability" | "ai_run" | "ai_alert" | "knowledge" | "capture" | "automation" | "lgpd" | "booking" | "calendar" | "resync";
+  kind: "lead" | "conversation" | "message" | "channel" | "availability" | "ai_run" | "ai_alert" | "knowledge" | "capture" | "automation" | "lgpd" | "booking" | "calendar" | "notification" | "followup" | "resync";
   id: string | null;
   conversation?: string | null;
+  /** Só no sinal `notification`: o destinatário (a rota SSE entrega só a ele). */
+  user?: string | null;
 };
 
 type Subscriber = (signal: RealtimeSignal) => void;
@@ -26,10 +28,10 @@ type Bus = {
 const globalBus = globalThis as unknown as { __vendzenRealtime?: Bus };
 const bus: Bus = (globalBus.__vendzenRealtime ??= { subscribers: new Map(), stop: null, starting: null });
 
-const KINDS = new Set(["lead", "conversation", "message", "channel", "availability", "ai_run", "ai_alert", "knowledge", "capture", "automation", "lgpd", "booking", "calendar"]);
+const KINDS = new Set(["lead", "conversation", "message", "channel", "availability", "ai_run", "ai_alert", "knowledge", "capture", "automation", "lgpd", "booking", "calendar", "notification", "followup"]);
 
 function dispatch(raw: string) {
-  let parsed: { org?: unknown; kind?: unknown; id?: unknown; conversation?: unknown };
+  let parsed: { org?: unknown; kind?: unknown; id?: unknown; conversation?: unknown; user?: unknown };
   try {
     parsed = JSON.parse(raw) as typeof parsed;
   } catch {
@@ -42,6 +44,7 @@ function dispatch(raw: string) {
     kind: parsed.kind as RealtimeSignal["kind"],
     id: typeof parsed.id === "string" ? parsed.id : null,
     ...(typeof parsed.conversation === "string" ? { conversation: parsed.conversation } : {}),
+    ...(typeof parsed.user === "string" ? { user: parsed.user } : {}),
   };
   for (const fn of subs) fn(signal);
 }

@@ -25,6 +25,7 @@ export function InboxFilters({
   channelId,
   channels,
   unread,
+  followup,
 }: {
   base: string;
   scope: string;
@@ -36,12 +37,13 @@ export function InboxFilters({
   channelId: string;
   channels: Option[];
   unread: boolean;
+  followup: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [text, setText] = useState(q);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const values = { status, sector: sectorId, channel: channelId, unread: unread ? "1" : "", q };
+  const values = { status, sector: sectorId, channel: channelId, unread: unread ? "1" : "", followup: followup ? "1" : "", q };
 
   function go(patch: Partial<typeof values>) {
     const v = { ...values, ...patch };
@@ -50,6 +52,7 @@ export function InboxFilters({
     if (v.status && v.status !== "open") params.set("status", v.status);
     if (v.q.trim()) params.set("q", v.q.trim());
     if (v.unread) params.set("unread", "1");
+    if (v.followup) params.set("followup", "1");
     if (v.channel) params.set("channel", v.channel);
     if (v.sector) params.set("sector", v.sector);
     const qs = params.toString();
@@ -132,6 +135,7 @@ export function InboxFilters({
           </select>
         ) : null}
       </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
@@ -142,6 +146,17 @@ export function InboxFilters({
         />
         Só não lidas
       </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          name="followup"
+          checked={followup}
+          onChange={(e) => go({ followup: e.target.checked ? "1" : "" })}
+          className="size-4"
+        />
+        Em follow-up
+      </label>
+      </div>
     </form>
   );
 }

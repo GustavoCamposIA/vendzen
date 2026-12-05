@@ -137,6 +137,10 @@ async function assertReferences(ctx: RequestCtx, rule: AutomationRuleInput) {
       const src = await trx.selectFrom("webhook_sources").select("id").where("organization_id", "=", ctx.orgId).where("id", "=", p.source_id).executeTakeFirst();
       if (!src) bad("Fonte de captação do gatilho não encontrada.", "trigger_params");
     }
+    if (p.flow_id) {
+      const fl = await trx.selectFrom("followup_flows").select("id").where("organization_id", "=", ctx.orgId).where("id", "=", p.flow_id).executeTakeFirst();
+      if (!fl) bad("Fluxo de follow-up do gatilho não encontrado.", "trigger_params");
+    }
     if (rule.channel_session_id) {
       const ch = await trx.selectFrom("channel_sessions").select("id").where("organization_id", "=", ctx.orgId).where("id", "=", rule.channel_session_id).where("archived_at", "is", null).executeTakeFirst();
       if (!ch) bad("Número de WhatsApp não encontrado.", "channel_session_id");
@@ -167,6 +171,18 @@ async function assertReferences(ctx: RequestCtx, rule: AutomationRuleInput) {
           const s = await trx.selectFrom("sectors").select("id").where("organization_id", "=", ctx.orgId).where("id", "=", a.sector_id).where("archived_at", "is", null).executeTakeFirst();
           if (!s) bad(`${n}: setor não encontrado.`);
         }
+      }
+      if (a.type === "notify_team") {
+        if (a.target === "usuario" && !(await members([a.user_id!])).length) bad(`${n}: escolha uma pessoa ativa da equipe.`);
+        if (a.target === "setor") {
+          const s = await trx.selectFrom("sectors").select("id").where("organization_id", "=", ctx.orgId).where("id", "=", a.sector_id!).where("archived_at", "is", null).executeTakeFirst();
+          if (!s) bad(`${n}: setor não encontrado.`);
+        }
+      }
+      if (a.type === "followup_start") {
+        const fl = await trx.selectFrom("followup_flows").select("entry_kind").where("organization_id", "=", ctx.orgId).where("id", "=", a.flow_id).executeTakeFirst();
+        if (!fl) bad(`${n}: fluxo de follow-up não encontrado.`);
+        if (fl!.entry_kind !== "manual") bad(`${n}: só fluxos de entrada manual são iniciados por automação.`);
       }
       if (a.type === "task_create" && !["lead_owner", "contact_owner", "none"].includes(a.assignee)) {
         if (!(await members([a.assignee])).length) bad(`${n}: escolha um responsável ativo para a tarefa.`);
@@ -508,8 +524,12 @@ function describeAction(a: AutomationAction, values: ReturnType<typeof snapshotT
       return renderTemplate(a.text, values);
     case "webhook_call":
       return `POST ${a.url}`;
+    case "notify_team":
+      return `Aviso no sino: “${renderTemplate(a.title, values)}”`;
     case "wait":
       return `${a.minutes} min`;
+    case "followup_stop":
+      return "Se houver um em andamento";
     case "lead_lose":
       return a.note ? `Nota: ${a.note}` : "";
     default:
@@ -524,7 +544,7 @@ export async function automationEditorOptions(ctx: RequestCtx) {
   assertCan(ctx, "automations.manage");
   const members = await listMemberOptions(ctx);
   return db(ctx, async (trx) => {
-    const [pipelines, stages, lossReasons, sectors, channels, sources, customFields, eventTypes] = await Promise.all([
+    const [pipelines, stages, lossReasons, sectors, channels, sources, customFields, eventTypes, followupFlows] = await Promise.all([
       trx.selectFrom("pipelines").select(["id", "name"]).where("organization_id", "=", ctx.orgId).where("archived_at", "is", null).orderBy("position").execute(),
       trx.selectFrom("stages").select(["id", "name", "pipeline_id", "is_won", "is_lost"]).where("organization_id", "=", ctx.orgId).orderBy("position").execute(),
       trx.selectFrom("loss_reasons").select(["id", "name", "pipeline_id"]).where("organization_id", "=", ctx.orgId).where("archived_at", "is", null).orderBy("position").execute(),
@@ -540,6 +560,7 @@ export async function automationEditorOptions(ctx: RequestCtx) {
         .orderBy("position")
         .execute(),
       trx.selectFrom("booking_event_types").select(["id", "name"]).where("organization_id", "=", ctx.orgId).orderBy("name").execute(),
+      trx.selectFrom("followup_flows").select(["id", "name", "entry_kind"]).where("organization_id", "=", ctx.orgId).orderBy("name").execute(),
     ]);
     return {
       pipelines: pipelines.map((p) => ({ ...p, stages: stages.filter((s) => s.pipeline_id === p.id).map((s) => ({ id: s.id, name: s.name, is_won: s.is_won, is_lost: s.is_lost })) })),
@@ -550,6 +571,7 @@ export async function automationEditorOptions(ctx: RequestCtx) {
       sources,
       customFields: customFields as { entity: "contact" | "lead"; key: string; label: string; type: string }[],
       eventTypes,
+      followupFlows,
     };
   });
 }

@@ -105,7 +105,10 @@ type TurnState = {
   started: number;
 };
 
-const step = (kind: string, data: Record<string, unknown> = {}): TraceStep => ({ at: new Date().toISOString(), kind, ...data });
+/** O que gravar chamada e fechar execução precisam (turno normal e passo de follow-up). */
+export type RunState = Pick<TurnState, "org" | "runId" | "provider" | "model" | "pricing" | "steps" | "started" | "timeZone"> & { agent: { id: string } };
+
+export const step = (kind: string, data: Record<string, unknown> = {}): TraceStep => ({ at: new Date().toISOString(), kind, ...data });
 
 /** Com agenda, os links do próprio Vendzen (página de agendamento, remarcar) passam nos guardrails. */
 function withAgendaLinks(g: ReturnType<typeof guardrailsOf>, booking: boolean): ReturnType<typeof guardrailsOf> {
@@ -296,13 +299,7 @@ async function prepare(trx: Tx, org: string, conversationId: string): Promise<Pr
   if (contact.force_human) return stopWith("handoff", "Contato marcado para atendimento só por humanos.", true);
   if (!contact.ai_authorized_at) return stopWith("handoff", "Contato sem autorização para atendimento pela IA.", true);
 
-  const credential = await trx
-    .selectFrom("ai_purpose_bindings as b")
-    .innerJoin("ai_provider_credentials as c", (j) => j.onRef("c.id", "=", "b.credential_id").onRef("c.organization_id", "=", "b.organization_id"))
-    .select(["c.id", "c.provider", "c.api_key_enc", "c.status", "c.preset", "c.base_url", "c.api_protocol"])
-    .where("b.organization_id", "=", org)
-    .where("b.purpose", "=", "conversa")
-    .executeTakeFirst();
+  const credential = await conversationCredential(trx, org);
   if (!credential) return stopWith("handoff", "Nenhuma chave de IA configurada (Configurações → IA).", true);
   if (credential.status === "invalid") {
     await raiseAlert(trx, org, "credential_invalid", null, "A chave de IA foi recusada pelo provedor: o agente parou de responder. Confira em Configurações → IA.");
@@ -317,23 +314,7 @@ async function prepare(trx: Tx, org: string, conversationId: string): Promise<Pr
   }
 
   const model = agentRow.model!;
-  const priceRow = await trx
-    .selectFrom("ai_pricing")
-    .select(["input_per_mtok_micros", "output_per_mtok_micros", "cache_read_per_mtok_micros", "cache_write_per_mtok_micros"])
-    .where("provider", "=", credential.provider)
-    .where("model", "=", credential.provider === "fake" ? "fake" : model)
-    .where("effective_from", "<=", now)
-    .orderBy("effective_from", "desc")
-    .limit(1)
-    .executeTakeFirst();
-  const pricing: ModelPricing | null = priceRow
-    ? {
-        inputPerMtok: Number(priceRow.input_per_mtok_micros),
-        outputPerMtok: Number(priceRow.output_per_mtok_micros),
-        cacheReadPerMtok: Number(priceRow.cache_read_per_mtok_micros),
-        cacheWritePerMtok: Number(priceRow.cache_write_per_mtok_micros),
-      }
-    : null;
+  const pricing = await modelPricing(trx, credential.provider, model, now);
   // Personalizado/intermediário não tem preço (ADR 0028): custo "não medido", fora do orçamento.
   if (!pricing && credential.provider !== "custom") logger.warn({ org, model, provider: credential.provider }, "modelo sem preço em ai_pricing: custo gravado como zero");
 
@@ -412,6 +393,38 @@ async function prepare(trx: Tx, org: string, conversationId: string): Promise<Pr
   return { kind: "run", state, request };
 }
 
+/** Chave em uso na finalidade `conversa` (ADR 0028). Também usada pelo passo de follow-up. */
+export async function conversationCredential(trx: Tx, org: string) {
+  return trx
+    .selectFrom("ai_purpose_bindings as b")
+    .innerJoin("ai_provider_credentials as c", (j) => j.onRef("c.id", "=", "b.credential_id").onRef("c.organization_id", "=", "b.organization_id"))
+    .select(["c.id", "c.provider", "c.api_key_enc", "c.status", "c.preset", "c.base_url", "c.api_protocol"])
+    .where("b.organization_id", "=", org)
+    .where("b.purpose", "=", "conversa")
+    .executeTakeFirst();
+}
+
+/** Preço do modelo pedido (não o que a resposta devolve). Null = sem preço (custo 0). */
+export async function modelPricing(trx: Tx, provider: AiProviderName, model: string, now = new Date()): Promise<ModelPricing | null> {
+  const priceRow = await trx
+    .selectFrom("ai_pricing")
+    .select(["input_per_mtok_micros", "output_per_mtok_micros", "cache_read_per_mtok_micros", "cache_write_per_mtok_micros"])
+    .where("provider", "=", provider)
+    .where("model", "=", provider === "fake" ? "fake" : model)
+    .where("effective_from", "<=", now)
+    .orderBy("effective_from", "desc")
+    .limit(1)
+    .executeTakeFirst();
+  return priceRow
+    ? {
+        inputPerMtok: Number(priceRow.input_per_mtok_micros),
+        outputPerMtok: Number(priceRow.output_per_mtok_micros),
+        cacheReadPerMtok: Number(priceRow.cache_read_per_mtok_micros),
+        cacheWritePerMtok: Number(priceRow.cache_write_per_mtok_micros),
+      }
+    : null;
+}
+
 /**
  * Trechos da base que respondem às mensagens do cliente entram no contexto do turno (a
  * mensagem de sistema logo depois da última fala dele). Falha na busca não impede a resposta.
@@ -443,7 +456,7 @@ async function addKnowledge(state: TurnState, request: ChatRequest) {
 // 2. Chamadas e ferramentas
 // ============================================================================
 
-async function recordCall(state: TurnState, res: ChatResponse, latencyMs: number) {
+export async function recordCall(state: RunState, res: ChatResponse, latencyMs: number) {
   const cost = state.pricing ? costMicros(res.usage, state.pricing) : 0;
   await withOrg({ orgId: state.org, actorKind: "ai_agent", actorId: state.agent.id }, (trx, org) =>
     trx
@@ -476,7 +489,7 @@ async function recordCall(state: TurnState, res: ChatResponse, latencyMs: number
   );
 }
 
-async function recordFailedCall(state: TurnState, e: unknown, latencyMs: number) {
+export async function recordFailedCall(state: RunState, e: unknown, latencyMs: number) {
   const message = e instanceof Error ? e.message : String(e);
   await withOrg({ orgId: state.org, actorKind: "ai_agent", actorId: state.agent.id }, (trx, org) =>
     trx
@@ -855,9 +868,9 @@ async function complete(trx: Tx, state: TurnState, loop: LoopResult): Promise<"d
   return "done";
 }
 
-async function finishRun(
+export async function finishRun(
   trx: Tx,
-  state: TurnState,
+  state: RunState,
   status: "replied" | "handoff" | "skipped" | "failed" | "superseded",
   reason: string | null,
   replyIds: string[],
@@ -1021,7 +1034,7 @@ export async function budgetAlerts(trx: Tx, org: string, timeZone: string) {
 // Dados do contexto
 // ============================================================================
 
-async function contactFieldDefs(trx: Tx, org: string): Promise<(CustomFieldDefLike & { key: string })[]> {
+export async function contactFieldDefs(trx: Tx, org: string): Promise<(CustomFieldDefLike & { key: string })[]> {
   return trx
     .selectFrom("custom_field_defs")
     .select(["key", "label", "type", "options", "required", "archived_at"])
@@ -1032,7 +1045,7 @@ async function contactFieldDefs(trx: Tx, org: string): Promise<(CustomFieldDefLi
     .execute();
 }
 
-async function openLeadSummary(trx: Tx, org: string, contactId: string, currency: string) {
+export async function openLeadSummary(trx: Tx, org: string, contactId: string, currency: string) {
   const lead = await trx
     .selectFrom("leads as l")
     .innerJoin("pipelines as p", "p.id", "l.pipeline_id")
@@ -1046,7 +1059,7 @@ async function openLeadSummary(trx: Tx, org: string, contactId: string, currency
   return lead ? { title: lead.title, pipeline: lead.pipeline, stage: lead.stage, valueCents: Number(lead.value_cents), currency: lead.currency || currency } : null;
 }
 
-async function pipelinesForContext(trx: Tx, org: string) {
+export async function pipelinesForContext(trx: Tx, org: string) {
   const rows = await trx
     .selectFrom("pipelines as p")
     .innerJoin("stages as s", "s.pipeline_id", "p.id")

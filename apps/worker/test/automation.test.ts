@@ -310,6 +310,33 @@ describe("automações", () => {
     expect(n.n).toBe(0);
   });
 
+  it("notificar a equipe: aviso para gerentes com o texto e o link; sem dono, o passo é pulado", async () => {
+    const rule = await createRule({
+      trigger: "contact.tag_added",
+      actions: [
+        { type: "notify_team", target: "papel", role: "manager", title: "{{contato.primeiro_nome}} virou VIP", body: "Ligue hoje." },
+        { type: "notify_team", target: "dono_contato", title: "Seu contato virou VIP" },
+      ],
+    });
+    const contact = await newContact();
+    await db().updateTable("contacts").set({ tags: ["vip"] }).where("id", "=", contact.id).execute();
+    await run();
+    const [r] = await runsOf(rule);
+    expect((await stepsOf(r!.id)).map((s) => [s.action, s.status])).toEqual([
+      ["notify_team", "ok"],
+      ["notify_team", "pulada"],
+    ]);
+    const notes = await db()
+      .selectFrom("notifications")
+      .select(["user_id", "kind", "title", "body", "link_kind", "link_id", "contact_id"])
+      .where("organization_id", "=", orgId)
+      .orderBy("user_id")
+      .execute();
+    // Nesta organização, SEED.a.admin é gerente e SEED.a.manager é admin; o atendente não recebe.
+    expect(notes.map((n) => n.user_id).sort()).toEqual([SEED.a.admin, SEED.a.manager].sort());
+    expect(notes[0]).toMatchObject({ kind: "automacao", title: "Paula virou VIP", body: "Ligue hoje.", link_kind: "contact", link_id: contact.id, contact_id: contact.id });
+  });
+
   it("esperar: a execução fica retida e retoma depois", async () => {
     const rule = await createRule({
       trigger: "lead.created",

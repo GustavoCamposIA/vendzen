@@ -18,7 +18,7 @@ Idioma do produto, dos commits e da documentação: **pt-BR**.
 ```
 apps/web            Next.js: telas, /api/v1, server actions, proxy.ts
   src/server/       DAL: session.ts (requireOrg/requireUser), context.ts, api.ts (wrapper REST + rate limit), services/*
-apps/worker         processo contínuo da fila `jobs` (importação, CNPJ, WhatsApp: channel.event, message.send, message.fetch_media; rodízio conversation.distribute; media.cleanup; IA: agent.turn, ai.credential_check, ai.trace_cleanup; conhecimento: knowledge.index, media.derive; captação: capture.process; automações: automation.dispatch, automation.run, automation.sweep, automation.cleanup; agenda: booking.sync, booking.remind; LGPD: lgpd.erase, lgpd.export, lgpd.cleanup) — ADR 0003/0008/0014/0017/0018/0022/0023/0024/0032/0033
+apps/worker         processo contínuo da fila `jobs` (importação, CNPJ, WhatsApp: channel.event, message.send, message.fetch_media; rodízio conversation.distribute; media.cleanup; IA: agent.turn, ai.credential_check, ai.trace_cleanup; conhecimento: knowledge.index, media.derive; captação: capture.process; automações: automation.dispatch, automation.run, automation.sweep, automation.cleanup; agenda: booking.sync, booking.remind; LGPD: lgpd.erase, lgpd.export, lgpd.cleanup; avisos: notification.handoff, notification.sweep, notification.cleanup; follow-up: followup.step, followup.sweep) — ADR 0003/0008/0014/0017/0018/0022/0023/0024/0032/0033/0035/0036
 packages/core       domínio puro: RBAC (can/PERMISSIONS), erros, envelope, crypto, dinheiro, schemas Zod, estado do escritório (officeState)
 packages/db         Kysely: withUser / withOrg / withService, tipos (schema.ts), testes de RLS (test/)
 packages/channels   adaptadores de canal: WAHA (cliente HTTP, normalização dos eventos, HMAC do webhook) — ADR 0012; Google Agenda (OAuth, freebusy, evento com Meet) — ADR 0032
@@ -127,6 +127,24 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - Quem roda é o `infra/vigia.sh` (cron da VPS a cada minuto, como root, `flock`): nunca o app, nunca Docker/git de dentro do contêiner. Versão = sempre `@{upstream}`; nada do banco vira comando; valores no psql só como `-v nome=valor` → `:'nome'`.
 - Etapas pelo `progress` do `lib.sh` (`::vendzen-etapa`, só com `VENDZEN_PROGRESS=1`). Mudou as etapas do `update.sh`? Atualize `UPDATE_STEPS` e o vigia juntos. Script novo do vigia passa no `shellcheck` e no teste `packages/db/test/atualizacoes.test.ts` (trocas `VIGIA_*`).
 - Caddy mostra `infra/caddy/manutencao.html` (502/503/504) e JSON `unavailable` em `/api`. Mudou o `Caddyfile` sem mudar o serviço no compose? O Caddy não é recriado: avise na doc (`vzn restart caddy`).
+
+### Avisos para a equipe (Fase 10a)
+- ADR 0035. Sino no topo (`NotificationBell`), tela `/avisos` e **Minha conta → Avisos** (`/conta/avisos`). Sem permissão própria: todo membro tem avisos.
+- Aviso nasce **só** por `app.notify(...)` (ou `app.notify_managers`) em trigger ou worker: respeita o tipo desligado, o "não repetir" em 10 min e a `dedupe_key`. Nunca `insert into notifications` direto; `authenticated` só lê os próprios e grava `read_at`.
+- Tipos em `NOTIFICATION_KINDS` (`@vendzen/core`, `avisos.ts`). Tipo novo = check da tabela + core + ícone (`notification-icon.tsx`) + `MUTABLE_NOTIFICATION_KINDS`/check de `muted_kinds` se desligar. Aviso de automação (`notify_team`) é forçado (não desliga). O texto leva só o primeiro nome do contato (`app.first_name`).
+- Tempo real: sinal `notification` com `user`; a rota `/api/realtime` só entrega ao destinatário. Nada de texto no sinal.
+- Jobs: `notification.handoff` (2 min depois do `agent_cases`, só se ninguém pegou), `notification.sweep` (tarefas, a cada minuto), `notification.cleanup` (diário: lidos 90 dias, todos 180). Avisos **não** são auditados; preferências sim.
+- LGPD: `app.erase_contact` é um invólucro (avisos → "[apagado – LGPD]") que chama `app.erase_contact_agenda`. Próxima mudança no apagamento segue o padrão: renomeia a atual e embrulha.
+
+### Follow-up (Fase 10b)
+- ADR 0036. **IA → Follow-ups** (`/ia/follow-ups`, `followups.manage`); painel da conversa e filtro "Em follow-up" (`followups.enroll`, atendente, só nas conversas que já vê).
+- Fluxo validado **só** por `followupFlowSchema` (`@vendzen/core`, `follow-up.ts`); nasce `pausado` (RLS), ativar grava `reviewed_by/at`, pausar para as inscrições. Entradas: `silencio` (sweep), `etapa` (trigger), `manual` (RPC/automação).
+- Inscrever **só** por `app.followup_enroll` (confere `app.followup_block_reason`: já escreveu, sem STOP, não bloqueado/anonimizado, um ativo por contato, 30 dias por fluxo). Pela tela/API **só** as RPCs `start_followup`/`stop_followup` (erro `followup_blocked` → 409). Nunca `insert into followup_enrollments` direto.
+- Parar é **por trigger** no mesmo commit (resposta, equipe em fluxo de silêncio, STOP, contato, lead ganho/perdido, saiu da etapa, fluxo pausado) com `stop_reason`. O worker reconfere com `followupStopReason` antes de cada passo.
+- Envio = job `followup.step` (`followup.step:{inscrição}:{passo}`, criado pelo trigger da inscrição): data por `followupDueAt` (janela, fuso, `smart_time`), texto por `queueWhatsappToContact`, recibo em `followup_steps_sent`. 24 h depois do último passo → `concluido` + `end_action`. 10 falhas → `pausado_por_erro` + aviso aos gerentes.
+- Passo da IA = `ai_agent_runs.kind='follow_up'`, mesmas checagens do turno (chave, orçamento, `checkReply`, traces); prompt `[PLATFORM_RULES, empresa, FOLLOWUP_TURN_RULES]`, até 2 balões, única ferramenta `encerrar_follow_up`. Reprovou → para e avisa; nunca texto genérico.
+- A resposta não muda o dono da conversa (na da IA, a IA segue). Aviso `followup` para o atendente ou o dono do contato. Gatilhos `followup.replied|finished` e ações `followup_start` (só fluxo manual) / `followup_stop` nas automações.
+- LGPD: `app.erase_contact` embrulha `erase_contact_avisos` (padrão do 10a); motivo nas atividades do lead vai na chave `note`.
 
 ### Conhecimento e mídia (Fase 4b)
 - Fontes em `ai_knowledge_sources` (texto/arquivo/url/faq), trechos em `ai_chunks` (`vector(1536)` + `tsv` português). Só o worker grava trechos e status; a tela muda conteúdo e o trigger sobe a `revision` e enfileira `knowledge.index` (ADR 0017).

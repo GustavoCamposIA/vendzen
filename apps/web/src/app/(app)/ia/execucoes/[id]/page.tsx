@@ -69,7 +69,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
       </Link>
       <PageHeader
         title={`${run.agent_name}${run.version ? ` · v${run.version}` : ""}`}
-        description={`${formatDateTime(run.started_at, prefs.timezone)}${run.is_test ? " · teste na tela" : run.contact_name ? ` · ${run.contact_name}` : ""}`}
+        description={`${formatDateTime(run.started_at, prefs.timezone)}${run.is_test ? " · teste na tela" : run.contact_name ? ` · ${run.contact_name}` : ""}${run.kind === "follow_up" ? " · follow-up" : ""}`}
         actions={
           run.conversation_id ? (
             <Link href={`/atendimento/${run.conversation_id}`} className="text-primary text-sm underline-offset-4 hover:underline">

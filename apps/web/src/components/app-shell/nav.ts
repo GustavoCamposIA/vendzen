@@ -4,7 +4,7 @@ import type { Permission } from "@vendzen/core";
  * Navegação lateral. TODA tela do app precisa de uma entrada aqui (spec §4: nenhuma
  * tela só acessível por URL). Itens com `phase` maior que a atual ficam ocultos.
  */
-export const CURRENT_PHASE = 8;
+export const CURRENT_PHASE = 10;
 
 /** Cookie com os grupos da barra lateral que a pessoa fechou (chaves separadas por ponto). */
 export const NAV_CLOSED_COOKIE = "vzn_nav_closed";
@@ -21,7 +21,13 @@ export type NavItem = {
 export type NavGroup = { key: string; items: NavItem[] };
 
 export const NAV: NavGroup[] = [
-  { key: "home", items: [{ key: "home", href: "/inicio", icon: "home", phase: 1 }] },
+  {
+    key: "home",
+    items: [
+      { key: "home", href: "/inicio", icon: "home", phase: 1 },
+      { key: "notifications", href: "/avisos", icon: "bell", phase: 10 },
+    ],
+  },
   { key: "service", items: [{ key: "inbox", href: "/atendimento", icon: "inbox", permission: "inbox.read", phase: 3 }] },
   {
     key: "agenda",
@@ -45,6 +51,7 @@ export const NAV: NavGroup[] = [
     key: "ai",
     items: [
       { key: "agents", href: "/ia/agentes", icon: "bot", permission: "ai.manage", phase: 4 },
+      { key: "followups", href: "/ia/follow-ups", icon: "followups", permission: "followups.manage", phase: 10 },
       { key: "aiOffice", href: "/ia/escritorio", icon: "aiOffice", permission: "ai.runs.view", phase: 7 },
       { key: "knowledge", href: "/ia/conhecimento", icon: "knowledge", permission: "ai.knowledge", phase: 4 },
       { key: "aiRuns", href: "/ia/execucoes", icon: "aiRuns", permission: "ai.runs.view", phase: 4 },

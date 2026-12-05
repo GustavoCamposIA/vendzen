@@ -25,6 +25,7 @@ import { logger } from "../logger";
 import { safeRequest } from "../safe-fetch";
 import { payloadOf, PermanentError, RescheduleError } from "./shared";
 import { queueWhatsappToContact } from "./outbound";
+import { membersFromRole, notifyUsers, sectorMembers } from "./notifications";
 
 /**
  * Automações QUANDO / SE / ENTÃO (Fase 5, ADR 0023).
@@ -455,7 +456,7 @@ export async function resumeAutomation(job: Job): Promise<void> {
 // Contexto (condições, variáveis do texto, ações)
 // ============================================================================
 
-type Targets = {
+export type Targets = {
   contact_id: string | null;
   lead_id: string | null;
   conversation_id: string | null;
@@ -464,7 +465,7 @@ type Targets = {
 };
 
 /** Retrato do contexto + o que as ações precisam a mais (bloqueio, conversa, status do lead). */
-type Ctx = AutomationSnapshot & {
+export type Ctx = AutomationSnapshot & {
   contact: (NonNullable<AutomationSnapshot["contact"]> & { source: string; anonymized_at: Date | null; blocked_at: Date | null }) | null;
   lead: (NonNullable<AutomationSnapshot["lead"]> & { status: string; value_cents: string }) | null;
   conversation: { id: string; channel_session_id: string; sector_id: string | null; external_chat_id: string | null } | null;
@@ -475,7 +476,7 @@ async function runTargets(trx: Tx, org: string, run: RunRow): Promise<Targets> {
   return { contact_id: run.contact_id, lead_id: run.lead_id, conversation_id: run.conversation_id, message_id: ev?.message_id ?? null, capture_id: ev?.capture_id ?? null };
 }
 
-async function loadContext(trx: Tx, org: string, t: Targets): Promise<Ctx> {
+export async function loadContext(trx: Tx, org: string, t: Targets): Promise<Ctx> {
   const orgRow = await trx.selectFrom("organizations").select(["name", "timezone", "currency"]).where("id", "=", org).executeTakeFirstOrThrow();
 
   const leadQuery = () =>
@@ -551,7 +552,7 @@ async function loadContext(trx: Tx, org: string, t: Targets): Promise<Ctx> {
 }
 
 const conditionContext = (ctx: Ctx) => snapshotConditionContext(ctx);
-const templateValues = (ctx: Ctx) => snapshotTemplateValues(ctx);
+export const templateValues = (ctx: Ctx) => snapshotTemplateValues(ctx);
 
 // ============================================================================
 // Ações
@@ -579,7 +580,7 @@ async function activeMember(trx: Tx, org: string, userId: string): Promise<boole
   return !!m;
 }
 
-async function topRank(trx: Tx, org: string, stageId: string): Promise<string> {
+export async function topRank(trx: Tx, org: string, stageId: string): Promise<string> {
   const first = await trx.selectFrom("leads").select("rank").where("organization_id", "=", org).where("stage_id", "=", stageId).orderBy("rank").limit(1).executeTakeFirst();
   return rankForTop(first?.rank ?? null);
 }
@@ -821,6 +822,31 @@ async function runAction(trx: Tx, org: string, rule: RuleRow, run: RunRow, ctx: 
     case "whatsapp_send":
       return sendWhatsApp(trx, org, rule, ctx, action.text);
 
+    case "notify_team":
+      return notifyTeam(trx, org, rule, run, ctx, action);
+
+    case "followup_start": {
+      if (!ctx.contact) return skip("O evento não tem contato.");
+      if (!ctx.conversation) return skip("O contato não tem conversa no WhatsApp.");
+      const flow = await trx.selectFrom("followup_flows").select(["id", "name", "entry_kind"]).where("organization_id", "=", org).where("id", "=", action.flow_id).executeTakeFirst();
+      if (!flow) throw new ActionError("O fluxo de follow-up não existe mais. Edite a regra.");
+      if (flow.entry_kind !== "manual") throw new ActionError(`O fluxo "${flow.name}" não é manual: só fluxos manuais são iniciados por automação.`);
+      const blocked = await sql<{ r: string | null }>`select app.followup_block_reason(${org}::uuid, ${flow.id}::uuid, ${ctx.conversation.id}::uuid) as r`.execute(trx);
+      if (blocked.rows[0]?.r) return skip(blocked.rows[0].r);
+      const enrolled = await sql<{ id: string | null }>`
+        select app.followup_enroll(${org}::uuid, ${flow.id}::uuid, ${ctx.conversation.id}::uuid, ${ctx.lead?.id ?? null}::uuid) as id`.execute(trx);
+      const id = enrolled.rows[0]?.id;
+      if (!id) return skip("O contato já está em um follow-up.");
+      return { status: "ok", result: { enrollment_id: id, flow: flow.name } };
+    }
+
+    case "followup_stop": {
+      if (!ctx.contact) return skip("O evento não tem contato.");
+      const stopped = await sql<{ n: number }>`
+        select app.followup_stop(${org}::uuid, 'parado', ${`Parado pela automação "${rule.name}".`}, ${ctx.contact.id}::uuid) as n`.execute(trx);
+      return stopped.rows[0]?.n ? { status: "ok", result: { stopped: stopped.rows[0].n } } : skip("O contato não está em follow-up.");
+    }
+
     case "webhook_call":
     case "wait":
       throw new Error("Tratada fora (não deveria chegar aqui).");
@@ -875,6 +901,65 @@ async function sendWhatsApp(trx: Tx, org: string, rule: RuleRow, ctx: Ctx, text:
     result: { message_id: r.messageId, conversation_id: r.conversationId, conversation_created: r.conversationCreated },
     conversationId: r.conversationId,
   };
+}
+
+/**
+ * Notificar a equipe (Fase 10a, ADR 0035): um aviso no sino de cada destinatário, com o link
+ * para a conversa, o lead ou o contato do evento. Forçado: o gerente configurou para chegar.
+ */
+async function notifyTeam(trx: Tx, org: string, rule: RuleRow, run: RunRow, ctx: Ctx, action: Extract<AutomationAction, { type: "notify_team" }>): Promise<ActionResult> {
+  let users: (string | null | undefined)[] = [];
+  switch (action.target) {
+    case "usuario":
+      users = [action.user_id];
+      break;
+    case "papel":
+      users = await membersFromRole(trx, org, action.role ?? "manager");
+      break;
+    case "setor":
+      users = action.sector_id ? await sectorMembers(trx, org, action.sector_id) : [];
+      break;
+    case "dono_lead":
+      users = [ctx.lead?.owner_user_id ?? ctx.contact?.owner_user_id];
+      break;
+    case "dono_contato":
+      users = [ctx.contact?.owner_user_id];
+      break;
+    case "responsavel_conversa": {
+      const conv = ctx.conversation
+        ? await trx
+            .selectFrom("conversations")
+            .select(["assignee_kind", "assignee_user_id"])
+            .where("organization_id", "=", org)
+            .where("id", "=", ctx.conversation.id)
+            .executeTakeFirst()
+        : undefined;
+      users = [conv?.assignee_kind === "user" ? conv.assignee_user_id : null];
+      break;
+    }
+  }
+  if (!users.some(Boolean)) return skip("Ninguém para avisar (sem responsável ou pessoa fora da empresa).");
+  const values = templateValues(ctx);
+  const title = renderTemplate(action.title, values).trim() || rule.name;
+  const body = action.body ? renderTemplate(action.body, values).trim() : "";
+  const link = ctx.conversation
+    ? ({ kind: "conversation", id: ctx.conversation.id } as const)
+    : ctx.lead
+      ? ({ kind: "lead", id: ctx.lead.id } as const)
+      : ctx.contact
+        ? ({ kind: "contact", id: ctx.contact.id } as const)
+        : null;
+  const created = await notifyUsers(trx, org, users, {
+    kind: "automacao",
+    title,
+    body,
+    link,
+    contactId: ctx.contact?.id ?? null,
+    dedupe: `automacao:${run.id}:${run.next_step}`,
+    force: true,
+  });
+  if (!created) return skip("Ninguém para avisar (pessoa fora da empresa ou aviso já entregue).");
+  return { status: "ok", result: { avisos: created } };
 }
 
 // ============================================================================

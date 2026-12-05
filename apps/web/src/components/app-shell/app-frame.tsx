@@ -9,6 +9,8 @@ import type { OrgSession } from "@/server/session";
 import { signOutAction } from "@/app/(auth)/actions";
 import { switchOrganizationAction } from "@/app/(account)/actions";
 import { hasPendingUpdate } from "@/server/services/updates";
+import { NotificationBell } from "@/components/notifications/notification-bell";
+import { getNotificationPreferences, unreadNotificationCount } from "@/server/services/notifications";
 
 /** Barra lateral + cabeçalho do app. Usado pelo app e pelas telas de conta de quem já tem empresa. */
 export async function AppFrame({ session, children }: { session: OrgSession; children: React.ReactNode }) {
@@ -18,6 +20,8 @@ export async function AppFrame({ session, children }: { session: OrgSession; chi
   const closedGroups = ((await cookies()).get(NAV_CLOSED_COOKIE)?.value ?? "")
     .split(".")
     .filter((k) => /^[a-z]{1,20}$/.test(k));
+  // Sino de avisos (ADR 0035): o número inicial e as preferências de som e do navegador.
+  const [unread, prefs] = await Promise.all([unreadNotificationCount(session.ctx), getNotificationPreferences(session.ctx)]);
   return (
     <RealtimeProvider key={session.membership.orgId}>
       <SidebarProvider>
@@ -40,6 +44,9 @@ export async function AppFrame({ session, children }: { session: OrgSession; chi
             <SidebarTrigger aria-label="Abrir/fechar menu" />
             <Separator orientation="vertical" className="h-4" />
             <span className="text-muted-foreground text-sm">{session.membership.name}</span>
+            <div className="ml-auto">
+              <NotificationBell initialUnread={unread} sound={prefs.sound} browser={prefs.browser} />
+            </div>
           </header>
           <AiAlerts ctx={session.ctx} />
           {/* Telas de trabalho (inbox) marcam `data-full-width` e ocupam a largura toda. */}

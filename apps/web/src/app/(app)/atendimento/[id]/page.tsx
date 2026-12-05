@@ -7,11 +7,13 @@ import { ContactPicker } from "@/components/crm/pickers";
 import { LeadStatusBadge, money } from "@/components/crm/ui";
 import { InboxLayout, parseInboxSearch, type InboxSearch } from "@/components/inbox/inbox-layout";
 import { Thread } from "@/components/inbox/thread";
+import { ConversationFollowupPanel } from "@/components/followups/conversation-followup";
 import { formatDateTime } from "@/lib/datetime";
 import { requireOrg } from "@/server/session";
 import { orgPrefs } from "@/server/services/crm-common";
 import { aiRunsByMessage, conversationAiState, listActiveAgents } from "@/server/services/ai";
 import { getConversation, listMessages } from "@/server/services/conversations";
+import { conversationFollowup } from "@/server/services/followups";
 import { contactOptOut } from "@/server/services/opt-outs";
 import { listPipelines } from "@/server/services/pipelines";
 import { listQuickReplies } from "@/server/services/quick-replies";
@@ -38,7 +40,7 @@ export default async function ConversationPage({
   });
   const canReply = can(ctx.role, "inbox.reply");
   const canToggleAi = can(ctx.role, "conversation.ai_toggle");
-  const [page, prefs, pipelines, sectors, attendants, quickReplies, optOut, aiAgents, aiState, aiRuns] = await Promise.all([
+  const [page, prefs, pipelines, sectors, attendants, quickReplies, optOut, aiAgents, aiState, aiRuns, followup] = await Promise.all([
     listMessages(ctx, id, { limit: 50 }),
     orgPrefs(ctx),
     can(ctx.role, "leads.write") ? listPipelines(ctx) : Promise.resolve([]),
@@ -49,6 +51,7 @@ export default async function ConversationPage({
     canToggleAi ? listActiveAgents(ctx) : Promise.resolve([]),
     conversationAiState(ctx, id),
     aiRunsByMessage(ctx, id),
+    conversationFollowup(ctx, id),
   ]);
   const backParams = new URLSearchParams(Object.entries(sp).filter(([k, v]) => k !== "cursor" && typeof v === "string" && v) as [string, string][]);
   const backHref = backParams.size ? `/atendimento?${backParams}` : "/atendimento";
@@ -179,6 +182,15 @@ export default async function ConversationPage({
             Ver contato completo
           </Link>
         </section>
+
+        {followup ? (
+          <ConversationFollowupPanel
+            conversationId={conversation.id}
+            data={followup}
+            timezone={prefs.timezone}
+            disabled={!!conversation.contact_blocked_at || !!conversation.contact_anonymized_at || !!optOut}
+          />
+        ) : null}
       </aside>
     </InboxLayout>
   );

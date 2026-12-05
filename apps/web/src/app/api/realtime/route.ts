@@ -28,6 +28,8 @@ export async function GET(req: Request) {
         }
       };
       const unsubscribe = await subscribe(ctx.orgId, (s: RealtimeSignal) => {
+        // Aviso é de uma pessoa só (ADR 0035): os das outras nem saem daqui.
+        if (s.kind === "notification" && s.user !== ctx.userId) return;
         send(`event: signal\ndata: ${JSON.stringify(s)}\n\n`);
       });
       const heartbeat = setInterval(() => send(`: ping\n\n`), HEARTBEAT_MS);

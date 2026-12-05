@@ -95,6 +95,17 @@ export async function listConversations(ctx: RequestCtx, input: unknown) {
     } else if (f.status === "resolved") q = q.where("cv.status", "in", ["resolved", "closed"]);
     if (f.sector_id) q = q.where("cv.sector_id", "=", f.sector_id);
     if (f.unread) q = q.where("cv.unread_count", ">", 0);
+    if (f.followup)
+      q = q.where((eb) =>
+        eb.exists(
+          eb
+            .selectFrom("followup_enrollments as fe")
+            .select("fe.id")
+            .whereRef("fe.conversation_id", "=", "cv.id")
+            .whereRef("fe.organization_id", "=", "cv.organization_id")
+            .where("fe.status", "=", "ativo"),
+        ),
+      );
     if (f.channel_session_id) q = q.where("cv.channel_session_id", "=", f.channel_session_id);
     if (f.q) {
       const like = `%${f.q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;

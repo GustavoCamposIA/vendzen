@@ -490,3 +490,50 @@ insert into public.bookings (id, organization_id, event_type_id, contact_id, sta
   ('00000000-0000-4000-8b00-0000000000b1', '00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-8a00-0000000000b1',
    '00000000-0000-4000-c000-0000000000b1', now() - interval '8 days', now() - interval '8 days' + interval '40 minutes',
    'realizada', 'Rafael Lima', 'rafael@exemplo.test', '+5521998760001', '{}', 'Conversa inicial', 'equipe');
+
+-- Fase 10a · Avisos. IDs a10… = avisos (um lido e um não lido por tenant); preferências do gerente.
+insert into public.notifications (id, organization_id, user_id, kind, title, body, link_kind, link_id, contact_id,
+                                  actor_kind, read_at) values
+  ('00000000-0000-4000-a100-0000000000a1', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-a000-0000000000a3',
+   'conversa', 'Conversa com Marina atribuída a você', 'Rodízio', 'conversation', '00000000-0000-4000-f100-0000000000a1',
+   '00000000-0000-4000-c000-0000000000a1', 'system', null),
+  ('00000000-0000-4000-a100-0000000000a2', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-a000-0000000000a2',
+   'alerta_ia', 'Orçamento de IA perto do limite', 'Exemplo do seed.', null, null, null, 'system', now()),
+  ('00000000-0000-4000-a100-0000000000b1', '00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-a000-0000000000b3',
+   'conversa', 'Conversa com Rafael atribuída a você', 'Rodízio', 'conversation', '00000000-0000-4000-f100-0000000000b1',
+   '00000000-0000-4000-c000-0000000000b1', 'system', null),
+  ('00000000-0000-4000-a100-0000000000b2', '00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-a000-0000000000b2',
+   'alerta_ia', 'Orçamento de IA perto do limite', 'Exemplo do seed.', null, null, null, 'system', now());
+
+insert into public.notification_preferences (organization_id, user_id, muted_kinds, sound, browser) values
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-a000-0000000000a2', '{tarefa}', true, false),
+  ('00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-a000-0000000000b2', '{tarefa}', true, false);
+
+-- Fase 10b · Follow-up. IDs ff00… = fluxos, ff10… = inscrições, ff20… = recibos de passo.
+-- A: fluxo de silêncio pausado; B: fluxo manual ativo (revisado pelo gerente).
+insert into public.followup_flows (id, organization_id, name, description, status, entry_kind, entry_params, steps,
+                                   smart_time, end_action, reviewed_by, created_by) values
+  ('00000000-0000-4000-ff00-0000000000a1', '00000000-0000-4000-b000-00000000000a', 'Retomar orçamento',
+   'Paciente recebeu o orçamento e parou de responder.', 'pausado', 'silencio', '{"hours": 48}',
+   '[{"mode": "texto", "wait_hours": 0, "text": "Oi {{contato.primeiro_nome}}, conseguiu ver o orçamento? Fico à disposição para tirar dúvidas."},
+     {"mode": "texto", "wait_hours": 72, "text": "{{contato.primeiro_nome}}, ainda quer agendar a avaliação? É só me responder por aqui."}]',
+   false, '{"type": "nada"}', null, '00000000-0000-4000-a000-0000000000a2'),
+  ('00000000-0000-4000-ff00-0000000000b1', '00000000-0000-4000-b000-00000000000b', 'Proposta enviada',
+   'Iniciado pela conversa depois de mandar a proposta do imóvel.', 'ativo', 'manual', '{}',
+   '[{"mode": "texto", "wait_hours": 24, "text": "Oi {{contato.primeiro_nome}}, ficou alguma dúvida sobre a proposta?"},
+     {"mode": "ia", "wait_hours": 72, "agent_id": "00000000-0000-4000-f500-0000000000b1", "instruction": "Retome com leveza e pergunte se ainda faz sentido conversar sobre o imóvel."}]',
+   true, '{"type": "nada"}', '00000000-0000-4000-a000-0000000000b2', '00000000-0000-4000-a000-0000000000b2');
+
+insert into public.followup_enrollments (id, organization_id, flow_id, contact_id, conversation_id, status, current_step,
+                                         stop_reason, enrolled_by_kind, started_at, last_sent_at) values
+  ('00000000-0000-4000-ff10-0000000000a1', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-ff00-0000000000a1',
+   '00000000-0000-4000-c000-0000000000a1', '00000000-0000-4000-f100-0000000000a1', 'concluido', 2, null, 'system',
+   now() - interval '10 days', now() - interval '7 days'),
+  ('00000000-0000-4000-ff10-0000000000b1', '00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-ff00-0000000000b1',
+   '00000000-0000-4000-c000-0000000000b1', '00000000-0000-4000-f100-0000000000b1', 'parado', 1, 'Parado pela equipe.', 'user',
+   now() - interval '5 days', now() - interval '4 days');
+
+insert into public.followup_steps_sent (id, organization_id, enrollment_id, step, status) values
+  ('00000000-0000-4000-ff20-0000000000a1', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-ff10-0000000000a1', 0, 'enviado'),
+  ('00000000-0000-4000-ff20-0000000000a2', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-ff10-0000000000a1', 1, 'enviado'),
+  ('00000000-0000-4000-ff20-0000000000b1', '00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-ff10-0000000000b1', 0, 'enviado');

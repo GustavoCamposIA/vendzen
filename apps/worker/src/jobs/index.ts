@@ -5,11 +5,13 @@ import { remindBooking, syncBooking } from "./booking";
 import { cleanupAutomations, dispatchAutomation, resumeAutomation, sweepAutomations } from "./automation";
 import { processCapture } from "./capture";
 import { enrichCompany } from "./company-enrich";
+import { runFollowupStep, sweepFollowups } from "./followup";
 import { importContacts } from "./contacts-import";
 import { deriveMedia, indexKnowledgeSource } from "./knowledge";
 import { cleanupLgpdExports, eraseContactJob, exportContactJob } from "./lgpd";
 import { distributeConversations } from "./distribute";
 import { cleanupMedia } from "./media-cleanup";
+import { cleanupNotifications, noticeUnclaimedHandoff, sweepNotifications } from "./notifications";
 import { fetchMedia, processChannelEvent, sendMessage } from "./whatsapp";
 
 export { PermanentError, RescheduleError, payloadOf } from "./shared";
@@ -40,4 +42,9 @@ export const HANDLERS: Record<string, JobHandler> = {
   "lgpd.cleanup": cleanupLgpdExports,
   "booking.sync": syncBooking,
   "booking.remind": remindBooking,
+  "notification.handoff": noticeUnclaimedHandoff,
+  "notification.sweep": sweepNotifications,
+  "notification.cleanup": cleanupNotifications,
+  "followup.step": runFollowupStep,
+  "followup.sweep": sweepFollowups,
 };

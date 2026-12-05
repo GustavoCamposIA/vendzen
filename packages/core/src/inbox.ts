@@ -7,12 +7,17 @@ import { uuidSchema } from "./schemas";
 
 export const CONVERSATION_SCOPES = ["mine", "unassigned", "all"] as const;
 
+/** Filtro liga/desliga: "1"/"true" na URL e na API, booleano quando a tela chama o serviço. */
+const flag = z.union([z.boolean(), z.stringbool()]).optional();
+
 export const conversationFiltersSchema = z.object({
   scope: z.enum(CONVERSATION_SCOPES).default("all"),
   /** "open" esconde as adiadas; "snoozed" mostra só as adiadas. */
   status: z.enum(["open", "snoozed", "resolved", "all"]).default("open"),
   sector_id: uuidSchema.optional(),
-  unread: z.stringbool().optional(),
+  unread: flag,
+  /** Só conversas com follow-up em andamento (Fase 10b). */
+  followup: flag,
   channel_session_id: uuidSchema.optional(),
   q: z.string().trim().max(100).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),

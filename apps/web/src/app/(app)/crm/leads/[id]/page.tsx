@@ -77,6 +77,16 @@ function describeActivity(
       }[a.kind];
       return `${what}: ${p.title ?? ""}${p.starts_at ? ` (${formatDateTime(p.starts_at, timeZone)})` : ""}`;
     }
+    case "followup_started":
+      return `Follow-up “${p.flow ?? ""}” começou`;
+    case "followup_step_sent":
+      return `Follow-up “${p.flow ?? ""}”: passo ${p.step ?? "?"} enviado`;
+    case "followup_replied":
+      return `Respondeu ao follow-up “${p.flow ?? ""}”`;
+    case "followup_finished":
+      return `Follow-up “${p.flow ?? ""}” terminou sem resposta`;
+    case "followup_stopped":
+      return `Follow-up “${p.flow ?? ""}” parado${p.note ? `: ${p.note}` : ""}`;
     default:
       return a.kind;
   }

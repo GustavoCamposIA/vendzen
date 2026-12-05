@@ -31,6 +31,7 @@ export type InboxSearch = {
   status?: string;
   q?: string;
   unread?: string;
+  followup?: string;
   channel?: string;
   sector?: string;
   cursor?: string;
@@ -44,6 +45,7 @@ export function parseInboxSearch(sp: InboxSearch): ConversationFilters {
     scope: CONVERSATION_SCOPES.includes(sp.scope as never) ? (sp.scope as ConversationFilters["scope"]) : "all",
     status: sp.status === "resolved" || sp.status === "snoozed" ? sp.status : "open",
     unread: sp.unread === "1" ? true : undefined,
+    followup: sp.followup === "1" ? true : undefined,
     channel_session_id: sp.channel && UUID.test(sp.channel) ? sp.channel : undefined,
     sector_id: sp.sector && UUID.test(sp.sector) ? sp.sector : undefined,
     q: sp.q?.trim() ? sp.q.trim().slice(0, 100) : undefined,
@@ -59,6 +61,7 @@ function hrefFor(base: string, f: ConversationFilters, patch: Partial<Record<key
     status: f.status === "open" ? undefined : f.status,
     q: f.q,
     unread: f.unread ? "1" : undefined,
+    followup: f.followup ? "1" : undefined,
     channel: f.channel_session_id,
     sector: f.sector_id,
     ...patch,
@@ -119,6 +122,7 @@ export async function InboxLayout({
             channelId={filters.channel_session_id ?? ""}
             channels={channels.map((c) => ({ id: c.id, name: c.name }))}
             unread={Boolean(filters.unread)}
+            followup={Boolean(filters.followup)}
           />
         </div>
         <ul className="min-h-0 flex-1 overflow-y-auto" aria-label="Lista de conversas">

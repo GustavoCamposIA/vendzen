@@ -103,7 +103,14 @@ export default async function RunsPage({ searchParams }: { searchParams: Promise
                       {r.agent_name}
                       {r.version ? <span className="text-muted-foreground"> v{r.version}</span> : null}
                     </TableCell>
-                    <TableCell className="text-sm">{r.is_test ? <Badge variant="outline">Teste</Badge> : (r.contact_name ?? "—")}</TableCell>
+                    <TableCell className="text-sm">
+                      {r.is_test ? <Badge variant="outline">Teste</Badge> : (r.contact_name ?? "—")}
+                      {r.kind === "follow_up" ? (
+                        <Badge variant="secondary" className="ml-1">
+                          Follow-up
+                        </Badge>
+                      ) : null}
+                    </TableCell>
                     <TableCell className="max-w-xs">
                       <Badge variant={RUN_VARIANT[r.status] ?? "outline"}>{AI_RUN_STATUS_LABELS[r.status]}</Badge>
                       {r.reason ? <span className="text-muted-foreground line-clamp-1 block text-xs">{r.reason}</span> : null}

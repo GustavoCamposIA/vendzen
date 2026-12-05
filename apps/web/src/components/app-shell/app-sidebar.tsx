@@ -15,6 +15,7 @@ import {
   ChevronRightIcon,
   ChevronsUpDownIcon,
   LampDeskIcon,
+  BellIcon,
   HomeIcon,
   InboxIcon,
   KanbanSquareIcon,
@@ -37,6 +38,7 @@ import {
   ZapIcon,
   ActivityIcon,
   WebhookIcon,
+  RepeatIcon,
   BookOpenIcon,
   GaugeIcon,
   SparklesIcon,
@@ -67,6 +69,7 @@ import { CURRENT_PHASE, NAV, NAV_CLOSED_COOKIE } from "./nav";
 
 const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   home: HomeIcon,
+  bell: BellIcon,
   inbox: InboxIcon,
   kanban: KanbanSquareIcon,
   contacts: ContactIcon,
@@ -84,6 +87,7 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   quickReplies: ZapIcon,
   knowledge: BookOpenIcon,
   aiOffice: LampDeskIcon,
+  followups: RepeatIcon,
   aiRuns: ActivityIcon,
   aiUsage: GaugeIcon,
   aiProvider: SparklesIcon,
@@ -308,6 +312,11 @@ export function AppSidebar({ org, orgs, user, isPlatformAdmin, updateAvailable =
                 <DropdownMenuItem asChild>
                   <Link href="/conta/seguranca">
                     <ShieldCheckIcon /> {t("security")}
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/conta/avisos">
+                    <BellIcon /> {t("notificationPrefs")}
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />

@@ -21,3 +21,5 @@ export * from "./lgpd";
 export * from "./escritorio";
 export * from "./agenda";
 export * from "./atualizacoes";
+export * from "./avisos";
+export * from "./follow-up";

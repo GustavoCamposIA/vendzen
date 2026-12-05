@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   canRevokeMessage,
+  conversationFiltersSchema,
   createChannelSchema,
   outboundTypeForMime,
   QUICK_REACTIONS,
@@ -61,5 +62,13 @@ describe("menu da mensagem: reagir e apagar para todos", () => {
     expect(reactionSchema.parse({ emoji: null })).toEqual({ emoji: null });
     expect(() => reactionSchema.parse({ emoji: "x".repeat(17) })).toThrow();
     expect(QUICK_REACTIONS).toContain("❤️");
+  });
+});
+
+describe("conversationFiltersSchema (filtros liga/desliga)", () => {
+  it("aceita booleano da tela e texto da URL/API", () => {
+    expect(conversationFiltersSchema.parse({ unread: true, followup: true })).toMatchObject({ unread: true, followup: true });
+    expect(conversationFiltersSchema.parse({ unread: "1", followup: "false" })).toMatchObject({ unread: true, followup: false });
+    expect(conversationFiltersSchema.parse({}).followup).toBeUndefined();
   });
 });

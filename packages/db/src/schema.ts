@@ -5,7 +5,7 @@
  * `pnpm db:types` gera `generated.ts`; ao trocar, mantenha este arquivo só reexportando.
  */
 import type { ColumnType, Insertable, Selectable, Updateable } from "kysely";
-import type { OrgRole } from "@vendzen/core";
+import type { EnrollmentStatus, FollowupEntryKind, FollowupStatus, FollowupStepStatus, NotificationKind, NotificationLinkKind, OrgRole } from "@vendzen/core";
 
 /** Igual ao helper do kysely-codegen: aceita ColumnType aninhado. */
 type Generated<T> =
@@ -802,6 +802,8 @@ export interface AiAgentRunsTable {
   latency_ms: number | null;
   started_at: Generated<Timestamp>;
   finished_at: Timestamp | null;
+  /** `follow_up` = passo de follow-up escrito pela IA (Fase 10b). */
+  kind: Generated<"turno" | "follow_up">;
 }
 
 export interface AgentTurnTracesTable {
@@ -1213,6 +1215,86 @@ export interface BookingsTable {
   updated_at: Generated<Timestamp>;
 }
 
+/** Fase 10a (ADR 0035): avisos para a equipe. Só triggers e o worker inserem (app.notify). */
+export interface FollowupFlowsTable {
+  id: Generated<string>;
+  organization_id: string;
+  name: string;
+  description: Generated<string>;
+  status: Generated<FollowupStatus>;
+  entry_kind: FollowupEntryKind;
+  entry_params: Json;
+  steps: Json;
+  smart_time: Generated<boolean>;
+  end_action: Json;
+  consecutive_failures: Generated<number>;
+  last_error: string | null;
+  reviewed_by: string | null;
+  reviewed_at: Timestamp | null;
+  created_by: string | null;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface FollowupEnrollmentsTable {
+  id: Generated<string>;
+  organization_id: string;
+  flow_id: string;
+  contact_id: string;
+  conversation_id: string;
+  lead_id: string | null;
+  status: Generated<EnrollmentStatus>;
+  current_step: Generated<number>;
+  next_at: Timestamp | null;
+  stop_reason: string | null;
+  enrolled_by_kind: Generated<ActorKind>;
+  enrolled_by_id: string | null;
+  last_sent_at: Timestamp | null;
+  started_at: Generated<Timestamp>;
+  finished_at: Timestamp | null;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface FollowupStepsSentTable {
+  id: Generated<string>;
+  organization_id: string;
+  enrollment_id: string;
+  step: number;
+  status: FollowupStepStatus;
+  reason: string | null;
+  message_id: string | null;
+  ai_run_id: string | null;
+  created_at: Generated<CreatedAt>;
+}
+
+export interface NotificationsTable {
+  id: Generated<string>;
+  organization_id: string;
+  user_id: string;
+  kind: NotificationKind;
+  title: string;
+  body: Generated<string>;
+  link_kind: NotificationLinkKind | null;
+  link_id: string | null;
+  contact_id: string | null;
+  actor_kind: ActorKind | null;
+  dedupe_key: string | null;
+  read_at: Timestamp | null;
+  created_at: Generated<CreatedAt>;
+}
+
+export interface NotificationPreferencesTable {
+  id: Generated<string>;
+  organization_id: string;
+  user_id: string;
+  muted_kinds: Generated<string[]>;
+  sound: Generated<boolean>;
+  browser: Generated<boolean>;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
 export interface Database {
   profiles: ProfilesTable;
   platform_admins: PlatformAdminsTable;
@@ -1284,6 +1366,11 @@ export interface Database {
   availability_schedules: AvailabilitySchedulesTable;
   booking_event_types: BookingEventTypesTable;
   bookings: BookingsTable;
+  notifications: NotificationsTable;
+  notification_preferences: NotificationPreferencesTable;
+  followup_flows: FollowupFlowsTable;
+  followup_enrollments: FollowupEnrollmentsTable;
+  followup_steps_sent: FollowupStepsSentTable;
   "auth.users": AuthUsersTable;
 }
 

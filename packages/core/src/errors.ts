@@ -86,6 +86,7 @@ const PG_CONSTRAINTS: Record<string, string> = {
   booking_event_types_organization_id_slug_key: "Já existe um tipo de reunião com este endereço.",
   bookings_organization_id_event_type_id_fkey: "Este tipo de reunião já tem reuniões. Pause em vez de apagar.",
   ai_agent_versions_booking_event_type_fkey: "Este tipo de reunião é usado por um agente de IA. Pause em vez de apagar.",
+  followup_enrollments_one_active: "O contato já está em um follow-up.",
 };
 
 export function fromPgError(e: unknown): AppError | null {
@@ -96,6 +97,7 @@ export function fromPgError(e: unknown): AppError | null {
   // Regras das nossas funções com mensagem própria (já escrita para a pessoa).
   const message = (e as { message?: string }).message;
   if (err.code === "P0001" && err.hint === "validation" && message) return new AppError("validation_failed", message);
+  if (err.code === "P0001" && err.hint === "followup_blocked" && message) return new AppError("conflict", message);
   if (err.code === "P0002") return new AppError("not_found", message || undefined);
   const byConstraint = err.constraint ? PG_CONSTRAINTS[err.constraint] : undefined;
   if (byConstraint && (err.code === "23505" || err.code === "23503")) return new AppError("conflict", byConstraint);

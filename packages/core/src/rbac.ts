@@ -89,6 +89,9 @@ export const PERMISSIONS = {
   "calendar.view": "viewer",
   "calendar.own": "agent",
   "calendar.manage": "manager",
+  // Follow-up (Fase 10b, ADR 0036): fluxos são do gerente; inscrever e parar, de quem vê a conversa.
+  "followups.manage": "manager",
+  "followups.enroll": "agent",
 } as const satisfies Record<string, OrgRole>;
 
 export type Permission = keyof typeof PERMISSIONS;

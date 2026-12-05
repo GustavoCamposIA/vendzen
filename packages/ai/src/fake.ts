@@ -13,6 +13,7 @@ import { ProviderError, textOf, type AiBlock, type AiMessage, type ChatRequest, 
  * - "[credito]" → conta sem crédito;
  * - imagem/PDF na mensagem → descrição fixa (leitura de mídia);
  * - "[buscar] termo" → ferramenta `buscar_conhecimento`;
+ * - "[encerrar]" → `encerrar_follow_up` (passo de follow-up escrito pela IA);
  * - "[horarios]" → `ver_horarios`; "[marcar] <ISO>" → `agendar_reuniao` nesse horário;
  * - contexto com trechos da base → responde com o primeiro trecho;
  * - senão, eco.
@@ -95,6 +96,10 @@ export function createFakeProvider(): LlmProvider {
           [{ type: "tool_use", id: id(), name: "transferir_para_humano", input: { motivo: "Cliente pediu atendimento humano", resumo: said.slice(0, 200) } }],
           "tool_use",
         );
+      }
+
+      if (said.includes("[encerrar]") && toolNames.has("encerrar_follow_up")) {
+        return respond([{ type: "tool_use", id: id(), name: "encerrar_follow_up", input: { motivo: "O cliente pediu para esperar." } }], "tool_use");
       }
 
       const name = /meu nome (?:é|e)\s+([a-zà-ú]+(?:\s+[a-zà-ú]+)?)/i.exec(userText(req.messages));

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import {
   AUTOMATION_ACTIONS,
   AUTOMATION_TRIGGERS,
+  NOTIFY_TEAM_TARGETS,
   CONDITION_FIELDS,
   CONDITION_OPS,
   DATE_FIELDS,
@@ -38,6 +39,7 @@ export type RuleEditorOptions = {
   sources: { id: string; name: string }[];
   customFields: { entity: "contact" | "lead"; key: string; label: string; type: string }[];
   eventTypes: { id: string; name: string }[];
+  followupFlows: { id: string; name: string; entry_kind: string }[];
 };
 
 type Params = Record<string, unknown>;
@@ -78,7 +80,7 @@ function opsFor(type: string): ConditionOp[] {
 
 const needsValue = (op: ConditionOp) => op !== "is_set" && op !== "is_empty";
 
-function Select({
+export function Select({
   label,
   value,
   onChange,
@@ -109,7 +111,7 @@ function Select({
   );
 }
 
-function TextInput({
+export function TextInput({
   label,
   value,
   onChange,
@@ -128,7 +130,7 @@ function TextInput({
   );
 }
 
-function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+export function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <label className="flex items-center gap-2 text-sm">
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-4" /> {label}
@@ -137,7 +139,7 @@ function Check({ label, checked, onChange }: { label: string; checked: boolean; 
 }
 
 /** Texto com variáveis: os botões inserem {{variável}} no fim. */
-function TemplateText({ label, value, onChange, rows = 4, maxLength }: { label: string; value: string; onChange: (v: string) => void; rows?: number; maxLength: number }) {
+export function TemplateText({ label, value, onChange, rows = 4, maxLength }: { label: string; value: string; onChange: (v: string) => void; rows?: number; maxLength: number }) {
   const id = useId();
   return (
     <div className="grid gap-1.5">
@@ -178,7 +180,10 @@ const DEFAULT_ACTION: Record<AutomationActionType, Action> = {
   field_set: { type: "field_set", target: "lead", key: "expected_close_at", value: "" },
   whatsapp_send: { type: "whatsapp_send", text: "" },
   webhook_call: { type: "webhook_call", url: "https://" },
+  notify_team: { type: "notify_team", target: "dono_lead", title: "" },
   wait: { type: "wait", minutes: 60 },
+  followup_start: { type: "followup_start", flow_id: "" },
+  followup_stop: { type: "followup_stop" },
 };
 
 /** Tira campos vazios opcionais antes de mandar (o esquema recusa "" em uuid). */
@@ -316,6 +321,15 @@ export function RuleEditor({
               </>
             ) : null}
             {rule.trigger.includes("tag_") ? <TextInput label="Tag" value={str(p.tag)} onChange={(v) => setParam("tag", v)} hint="Vazio = qualquer tag." maxLength={40} /> : null}
+            {rule.trigger.startsWith("followup.") ? (
+              <Select
+                label="Fluxo de follow-up"
+                value={str(p.flow_id)}
+                onChange={(v) => setParam("flow_id", v)}
+                options={options.followupFlows.map((f) => ({ value: f.id, label: f.name }))}
+                placeholder="Qualquer fluxo"
+              />
+            ) : null}
             {rule.trigger === "message.received" || rule.trigger === "conversation.resolved" ? (
               <Select label="Número" value={str(p.channel_session_id)} onChange={(v) => setParam("channel_session_id", v)} options={options.channels.map((c) => ({ value: c.id, label: c.name }))} placeholder="Qualquer número" />
             ) : null}
@@ -721,6 +735,55 @@ function ActionFields({
           maxLength={500}
         />
       );
+    case "notify_team":
+      return (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Select
+            label="Para quem"
+            value={s(a.target)}
+            onChange={(v) => onChange({ target: v, user_id: "", role: v === "papel" ? "manager" : "", sector_id: "" })}
+            options={Object.entries(NOTIFY_TEAM_TARGETS).map(([value, label]) => ({ value, label }))}
+          />
+          {a.target === "usuario" && <Select label="Pessoa" value={s(a.user_id)} onChange={(v) => onChange({ user_id: v })} options={memberOptions} placeholder="Escolha…" />}
+          {a.target === "papel" && (
+            <Select
+              label="Papel"
+              value={s(a.role)}
+              onChange={(v) => onChange({ role: v })}
+              options={[
+                { value: "agent", label: "Atendentes, gerentes e admins" },
+                { value: "manager", label: "Gerentes e admins" },
+                { value: "admin", label: "Só admins" },
+              ]}
+            />
+          )}
+          {a.target === "setor" && (
+            <Select label="Setor" value={s(a.sector_id)} onChange={(v) => onChange({ sector_id: v })} options={options.sectors.map((x) => ({ value: x.id, label: x.name }))} placeholder="Escolha…" />
+          )}
+          <div className="sm:col-span-2">
+            <TemplateText label="Título do aviso" value={s(a.title)} onChange={(v) => onChange({ title: v })} rows={1} maxLength={200} />
+          </div>
+          <div className="sm:col-span-2">
+            <TemplateText label="Texto (opcional)" value={s(a.body)} onChange={(v) => onChange({ body: v })} rows={2} maxLength={500} />
+          </div>
+          <p className="text-muted-foreground text-xs sm:col-span-2">Aparece no sino de cada pessoa, com o link para a conversa, o lead ou o contato. Não sai nada para o cliente.</p>
+        </div>
+      );
+    case "followup_start": {
+      const manual = options.followupFlows.filter((f) => f.entry_kind === "manual");
+      return (
+        <div className="grid gap-1.5">
+          <Select label="Fluxo (manual)" value={s(a.flow_id)} onChange={(v) => onChange({ flow_id: v })} options={manual.map((f) => ({ value: f.id, label: f.name }))} placeholder="Escolha…" />
+          <p className="text-muted-foreground text-xs">
+            {manual.length
+              ? "Usa a conversa mais recente do contato. Pulado se ele nunca escreveu, já está em um follow-up, pediu STOP ou passou pelo fluxo há menos de 30 dias."
+              : "Crie um fluxo de entrada manual em IA → Follow-ups."}
+          </p>
+        </div>
+      );
+    }
+    case "followup_stop":
+      return <p className="text-muted-foreground text-xs">Para o follow-up em andamento do contato, se houver.</p>;
     case "wait":
       return <TextInput label="Minutos" type="number" min={1} max={43200} value={s(a.minutes)} onChange={(v) => onChange({ minutes: Number(v) })} hint="Até 30 dias." />;
   }
