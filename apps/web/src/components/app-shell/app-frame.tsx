@@ -1,6 +1,8 @@
 import { AiAlerts } from "@/components/ai/ai-alerts";
 import { RealtimeProvider } from "@/components/realtime";
+import { cookies } from "next/headers";
 import { AppSidebar } from "@/components/app-shell/app-sidebar";
+import { NAV_CLOSED_COOKIE } from "@/components/app-shell/nav";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Separator } from "@/components/ui/separator";
 import type { OrgSession } from "@/server/session";
@@ -12,6 +14,10 @@ import { hasPendingUpdate } from "@/server/services/updates";
 export async function AppFrame({ session, children }: { session: OrgSession; children: React.ReactNode }) {
   // Aviso de versão nova só para quem pode atualizar (ADR 0034).
   const updateAvailable = session.isPlatformAdmin ? await hasPendingUpdate() : false;
+  // Grupos fechados da barra lateral (só chaves conhecidas do formato; o resto é ignorado).
+  const closedGroups = ((await cookies()).get(NAV_CLOSED_COOKIE)?.value ?? "")
+    .split(".")
+    .filter((k) => /^[a-z]{1,20}$/.test(k));
   return (
     <RealtimeProvider key={session.membership.orgId}>
       <SidebarProvider>
@@ -25,6 +31,7 @@ export async function AppFrame({ session, children }: { session: OrgSession; chi
           user={{ email: session.user.email, fullName: session.user.fullName }}
           isPlatformAdmin={session.isPlatformAdmin}
           updateAvailable={updateAvailable}
+          closedGroups={closedGroups}
           switchOrg={switchOrganizationAction}
           signOut={signOutAction}
         />

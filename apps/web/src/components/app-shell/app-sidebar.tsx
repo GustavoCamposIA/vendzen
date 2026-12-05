@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -11,6 +12,7 @@ import {
   CalendarDaysIcon,
   CalendarSyncIcon,
   Clock3Icon,
+  ChevronRightIcon,
   ChevronsUpDownIcon,
   LampDeskIcon,
   HomeIcon,
@@ -61,7 +63,7 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar";
-import { CURRENT_PHASE, NAV } from "./nav";
+import { CURRENT_PHASE, NAV, NAV_CLOSED_COOKIE } from "./nav";
 
 const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   home: HomeIcon,
@@ -93,6 +95,29 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   googleCalendar: CalendarSyncIcon,
 };
 
+/** Grava os grupos fechados num cookie: o servidor já desenha a barra assim (sem piscar). */
+function saveClosed(closed: Set<string>) {
+  document.cookie = `${NAV_CLOSED_COOKIE}=${[...closed].join(".")}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
+}
+
+/**
+ * Título do grupo que abre e fecha. Com a barra recolhida (só ícones) os grupos ficam sempre
+ * abertos: o título some e os ícones aparecem todos.
+ */
+function GroupToggle({ id, label, open, onToggle }: { id: string; label: string; open: boolean; onToggle: () => void }) {
+  return (
+    <SidebarGroupLabel asChild className="hover:text-sidebar-foreground w-full cursor-pointer justify-between text-[11px] tracking-wider uppercase">
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={onToggle}>
+        {label}
+        <ChevronRightIcon aria-hidden className={open ? "rotate-90 transition-transform" : "transition-transform"} />
+      </button>
+    </SidebarGroupLabel>
+  );
+}
+
+/** Conteúdo do grupo: escondido quando fechado, mas visível com a barra só de ícones. */
+const groupContentClass = (open: boolean) => (open ? undefined : "hidden group-data-[collapsible=icon]:block");
+
 function initials(name: string) {
   const parts = name.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
   return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "?";
@@ -105,11 +130,13 @@ type Props = {
   isPlatformAdmin: boolean;
   /** Versão nova do Vendzen esperando o clique (só platform admin; ADR 0034). */
   updateAvailable?: boolean;
+  /** Grupos que a pessoa deixou fechados (cookie lido no servidor). */
+  closedGroups?: string[];
   switchOrg: (form: FormData) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
-export function AppSidebar({ org, orgs, user, isPlatformAdmin, updateAvailable = false, switchOrg, signOut }: Props) {
+export function AppSidebar({ org, orgs, user, isPlatformAdmin, updateAvailable = false, closedGroups = [], switchOrg, signOut }: Props) {
   const t = useTranslations("nav");
   const pathname = usePathname();
 
@@ -122,6 +149,28 @@ export function AppSidebar({ org, orgs, user, isPlatformAdmin, updateAvailable =
     .flatMap((g) => g.items.map((i) => i.href))
     .filter((href) => pathname === href || pathname.startsWith(`${href}/`))
     .sort((a, b) => b.length - a.length)[0];
+  const activeGroup = pathname.startsWith("/admin") ? "platform" : groups.find((g) => g.items.some((i) => i.href === activeHref))?.key;
+
+  const [closed, setClosed] = useState(() => new Set(closedGroups.filter((k) => k !== activeGroup)));
+  // Abriu uma tela de um grupo fechado (link, busca, voltar): o grupo abre para mostrar onde está.
+  // Ajuste durante a renderização (padrão do React para estado derivado de prop), sem efeito.
+  const [prevActive, setPrevActive] = useState(activeGroup);
+  if (activeGroup !== prevActive) {
+    setPrevActive(activeGroup);
+    if (activeGroup && closed.has(activeGroup)) {
+      const next = new Set(closed);
+      next.delete(activeGroup);
+      setClosed(next);
+    }
+  }
+  const toggle = (key: string) =>
+    setClosed((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      saveClosed(next);
+      return next;
+    });
 
   return (
     <Sidebar collapsible="icon">
@@ -175,33 +224,37 @@ export function AppSidebar({ org, orgs, user, isPlatformAdmin, updateAvailable =
 
       <SidebarContent>
         <nav aria-label="Principal">
-          {groups.map((g) => (
-            <SidebarGroup key={g.key}>
-              {g.key !== "home" ? <SidebarGroupLabel className="text-[11px] tracking-wider uppercase">{t(`groups.${g.key}`)}</SidebarGroupLabel> : null}
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {g.items.map((item) => {
-                    const Icon = ICONS[item.icon] ?? HomeIcon;
-                    const active = item.href === activeHref;
-                    return (
-                      <SidebarMenuItem key={item.href}>
-                        <SidebarMenuButton asChild isActive={active} tooltip={t(item.key)}>
-                          <Link href={item.href} aria-current={active ? "page" : undefined}>
-                            <Icon />
-                            <span>{t(item.key)}</span>
-                          </Link>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    );
-                  })}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          ))}
+          {groups.map((g) => {
+            // Início não tem título: fica sempre à vista.
+            const open = g.key === "home" || !closed.has(g.key);
+            return (
+              <SidebarGroup key={g.key}>
+                {g.key !== "home" ? <GroupToggle id={`nav-${g.key}`} label={t(`groups.${g.key}`)} open={open} onToggle={() => toggle(g.key)} /> : null}
+                <SidebarGroupContent id={`nav-${g.key}`} className={groupContentClass(open)}>
+                  <SidebarMenu>
+                    {g.items.map((item) => {
+                      const Icon = ICONS[item.icon] ?? HomeIcon;
+                      const active = item.href === activeHref;
+                      return (
+                        <SidebarMenuItem key={item.href}>
+                          <SidebarMenuButton asChild isActive={active} tooltip={t(item.key)}>
+                            <Link href={item.href} aria-current={active ? "page" : undefined}>
+                              <Icon />
+                              <span>{t(item.key)}</span>
+                            </Link>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      );
+                    })}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            );
+          })}
           {isPlatformAdmin ? (
             <SidebarGroup>
-              <SidebarGroupLabel className="text-[11px] tracking-wider uppercase">{t("groups.platform")}</SidebarGroupLabel>
-              <SidebarGroupContent>
+              <GroupToggle id="nav-platform" label={t("groups.platform")} open={!closed.has("platform")} onToggle={() => toggle("platform")} />
+              <SidebarGroupContent id="nav-platform" className={groupContentClass(!closed.has("platform"))}>
                 <SidebarMenu>
                   <SidebarMenuItem>
                     <SidebarMenuButton asChild isActive={pathname.startsWith("/admin")} tooltip={t("admin")}>

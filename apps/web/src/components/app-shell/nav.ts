@@ -6,6 +6,9 @@ import type { Permission } from "@vendzen/core";
  */
 export const CURRENT_PHASE = 8;
 
+/** Cookie com os grupos da barra lateral que a pessoa fechou (chaves separadas por ponto). */
+export const NAV_CLOSED_COOKIE = "vzn_nav_closed";
+
 export type NavItem = {
   /** Chave em messages/*.json → nav.<key>. */
   key: string;

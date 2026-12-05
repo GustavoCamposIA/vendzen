@@ -45,6 +45,32 @@ test.describe("RBAC na interface", () => {
   });
 });
 
+test.describe("barra lateral", () => {
+  test("grupos abrem e fecham, a escolha fica e o grupo da tela atual abre sozinho", async ({ page }) => {
+    await signIn(page, USERS.adminB);
+    const nav = page.getByRole("navigation", { name: "Principal" });
+    const crm = nav.getByRole("button", { name: "CRM" });
+    const contatos = nav.getByRole("link", { name: "Contatos" });
+
+    await expect(crm).toHaveAttribute("aria-expanded", "true");
+    await expect(contatos).toBeVisible();
+    await crm.click();
+    await expect(crm).toHaveAttribute("aria-expanded", "false");
+    await expect(contatos).toBeHidden();
+    await expectAccessible(page);
+
+    // Recarregou: continua fechado (cookie lido no servidor).
+    await page.reload();
+    await expect(nav.getByRole("button", { name: "CRM" })).toHaveAttribute("aria-expanded", "false");
+    await expect(contatos).toBeHidden();
+
+    // Entrou numa tela do grupo por fora da barra: o grupo abre para mostrar onde está.
+    await page.goto("/crm/contatos");
+    await expect(nav.getByRole("button", { name: "CRM" })).toHaveAttribute("aria-expanded", "true");
+    await expect(contatos).toHaveAttribute("aria-current", "page");
+  });
+});
+
 test.describe("equipe e convites", () => {
   test("gerente convida e o link de convite aparece", async ({ page }) => {
     await signIn(page, USERS.managerA);
