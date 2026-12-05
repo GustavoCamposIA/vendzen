@@ -23,6 +23,11 @@ const ctx = (over: Partial<ConditionContext> = {}): ConditionContext => ({
 });
 
 describe("triggerMatches", () => {
+  it("reunião (Fase 8b): filtra pelo tipo", () => {
+    expect(triggerMatches("booking.scheduled", { event_type_id: ID(7) }, { event_type_id: ID(7) })).toBe(true);
+    expect(triggerMatches("booking.cancelled", { event_type_id: ID(7) }, { event_type_id: ID(8) })).toBe(false);
+    expect(triggerMatches("booking.no_show", {}, { event_type_id: ID(8) })).toBe(true);
+  });
   it("filtra pela fonte, contato novo e teste na captação", () => {
     expect(triggerMatches("capture.received", { source_id: ID(5) }, { source_id: ID(5) })).toBe(true);
     expect(triggerMatches("capture.received", { source_id: ID(5) }, { source_id: ID(6) })).toBe(false);

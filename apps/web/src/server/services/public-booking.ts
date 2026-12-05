@@ -6,16 +6,13 @@ import {
   missingAnswers,
   pickAnswers,
   publicBookingSchema,
-  readOverrides,
   readQuestions,
-  readWeekly,
   safeEqual,
   uuidSchema,
   type BusyInterval,
-  type SlotRules,
 } from "@vendzen/core";
 import { bookingManageToken, decryptPii } from "@vendzen/core/pii";
-import { sql, withOrg, withService, type Tx } from "@vendzen/db";
+import { eventTypeSlotInputs, loadEventType, lockAgenda, sql, withOrg, withService, type LoadedEventType, type Tx } from "@vendzen/db";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { googleClient, integrationSecretKeys } from "../integrations";
@@ -38,8 +35,6 @@ const MAX_OPEN_PER_EMAIL = 3;
 const MIN_FILL_MS = 2500;
 const GOOGLE_TIMEOUT_MS = 4000;
 
-const DAY_MS = 86_400_000;
-
 export function manageUrl(bookingId: string): string {
   return `${env().APP_URL.replace(/\/$/, "")}/reuniao/${bookingId}?t=${bookingManageToken(integrationSecretKeys(), bookingId)}`;
 }
@@ -55,56 +50,8 @@ async function resolveOrg(orgSlug: string) {
   );
 }
 
-async function loadType(trx: Tx, org: string, where: { slug: string } | { id: string }) {
-  let q = trx
-    .selectFrom("booking_event_types as t")
-    .leftJoin("profiles as p", "p.id", "t.owner_user_id")
-    .leftJoin("availability_schedules as s", (j) => j.onRef("s.organization_id", "=", "t.organization_id").onRef("s.user_id", "=", "t.owner_user_id"))
-    .leftJoin("calendar_connections as c", (j) =>
-      j.onRef("c.organization_id", "=", "t.organization_id").onRef("c.user_id", "=", "t.owner_user_id").on("c.provider", "=", "google"),
-    )
-    .select([
-      "t.id",
-      "t.slug",
-      "t.name",
-      "t.description",
-      "t.duration_minutes",
-      "t.location_kind",
-      "t.location_value",
-      "t.buffer_before_minutes",
-      "t.buffer_after_minutes",
-      "t.min_notice_minutes",
-      "t.max_days_ahead",
-      "t.slot_step_minutes",
-      "t.daily_limit",
-      "t.questions",
-      "t.status",
-      "t.owner_user_id",
-      "p.full_name as host_name",
-      "s.timezone",
-      "s.weekly",
-      "s.overrides",
-      "c.status as conn_status",
-      "c.refresh_token_enc",
-    ])
-    .where("t.organization_id", "=", org);
-  q = "slug" in where ? q.where("t.slug", "=", where.slug.toLowerCase().slice(0, 48)) : q.where("t.id", "=", where.id);
-  return q.executeTakeFirst();
-}
-
-type LoadedType = NonNullable<Awaited<ReturnType<typeof loadType>>>;
-
-function rulesOf(t: LoadedType): SlotRules {
-  return {
-    durationMinutes: t.duration_minutes,
-    bufferBeforeMinutes: t.buffer_before_minutes,
-    bufferAfterMinutes: t.buffer_after_minutes,
-    minNoticeMinutes: t.min_notice_minutes,
-    maxDaysAhead: Math.min(t.max_days_ahead, MAX_WINDOW_DAYS),
-    slotStepMinutes: t.slot_step_minutes,
-    dailyLimit: t.daily_limit,
-  };
-}
+const loadType = loadEventType;
+type LoadedType = LoadedEventType;
 
 /** O que a página mostra do tipo: sem dono, sem token, sem nada interno. */
 function publicView(org: { name: string; slug: string }, t: LoadedType) {
@@ -152,40 +99,31 @@ async function googleBusy(t: LoadedType, from: Date, to: Date): Promise<BusyInte
   }
 }
 
-async function busyOf(trx: Tx, org: string, t: LoadedType, from: Date, to: Date, ignoreBookingId?: string) {
-  let q = trx
-    .selectFrom("bookings")
-    .select(["id", "event_type_id", "starts_at", "ends_at"])
-    .where("organization_id", "=", org)
-    .where("host_user_id", "=", t.owner_user_id)
-    .where("status", "=", "agendada")
-    .where("ends_at", ">", from)
-    .where("starts_at", "<", new Date(to.getTime() + DAY_MS));
-  if (ignoreBookingId) q = q.where("id", "<>", ignoreBookingId);
-  const rows = await q.execute();
-  return {
-    busy: rows.map((r) => ({ start: new Date(r.starts_at), end: new Date(r.ends_at) })),
-    typeBookings: rows.filter((r) => r.event_type_id === t.id).map((r) => new Date(r.starts_at)),
-  };
+function slotInputs(trx: Tx, org: string, t: LoadedType, now: Date, ignoreBookingId?: string) {
+  return eventTypeSlotInputs(trx, org, t, { now, maxWindowDays: MAX_WINDOW_DAYS, googleBusy, ignoreBookingId });
 }
 
-async function slotInputs(trx: Tx, org: string, t: LoadedType, now: Date, ignoreBookingId?: string) {
-  const rules = rulesOf(t);
-  const from = now;
-  const to = new Date(now.getTime() + rules.maxDaysAhead * DAY_MS);
-  const [own, google] = await Promise.all([busyOf(trx, org, t, from, to, ignoreBookingId), googleBusy(t, from, to)]);
-  return {
-    timezone: t.timezone ?? "America/Sao_Paulo",
-    // Sem horários salvos: a semana padrão (seg–sex, 9h–18h) do banco.
-    weekly: t.weekly ? readWeekly(t.weekly) : { "1": [["09:00", "18:00"]], "2": [["09:00", "18:00"]], "3": [["09:00", "18:00"]], "4": [["09:00", "18:00"]], "5": [["09:00", "18:00"]] },
-    overrides: readOverrides(t.overrides),
-    rules,
-    busy: [...own.busy, ...google],
-    typeBookings: own.typeBookings,
-    now,
-    from,
-    to,
-  } as Parameters<typeof computeSlots>[0];
+/**
+ * Agenda no teste do agente (Fase 8b): o mesmo tipo e os mesmos horários que o agente veria,
+ * só para leitura. `orgId` vem da sessão de quem testa (o serviço do agente confere a permissão).
+ */
+export async function agentTestAgenda(orgId: string, typeId: string) {
+  return withOrg({ orgId }, async (trx, id) => {
+    const t = await loadType(trx, id, { id: typeId });
+    if (!t || t.status !== "ativo") return null;
+    const org = await trx.selectFrom("organizations").select(["slug", "name"]).where("id", "=", id).executeTakeFirstOrThrow();
+    return {
+      typeName: t.name,
+      durationMinutes: t.duration_minutes,
+      hostName: t.host_name || org.name,
+      pageUrl: `${env().APP_URL.replace(/\/$/, "")}/agendar/${org.slug}/${t.slug}`,
+      slots: async (from: Date | null) => {
+        const now = new Date();
+        const inputs = await withOrg({ orgId }, (trx2, id2) => slotInputs(trx2, id2, t, now));
+        return computeSlots({ ...inputs, from: from && from > now ? from : now });
+      },
+    };
+  });
 }
 
 /** Horários livres (ISO, UTC) do tipo na janela. */
@@ -223,7 +161,7 @@ export async function createPublicBooking(orgSlug: string, typeSlug: string, bod
     if (missing.length) throw new AppError("validation_failed", `Responda: ${missing.join(", ")}.`);
 
     // Uma marcação por vez por pessoa da equipe: duas abas no mesmo horário não passam juntas.
-    await sql`select pg_advisory_xact_lock(hashtext(${`agendar:${t.owner_user_id}`}))`.execute(trx);
+    await lockAgenda(trx, t.owner_user_id);
     const open = await trx
       .selectFrom("bookings")
       .select(sql<number>`count(*)::int`.as("n"))
@@ -361,7 +299,7 @@ export async function rescheduleManaged(bookingId: string, token: string | null,
   await withOrg({ orgId: m.orgId, actorKind: "system" }, async (trx, org) => {
     const t = await managedType(trx, org, m.id);
     if (t.status !== "ativo") throw new AppError("conflict", "Este tipo de reunião não está aceitando novos horários. Fale com a empresa.");
-    await sql`select pg_advisory_xact_lock(hashtext(${`agendar:${t.owner_user_id}`}))`.execute(trx);
+    await lockAgenda(trx, t.owner_user_id);
     if (!isSlotFree(start, await slotInputs(trx, org, t, new Date(), m.id))) throw new AppError("conflict", "Esse horário acabou de ser ocupado. Escolha outro.");
     await trx
       .updateTable("bookings")

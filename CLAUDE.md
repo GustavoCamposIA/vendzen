@@ -18,7 +18,7 @@ Idioma do produto, dos commits e da documentação: **pt-BR**.
 ```
 apps/web            Next.js: telas, /api/v1, server actions, proxy.ts
   src/server/       DAL: session.ts (requireOrg/requireUser), context.ts, api.ts (wrapper REST + rate limit), services/*
-apps/worker         processo contínuo da fila `jobs` (importação, CNPJ, WhatsApp: channel.event, message.send, message.fetch_media; rodízio conversation.distribute; media.cleanup; IA: agent.turn, ai.credential_check, ai.trace_cleanup; conhecimento: knowledge.index, media.derive; captação: capture.process; automações: automation.dispatch, automation.run, automation.sweep, automation.cleanup; agenda: booking.sync; LGPD: lgpd.erase, lgpd.export, lgpd.cleanup) — ADR 0003/0008/0014/0017/0018/0022/0023/0024/0032
+apps/worker         processo contínuo da fila `jobs` (importação, CNPJ, WhatsApp: channel.event, message.send, message.fetch_media; rodízio conversation.distribute; media.cleanup; IA: agent.turn, ai.credential_check, ai.trace_cleanup; conhecimento: knowledge.index, media.derive; captação: capture.process; automações: automation.dispatch, automation.run, automation.sweep, automation.cleanup; agenda: booking.sync, booking.remind; LGPD: lgpd.erase, lgpd.export, lgpd.cleanup) — ADR 0003/0008/0014/0017/0018/0022/0023/0024/0032/0033
 packages/core       domínio puro: RBAC (can/PERMISSIONS), erros, envelope, crypto, dinheiro, schemas Zod, estado do escritório (officeState)
 packages/db         Kysely: withUser / withOrg / withService, tipos (schema.ts), testes de RLS (test/)
 packages/channels   adaptadores de canal: WAHA (cliente HTTP, normalização dos eventos, HMAC do webhook) — ADR 0012; Google Agenda (OAuth, freebusy, evento com Meet) — ADR 0032
@@ -112,6 +112,13 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - Google: só por `GoogleCalendarClient` de `@vendzen/channels`. Id do evento = `googleEventIdFor(bookingId)` (409 → PATCH), Meet com `requestId` = id, `sendUpdates=none` (o convite é o nosso e-mail com `.ics`). Token em `refresh_token_enc` (`integrationSecretKeys`, sem grant de SELECT); revogado → conexão `erro`. `state` do OAuth assinado com `APP_SECRET` e conferido contra a sessão.
 - Página pública `/agendar/{empresa}/{tipo}` e link `/reuniao/{id}?t=` (sem login, em `PUBLIC_PREFIXES`): empresa por `withService`, o resto em `withOrg`; rate limit por IP, isca `_hp`, tempo mínimo `_t`, até 3 futuras por e-mail. O `t` é `bookingManageToken` (HMAC, sem coluna); conferir com `safeEqual`. Freebusy com 4 s de limite e sem derrubar a página.
 - E-mail da agenda sai **só do worker** (`apps/worker/src/mail.ts`); testes trocam o transporte por `setMailForTests`.
+
+### Agenda com IA e WhatsApp (Fase 8b)
+- ADR 0033. Tipo de reunião do agente em `ai_agent_versions.booking_event_type_id` (imutável publicada, no rascunho como as fontes: `setAgentBookingType`). Quem cria rascunho copia o tipo **e** as fontes.
+- Ferramentas `ver_horarios`/`agendar_reuniao` só com tipo ativo (`enabledTools(..., { booking })`). Carregar tipo/semana/ocupado **só** por `loadEventType`/`eventTypeSlotInputs`/`lockAgenda` de `@vendzen/db` (web e worker iguais); horário só de `computeSlots`. O agente devolve o ISO que `ver_horarios` mostrou; marcar trava a agenda, confere com `isSlotFree` e grava `source='ai_agent'` com o contato da conversa. Com agenda, o host do `APP_URL` passa nos guardrails (`withAgendaHost`).
+- WhatsApp para contato fora do turno (agenda, automação) **só** por `queueWhatsappToContact` (`apps/worker/src/jobs/outbound.ts`): `out/queued`, `sent_via='automation'`, opt-out conferido, número da conversa mais recente. Aviso da reunião sai junto com o `notify_pending` (depois do Google: leva o Meet).
+- Lembrete = job `booking.remind` criado pelo `booking_enqueue_sync` (1 dia e 1 h antes, dedupe com o epoch do início); o job confere status, início e flags do tipo (`whatsapp_notices`, `remind_day_before`, `remind_hour_before`) e não apaga job velho.
+- Gatilhos `booking.scheduled|cancelled|no_show` por trigger (`booking_domain_events`); "agendada" sai quando a reunião ganha contato. Linha do tempo do lead por trigger (`booking_*` em `lead_activities`).
 
 ### Conhecimento e mídia (Fase 4b)
 - Fontes em `ai_knowledge_sources` (texto/arquivo/url/faq), trechos em `ai_chunks` (`vector(1536)` + `tsv` português). Só o worker grava trechos e status; a tela muda conteúdo e o trigger sobe a `revision` e enfileira `knowledge.index` (ADR 0017).

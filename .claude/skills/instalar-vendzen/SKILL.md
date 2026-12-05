@@ -201,6 +201,20 @@ Leia o log e os serviços antes de mexer: `docker compose -f infra/docker-compos
   colada **na tela do Vendzen**, nunca aqui. Defina um orçamento mensal e avise: com intermediário ou
   personalizado, o Vendzen não mede o gasto (o controle fica no painel do provedor).
 - **Equipe**: Configurações → Equipe → convidar pelo e-mail.
+- **Agenda (opcional)**: pergunte se ela quer que os clientes marquem reuniões (página de agendamento
+  e o agente de IA marcando no WhatsApp). A agenda funciona sem Google. Com o Google Agenda, o Meet sai
+  sozinho e o "ocupado" dela conta. Se ela quiser o Google, siga a seção 10 do `docs/operacao.md` com
+  ela, um passo por vez (ela faz no Google Cloud, no navegador dela):
+  - o ID do cliente você grava com `bash infra/set-env.sh GOOGLE_CLIENT_ID …`;
+  - o segredo ela digita numa outra janela:
+    `bash /opt/vendzen/app/infra/set-env.sh --secret GOOGLE_CLIENT_SECRET`.
+
+  Depois, na tela, mostre os passos:
+  - **Agenda → Horários**;
+  - **Tipos de reunião** (no tipo ficam os avisos e lembretes no WhatsApp);
+  - **IA → Agentes → Agenda**, para o agente marcar.
+
+  Pode deixar para depois sem problema.
 
 ## 9. Proteger o que não volta
 
@@ -214,7 +228,7 @@ Leia o log e os serviços antes de mexer: `docker compose -f infra/docker-compos
 
 ## 10. Resumo final
 
-Mostre: o endereço, quem é o administrador, o que foi configurado (WhatsApp, IA, e-mail, backup) e o
+Mostre: o endereço, quem é o administrador, o que foi configurado (WhatsApp, IA, e-mail, agenda, backup) e o
 que ficou pendente. Diga como pedir ajuda depois: "entre na VPS, `cd /opt/vendzen/app`, abra o Claude
 (`claude`) e peça, por exemplo, *atualizar o Vendzen* ou *o Vendzen caiu*". Aberto em `/opt/vendzen/app`, o
 Claude já carrega os roteiros do Vendzen.

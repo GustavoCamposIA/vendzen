@@ -10,6 +10,7 @@ import { closeDb, sql } from "@vendzen/db";
 import { SEED, closeTestDb, getTestDb } from "@vendzen/db/testing";
 import { integrationSecretKeys, setGoogleFetchForTests } from "../src/integrations";
 import { setMailForTests, type OutgoingMail } from "../src/mail";
+import { optOutHash } from "../src/jobs/whatsapp";
 import { drain } from "../src/worker";
 
 const db = () => getTestDb();
@@ -276,5 +277,87 @@ describe("booking.sync", () => {
     await drain(2, ["booking.sync"]);
     expect(await booking(id)).toMatchObject({ google_status: "erro", notify_pending: null, meet_url: null });
     expect(mails).toHaveLength(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Fase 8b (ADR 0033): aviso e lembretes no WhatsApp
+// ---------------------------------------------------------------------------
+
+async function whatsappSetup() {
+  const channel = await db()
+    .insertInto("channel_sessions")
+    .values({ organization_id: orgId, name: "Recepção", webhook_secret_enc: "v1.x.y.z", status: "working", create_lead_on_new_conversation: false })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const contact = await db()
+    .insertInto("contacts")
+    .values({ organization_id: orgId, name: "Maria Souza", email: "maria@exemplo.test", phone_e164: "+5511988887777" })
+    .returning(["id", "phone_e164"])
+    .executeTakeFirstOrThrow();
+  return { channelId: channel.id, contact };
+}
+
+const outbox = () =>
+  db()
+    .selectFrom("messages")
+    .select(["body", "status", "sent_via", "direction"])
+    .where("organization_id", "=", orgId)
+    .where("direction", "=", "out")
+    .orderBy("created_at")
+    .execute();
+
+async function runReminders() {
+  await db().updateTable("jobs").set({ run_at: new Date() }).where("organization_id", "=", orgId).where("type", "=", "booking.remind").execute();
+  await drain(4, ["booking.remind"]);
+}
+
+describe("WhatsApp da agenda (Fase 8b)", () => {
+  it("confirmação vai pelo WhatsApp com o link de remarcar; lembretes saem no horário", async () => {
+    const { contact } = await whatsappSetup();
+    await book(inDays(3), { contact_id: contact.id });
+    await drain(2, ["booking.sync"]);
+    const [confirm] = await outbox();
+    expect(confirm).toMatchObject({ status: "queued", sent_via: "automation" });
+    expect(confirm!.body).toContain("Olá, Maria!");
+    expect(confirm!.body).toContain("está confirmada");
+    expect(confirm!.body).toMatch(/\/reuniao\/[0-9a-f-]+\?t=/);
+
+    await runReminders();
+    const all = await outbox();
+    expect(all).toHaveLength(3);
+    const reminders = all.slice(1).map((m) => m.body ?? "");
+    expect(reminders.some((b) => b.includes("amanhã"))).toBe(true);
+    expect(reminders.some((b) => b.includes("começa daqui a pouco"))).toBe(true);
+  });
+
+  it("remarcada: o lembrete do horário antigo não sai; tipo com avisos desligados não manda nada", async () => {
+    const { contact } = await whatsappSetup();
+    const { id } = await book(inDays(3), { contact_id: contact.id });
+    await db().updateTable("bookings").set({ starts_at: inDays(5), ends_at: new Date(inDays(5).getTime() + 30 * 60_000) }).where("id", "=", id).execute();
+    await db()
+      .updateTable("jobs")
+      .set({ run_at: new Date() })
+      .where("organization_id", "=", orgId)
+      .where("type", "=", "booking.remind")
+      .where(sql<boolean>`(payload->>'starts_at')::timestamptz <> ${inDays(5)}::timestamptz`)
+      .execute();
+    await drain(4, ["booking.remind"]);
+    expect(await outbox()).toEqual([]);
+
+    await db().updateTable("booking_event_types").set({ whatsapp_notices: false, remind_day_before: false, remind_hour_before: false }).where("id", "=", typeId).execute();
+    await drain(2, ["booking.sync"]);
+    await runReminders();
+    expect(await outbox()).toEqual([]);
+    expect(mails.length).toBeGreaterThan(0); // o e-mail continua saindo
+  });
+
+  it("STOP: quem pediu para não receber não ganha aviso nem lembrete", async () => {
+    const { contact } = await whatsappSetup();
+    await db().insertInto("opt_outs").values({ organization_id: orgId, address_hash: optOutHash(contact.phone_e164!), contact_id: contact.id, source: "stop" }).execute();
+    await book(inDays(3), { contact_id: contact.id });
+    await drain(2, ["booking.sync"]);
+    await runReminders();
+    expect(await outbox()).toEqual([]);
   });
 });

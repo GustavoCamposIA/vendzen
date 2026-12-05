@@ -185,3 +185,141 @@ describe("LGPD", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+// Fase 8b (ADR 0033): agente, lembretes, automações e linha do tempo
+// ---------------------------------------------------------------------------
+
+const LEAD_MARINA = "00000000-0000-4000-d000-0000000000a1";
+const AGENT_VERSION_A = "00000000-0000-4000-f600-0000000000a1"; // publicada (seed)
+const AGENT_A = "00000000-0000-4000-f500-0000000000a1";
+
+const reminders = (trx: TestTx, bookingId: string) =>
+  trx
+    .selectFrom("jobs")
+    .select(["payload", "run_at", "dedupe_key"])
+    .where("type", "=", "booking.remind")
+    .where(sql<boolean>`payload->>'booking_id' = ${bookingId}`)
+    .orderBy("run_at")
+    .execute();
+
+describe("lembretes (Fase 8b)", () => {
+  it("reunião daqui a 3 dias cria os lembretes de 1 dia e de 1 hora antes; remarcar cria os do novo horário", async () => {
+    await inRollback(async (trx) => {
+      await actAsService(trx);
+      const start = inDays(3);
+      const b = await book(trx, start);
+      const first = await reminders(trx, b.id);
+      expect(first.map((j) => (j.payload as { kind: string }).kind)).toEqual(["dia_antes", "hora_antes"]);
+      expect(new Date(first[0]!.run_at).getTime()).toBe(start.getTime() - 24 * 3600_000);
+      expect(new Date(first[1]!.run_at).getTime()).toBe(start.getTime() - 3600_000);
+
+      const moved = inDays(4);
+      await trx.updateTable("bookings").set({ starts_at: moved, ends_at: new Date(moved.getTime() + 30 * 60_000) }).where("id", "=", b.id).execute();
+      const after = await reminders(trx, b.id);
+      expect(after).toHaveLength(4);
+      expect(after.filter((j) => (j.payload as { starts_at: string }).starts_at.startsWith(moved.toISOString().slice(0, 13)))).toHaveLength(2);
+    });
+  });
+
+  it("reunião em menos de 1 hora não tem lembrete", async () => {
+    await inRollback(async (trx) => {
+      await actAsService(trx);
+      const b = await book(trx, new Date(Date.now() + 40 * 60_000));
+      expect(await reminders(trx, b.id)).toEqual([]);
+    });
+  });
+});
+
+describe("automações e linha do tempo (Fase 8b)", () => {
+  it("reunião com contato emite 'agendada' (só com regra ativa) e 'cancelada'; o lead ganha a linha do tempo", async () => {
+    await inRollback(async (trx) => {
+      await actAsService(trx);
+      for (const trigger of ["booking.scheduled", "booking.cancelled"]) {
+        const r = await trx
+          .insertInto("automation_rules")
+          .values({
+            organization_id: SEED.orgA,
+            name: trigger,
+            trigger,
+            trigger_params: JSON.stringify({ event_type_id: TYPE.a }),
+            actions: JSON.stringify([{ type: "tag_add", target: "contact", tag: "reuniao" }]),
+            created_by: SEED.a.manager,
+          })
+          .returning("id")
+          .executeTakeFirstOrThrow();
+        await trx.updateTable("automation_rules").set({ status: "ativa" }).where("id", "=", r.id).execute();
+      }
+      const b = await book(trx, inDays(10), 30, { contact_id: MARINA, lead_id: LEAD_MARINA });
+      await trx.updateTable("bookings").set({ status: "cancelada", cancelled_by: "equipe" }).where("id", "=", b.id).execute();
+
+      const evs = await trx
+        .selectFrom("domain_events")
+        .select(["kind", "data", "contact_id", "lead_id"])
+        .where("organization_id", "=", SEED.orgA)
+        .where(sql<boolean>`data->>'booking_id' = ${b.id}`)
+        .orderBy("id")
+        .execute();
+      expect(evs.map((e) => e.kind)).toEqual(["booking.scheduled", "booking.cancelled"]);
+      expect(evs[0]).toMatchObject({ contact_id: MARINA, lead_id: LEAD_MARINA, data: { event_type_id: TYPE.a, source: "pagina" } });
+      expect(evs[1]!.data).toMatchObject({ cancelled_by: "equipe" });
+
+      const acts = await trx
+        .selectFrom("lead_activities")
+        .select(["kind", "payload"])
+        .where("lead_id", "=", LEAD_MARINA)
+        .where(sql<boolean>`payload->>'booking_id' = ${b.id}`)
+        .orderBy("occurred_at")
+        .orderBy("id")
+        .execute();
+      expect(acts.map((a) => a.kind)).toEqual(["booking_scheduled", "booking_cancelled"]);
+      expect(acts[0]!.payload).toMatchObject({ title: "Avaliação" });
+    });
+  });
+
+  it("sem regra ativa do gatilho, nenhum evento é gravado", async () => {
+    await inRollback(async (trx) => {
+      await actAsService(trx);
+      await trx.updateTable("automation_rules").set({ status: "pausada" }).where("trigger", "like", "booking.%").execute();
+      const b = await book(trx, inDays(11), 30, { contact_id: MARINA });
+      const n = await trx.selectFrom("domain_events").select("id").where(sql<boolean>`data->>'booking_id' = ${b.id}`).execute();
+      expect(n).toEqual([]);
+    });
+  });
+});
+
+describe("tipo de reunião na versão do agente (Fase 8b)", () => {
+  it("rascunho guarda o tipo; a versão publicada não muda; tipo de outra empresa é recusado", async () => {
+    await inRollback(async (trx) => {
+      await actAs(trx, { userId: SEED.a.manager });
+      const draft = await trx
+        .insertInto("ai_agent_versions")
+        .values({ organization_id: SEED.orgA, agent_id: AGENT_A, system_prompt: "Rascunho", booking_event_type_id: TYPE.a, created_by: SEED.a.manager })
+        .returning(["id", "booking_event_type_id"])
+        .executeTakeFirstOrThrow();
+      expect(draft.booking_event_type_id).toBe(TYPE.a);
+      await trx.updateTable("ai_agent_versions").set({ booking_event_type_id: null }).where("id", "=", draft.id).execute();
+
+      const published = await attempt(trx, () =>
+        trx.updateTable("ai_agent_versions").set({ booking_event_type_id: TYPE.a }).where("id", "=", AGENT_VERSION_A).execute(),
+      );
+      expect(published.ok ? "ok" : published.code).toBe("P0001");
+
+      await actAsService(trx);
+      const cross = await attempt(trx, () =>
+        trx.updateTable("ai_agent_versions").set({ booking_event_type_id: TYPE.b }).where("id", "=", draft.id).execute(),
+      );
+      expect(cross.ok ? "ok" : cross.code).toBe("23503");
+    });
+  });
+
+  it("colunas novas: a tela grava, o banco expõe só o necessário", async () => {
+    await inRollback(async (trx) => {
+      const r = await sql<{ v: boolean; w: boolean; d: boolean }>`
+        select has_column_privilege('authenticated', 'public.ai_agent_versions', 'booking_event_type_id', 'INSERT') as v,
+               has_column_privilege('authenticated', 'public.booking_event_types', 'whatsapp_notices', 'INSERT') as w,
+               has_column_privilege('authenticated', 'public.booking_event_types', 'remind_day_before', 'UPDATE') as d`.execute(trx);
+      expect(r.rows[0]).toEqual({ v: true, w: true, d: true });
+    });
+  });
+});

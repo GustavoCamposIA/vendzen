@@ -13,6 +13,7 @@ import { ProviderError, textOf, type AiBlock, type AiMessage, type ChatRequest, 
  * - "[credito]" → conta sem crédito;
  * - imagem/PDF na mensagem → descrição fixa (leitura de mídia);
  * - "[buscar] termo" → ferramenta `buscar_conhecimento`;
+ * - "[horarios]" → `ver_horarios`; "[marcar] <ISO>" → `agendar_reuniao` nesse horário;
  * - contexto com trechos da base → responde com o primeiro trecho;
  * - senão, eco.
  * Depois de um resultado de ferramenta, devolve um texto final fixo.
@@ -56,8 +57,15 @@ export function createFakeProvider(): LlmProvider {
         const name = used && used.type === "tool_use" ? used.name : "";
         const result = last.content.find((b) => b.type === "tool_result");
         const found = result && result.type === "tool_result" ? result.content : "";
+        const failed = result && result.type === "tool_result" ? Boolean(result.is_error) : false;
         const text =
-          name === "buscar_conhecimento"
+          name === "ver_horarios"
+            ? `Tenho estes horários: ${found.split("\n")[1] ?? ""}`
+            : name === "agendar_reuniao"
+            ? failed
+              ? "Esse horário não deu. Posso ver outros para você?"
+              : "Prontinho, reunião marcada! A confirmação chega em instantes."
+            : name === "buscar_conhecimento"
             ? `Encontrei na base: ${found.slice(0, 300)}`
             : name === "transferir_para_humano"
             ? "Certo! Vou chamar uma pessoa da equipe para continuar com você."
@@ -107,6 +115,17 @@ export function createFakeProvider(): LlmProvider {
               input: { titulo: "Interesse via WhatsApp", funil: null, etapa: null, valor_centavos: null, observacao: said.slice(0, 200) },
             },
           ],
+          "tool_use",
+        );
+      }
+
+      if (said.includes("[horarios]") && toolNames.has("ver_horarios")) {
+        return respond([{ type: "tool_use", id: id(), name: "ver_horarios", input: { a_partir_de: null } }], "tool_use");
+      }
+      const slot = /\[marcar\]\s*(\S+)/.exec(userText(req.messages));
+      if (slot && toolNames.has("agendar_reuniao")) {
+        return respond(
+          [{ type: "tool_use", id: id(), name: "agendar_reuniao", input: { horario: slot[1]!, nome: "Ana Paula", email: "ana@exemplo.test" } }],
           "tool_use",
         );
       }

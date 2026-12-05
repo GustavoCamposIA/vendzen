@@ -84,6 +84,7 @@ const PG_CONSTRAINTS: Record<string, string> = {
   lgpd_requests_one_open: "Já existe uma solicitação deste tipo em andamento para este contato.",
   booking_event_types_organization_id_slug_key: "Já existe um tipo de reunião com este endereço.",
   bookings_organization_id_event_type_id_fkey: "Este tipo de reunião já tem reuniões. Pause em vez de apagar.",
+  ai_agent_versions_booking_event_type_fkey: "Este tipo de reunião é usado por um agente de IA. Pause em vez de apagar.",
 };
 
 export function fromPgError(e: unknown): AppError | null {

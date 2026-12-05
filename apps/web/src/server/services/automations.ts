@@ -524,7 +524,7 @@ export async function automationEditorOptions(ctx: RequestCtx) {
   assertCan(ctx, "automations.manage");
   const members = await listMemberOptions(ctx);
   return db(ctx, async (trx) => {
-    const [pipelines, stages, lossReasons, sectors, channels, sources, customFields] = await Promise.all([
+    const [pipelines, stages, lossReasons, sectors, channels, sources, customFields, eventTypes] = await Promise.all([
       trx.selectFrom("pipelines").select(["id", "name"]).where("organization_id", "=", ctx.orgId).where("archived_at", "is", null).orderBy("position").execute(),
       trx.selectFrom("stages").select(["id", "name", "pipeline_id", "is_won", "is_lost"]).where("organization_id", "=", ctx.orgId).orderBy("position").execute(),
       trx.selectFrom("loss_reasons").select(["id", "name", "pipeline_id"]).where("organization_id", "=", ctx.orgId).where("archived_at", "is", null).orderBy("position").execute(),
@@ -539,6 +539,7 @@ export async function automationEditorOptions(ctx: RequestCtx) {
         .where("entity", "in", ["contact", "lead"])
         .orderBy("position")
         .execute(),
+      trx.selectFrom("booking_event_types").select(["id", "name"]).where("organization_id", "=", ctx.orgId).orderBy("name").execute(),
     ]);
     return {
       pipelines: pipelines.map((p) => ({ ...p, stages: stages.filter((s) => s.pipeline_id === p.id).map((s) => ({ id: s.id, name: s.name, is_won: s.is_won, is_lost: s.is_lost })) })),
@@ -548,6 +549,7 @@ export async function automationEditorOptions(ctx: RequestCtx) {
       channels,
       sources,
       customFields: customFields as { entity: "contact" | "lead"; key: string; label: string; type: string }[],
+      eventTypes,
     };
   });
 }

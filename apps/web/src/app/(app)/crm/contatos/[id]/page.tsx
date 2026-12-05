@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeftIcon, PlusIcon, XIcon } from "lucide-react";
-import { LGPD_KINDS, LGPD_STATUSES, can, formatPhone, isAppError, uuidSchema } from "@vendzen/core";
+import { BOOKING_SOURCE_LABELS, BOOKING_STATUS_LABELS, LGPD_KINDS, LGPD_STATUSES, can, formatPhone, isAppError, uuidSchema } from "@vendzen/core";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,6 +12,7 @@ import { NewTaskForm, TaskList } from "@/components/crm/tasks";
 import { CustomFieldInputs, CustomFieldValues, EmptyState, LeadStatusBadge, StageBadge, TagList, money } from "@/components/crm/ui";
 import { formatChatTime, formatDateOnly, formatDateTime } from "@/lib/datetime";
 import { requireOrg } from "@/server/session";
+import { listContactBookings } from "@/server/services/agenda";
 import { getContact } from "@/server/services/contacts";
 import { listMemberOptions, orgPrefs } from "@/server/services/crm-common";
 import { listPipelines } from "@/server/services/pipelines";
@@ -44,13 +45,14 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
     throw e;
   });
   const canLgpd = can(ctx.role, "lgpd.manage");
-  const [members, prefs, tasks, pipelines, conversations, lgpdRequests] = await Promise.all([
+  const [members, prefs, tasks, pipelines, conversations, lgpdRequests, bookings] = await Promise.all([
     listMemberOptions(ctx),
     orgPrefs(ctx),
     listTasks(ctx, { scope: "all", status: "all", contact_id: id, limit: 50 }),
     listPipelines(ctx),
     can(ctx.role, "inbox.read") ? listContactConversations(ctx, id) : Promise.resolve([]),
     canLgpd ? listLgpdRequests(ctx, { status: "todas", contact_id: id, limit: 20 }) : Promise.resolve([]),
+    can(ctx.role, "calendar.view") ? listContactBookings(ctx, id) : Promise.resolve([]),
   ]);
   const { contact, phones, companies, leads, defs, hasCpf } = data;
   const canWrite = can(ctx.role, "contacts.write") && !contact.anonymized_at;
@@ -178,6 +180,31 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
               )}
             </CardContent>
           </Card>
+
+          {bookings.length ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>Reuniões</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ul className="divide-y">
+                  {bookings.map((b) => (
+                    <li key={b.id} className="flex flex-wrap items-center gap-3 py-2 text-sm">
+                      <Link href={`/agenda/reuniao/${b.id}`} className="font-medium underline-offset-4 hover:underline">
+                        {b.title}
+                      </Link>
+                      <Badge variant={b.status === "agendada" ? "default" : "secondary"}>{BOOKING_STATUS_LABELS[b.status as keyof typeof BOOKING_STATUS_LABELS] ?? b.status}</Badge>
+                      <span className="text-muted-foreground">
+                        {b.host_name ? `com ${b.host_name} · ` : ""}
+                        {BOOKING_SOURCE_LABELS[b.source as keyof typeof BOOKING_SOURCE_LABELS] ?? b.source}
+                      </span>
+                      <span className="ml-auto tabular-nums">{formatDateTime(b.starts_at, prefs.timezone)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          ) : null}
 
           <Card>
             <CardHeader>

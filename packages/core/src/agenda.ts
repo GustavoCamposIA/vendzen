@@ -128,6 +128,8 @@ export function questionKey(label: string, taken: ReadonlySet<string> = new Set(
   return key;
 }
 
+const checkbox = z.preprocess((v) => v === true || v === "on" || v === "true", z.boolean());
+
 const intIn = (min: number, max: number, msg: string) => z.coerce.number().int(msg).min(min, msg).max(max, msg);
 
 export const eventTypeSchema = z
@@ -149,6 +151,10 @@ export const eventTypeSchema = z
     pipeline_id: uuidSchema.nullable().default(null),
     stage_id: uuidSchema.nullable().default(null),
     email_note: z.string().trim().max(1000).default(""),
+    // Fase 8b: avisos e lembretes no WhatsApp (caixa desmarcada no formulário = false).
+    whatsapp_notices: checkbox,
+    remind_day_before: checkbox,
+    remind_hour_before: checkbox,
     status: z.enum(["ativo", "pausado"]).default("ativo"),
   })
   .refine((t) => (t.pipeline_id === null) === (t.stage_id === null), { message: "Escolha o funil e a etapa.", path: ["stage_id"] })
@@ -516,4 +522,55 @@ export function localDateTimeToUtc(date: string, time: string, timeZone: string)
   if (!d || !t || !isValidTimeZone(timeZone)) return null;
   const at = zonedTimeToUtc(Number(d[1]), Number(d[2]), Number(d[3]), Number(t[1]), Number(t[2]), timeZone);
   return localDateKey(at, timeZone) === date ? at : null;
+}
+
+// ============================================================================
+// Fase 8b: agente de IA e WhatsApp (ADR 0033)
+// ============================================================================
+
+export type BookingNoticeKind = "confirmacao" | "remarcacao" | "cancelamento" | "dia_antes" | "hora_antes";
+
+/** Mensagem curta de WhatsApp para quem marcou (sem markdown; o link do Meet vai junto). */
+export function bookingWhatsappText(kind: BookingNoticeKind, d: BookingMailData): string {
+  const when = formatBookingWhen(d.start, d.timezone);
+  const where = bookingLocationLine(d);
+  const manage = d.manageUrl ? `\n\nPrecisa remarcar ou cancelar? ${d.manageUrl}` : "";
+  const hi = `Olá, ${firstName(d.inviteeName)}!`;
+  switch (kind) {
+    case "confirmacao":
+      return `${hi} Sua reunião "${d.title}" com ${d.hostName} está confirmada para ${when}.\n\n${where}${manage}`;
+    case "remarcacao":
+      return `${hi} Sua reunião "${d.title}" com ${d.hostName} mudou para ${when}.\n\n${where}${manage}`;
+    case "cancelamento":
+      return `${hi} Sua reunião "${d.title}" de ${when} foi cancelada.${d.cancelReason ? ` Motivo: ${d.cancelReason}` : ""} Se quiser, é só marcar outro horário.`;
+    case "dia_antes":
+      return `${hi} Passando para lembrar da sua reunião "${d.title}" com ${d.hostName} amanhã, ${when}.\n\n${where}${manage}`;
+    case "hora_antes":
+      return `${hi} Sua reunião "${d.title}" com ${d.hostName} começa daqui a pouco, ${when}.\n\n${where}`;
+  }
+}
+
+/**
+ * Horários livres para o agente (ferramenta ver_horarios): até `maxDays` dias com até
+ * `perDay` horários cada, no fuso dado. Cada horário leva o código ISO que o agente devolve
+ * em agendar_reuniao (ele nunca escreve um horário de cabeça).
+ */
+export function formatSlotsForAgent(slots: readonly Date[], timeZone: string, opts: { maxDays?: number; perDay?: number } = {}): string {
+  const maxDays = opts.maxDays ?? 4;
+  const perDay = opts.perDay ?? 6;
+  if (!slots.length) return "Nenhum horário livre nos próximos dias.";
+  const byDay = new Map<string, Date[]>();
+  for (const s of slots) {
+    const k = localDateKey(s, timeZone);
+    if (!byDay.has(k) && byDay.size >= maxDays) break;
+    byDay.set(k, [...(byDay.get(k) ?? []), s]);
+  }
+  const dayFmt = new Intl.DateTimeFormat("pt-BR", { timeZone, weekday: "long", day: "numeric", month: "long" });
+  const timeFmt = new Intl.DateTimeFormat("pt-BR", { timeZone, hour: "2-digit", minute: "2-digit" });
+  const lines: string[] = [];
+  for (const list of byDay.values()) {
+    const shown = list.slice(0, perDay).map((d) => `${timeFmt.format(d)} = ${d.toISOString()}`);
+    lines.push(`- ${dayFmt.format(list[0]!)}: ${shown.join("; ")}${list.length > perDay ? ` (e mais ${list.length - perDay})` : ""}`);
+  }
+  return lines.join("\n");
 }

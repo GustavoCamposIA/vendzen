@@ -748,6 +748,8 @@ export interface AiAgentVersionsTable {
   notes: Generated<string>;
   /** Fontes da base de conhecimento desta versão (Fase 4b). */
   knowledge_source_ids: Generated<string[]>;
+  /** Tipo de reunião que o agente marca (Fase 8b); nulo = o agente não marca. */
+  booking_event_type_id: string | null;
   published_at: Timestamp | null;
   created_by: string | null;
   created_at: Generated<CreatedAt>;
@@ -1133,6 +1135,10 @@ export interface BookingEventTypesTable {
   pipeline_id: string | null;
   stage_id: string | null;
   email_note: Generated<string>;
+  /** Fase 8b: avisos (confirmação, remarcação, cancelamento) e lembretes no WhatsApp. */
+  whatsapp_notices: Generated<boolean>;
+  remind_day_before: Generated<boolean>;
+  remind_hour_before: Generated<boolean>;
   status: Generated<"ativo" | "pausado">;
   created_by: string | null;
   created_at: Generated<CreatedAt>;

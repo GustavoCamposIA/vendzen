@@ -1,6 +1,7 @@
 import { GoogleError, type GoogleCalendarClient, type GoogleEventInput } from "@vendzen/channels";
 import {
   bookingLocationLine,
+  bookingWhatsappText,
   buildIcs,
   hostEmail,
   inviteeEmail,
@@ -9,6 +10,7 @@ import {
   readQuestions,
   type BookingLocationKind,
   type BookingMailData,
+  type BookingNoticeKind,
 } from "@vendzen/core";
 import { bookingManageToken, decryptPii } from "@vendzen/core/pii";
 import { sql, withOrg, type Job, type Tx } from "@vendzen/db";
@@ -16,6 +18,7 @@ import { googleClient, integrationSecretKeys } from "../integrations";
 import { logger } from "../logger";
 import { sendMail } from "../mail";
 import { findContact } from "./capture";
+import { queueWhatsappToContact } from "./outbound";
 import { payloadOf, PermanentError } from "./shared";
 
 /**
@@ -72,8 +75,12 @@ async function loadBooking(trx: Tx, org: string, id: string) {
       "b.notify_pending",
       "b.cancel_reason",
       "b.reschedule_count",
+      "b.contact_id",
       "t.questions",
       "t.email_note",
+      "t.whatsapp_notices",
+      "t.remind_day_before",
+      "t.remind_hour_before",
       "o.name as org_name",
       "p.full_name as host_name",
       "p.email as host_email",
@@ -267,7 +274,43 @@ async function sendNotices(orgId: string, id: string): Promise<void> {
         logger.warn({ booking_id: id, err: (e as Error).message }, "aviso da reunião para quem atende não foi");
       });
     }
+    // WhatsApp (Fase 8b): entra na fila no mesmo commit que limpa o aviso, então não repete.
+    if (b.whatsapp_notices) await whatsappNotice(trx, org, b, kind, d);
     await clear();
+  });
+}
+
+async function whatsappNotice(trx: Tx, org: string, b: Loaded, kind: BookingNoticeKind, d: BookingMailData): Promise<void> {
+  if (!b.contact_id) return;
+  const contact = await trx
+    .selectFrom("contacts")
+    .select(["id", "phone_e164", "owner_user_id", "anonymized_at", "blocked_at"])
+    .where("organization_id", "=", org)
+    .where("id", "=", b.contact_id)
+    .executeTakeFirst();
+  if (!contact) return;
+  const r = await queueWhatsappToContact(trx, org, contact, bookingWhatsappText(kind, d), { reason: `Agenda: ${b.title}` });
+  if (r.status === "skip") logger.info({ booking_id: b.id, kind, reason: r.reason }, "aviso da reunião no WhatsApp pulado");
+}
+
+/**
+ * `booking.remind` (Fase 8b): lembrete no WhatsApp 1 dia ou 1 hora antes. O trigger cria o job
+ * com o horário da reunião; remarcada (horário diferente), cancelada ou lembrete desligado no
+ * tipo = não manda nada.
+ */
+export async function remindBooking(job: Job): Promise<void> {
+  const orgId = job.organization_id;
+  const p = payloadOf<{ booking_id?: string; kind?: string; starts_at?: string }>(job);
+  if (!orgId || !p.booking_id || (p.kind !== "dia_antes" && p.kind !== "hora_antes")) throw new PermanentError("Lembrete sem reunião ou tipo.");
+  const kind = p.kind;
+  await withOrg({ orgId, actorKind: "system" }, async (trx, org) => {
+    await lock(trx, p.booking_id!);
+    const b = await loadBooking(trx, org, p.booking_id!);
+    if (!b || b.status !== "agendada") return;
+    if (!p.starts_at || new Date(p.starts_at).getTime() !== new Date(b.starts_at).getTime()) return;
+    if (new Date(b.starts_at).getTime() <= Date.now()) return;
+    if (kind === "dia_antes" ? !b.remind_day_before : !b.remind_hour_before) return;
+    await whatsappNotice(trx, org, b, kind, mailData(b));
   });
 }
 

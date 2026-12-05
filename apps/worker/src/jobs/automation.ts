@@ -8,7 +8,6 @@ import {
   conditionsSchema,
   evaluateConditions,
   hmacHex,
-  optOutAddresses,
   rankForTop,
   renderTemplate,
   snapshotConditionContext,
@@ -25,7 +24,7 @@ import { integrationSecretKeys } from "../integrations";
 import { logger } from "../logger";
 import { safeRequest } from "../safe-fetch";
 import { payloadOf, PermanentError, RescheduleError } from "./shared";
-import { optOutHash } from "./whatsapp";
+import { queueWhatsappToContact } from "./outbound";
 
 /**
  * Automações QUANDO / SE / ENTÃO (Fase 5, ADR 0023).
@@ -861,81 +860,21 @@ function parseDateValue(value: string, timeZone: string): string | null {
 async function sendWhatsApp(trx: Tx, org: string, rule: RuleRow, ctx: Ctx, text: string): Promise<ActionResult> {
   const contact = ctx.contact;
   if (!contact) return skip("Evento sem contato.");
-  if (contact.anonymized_at) return skip("Contato anonimizado.");
-  if (contact.blocked_at) return skip("Contato bloqueado.");
-
-  const channelId = rule.channel_session_id ?? ctx.conversation?.channel_session_id ?? null;
-  const channel = await (channelId
-    ? trx.selectFrom("channel_sessions").select(["id"]).where("organization_id", "=", org).where("id", "=", channelId).where("archived_at", "is", null)
-    : trx
-        .selectFrom("channel_sessions")
-        .select(["id"])
-        .where("organization_id", "=", org)
-        .where("archived_at", "is", null)
-        .orderBy(sql`status = 'working'`, "desc")
-        .orderBy("created_at")
-  )
-    .limit(1)
-    .executeTakeFirst();
-  if (!channel) throw new ActionError("Nenhum número de WhatsApp conectado (ou o número da regra foi arquivado).");
-
-  let conversation = await trx
-    .selectFrom("conversations")
-    .select(["id", "external_chat_id"])
-    .where("organization_id", "=", org)
-    .where("channel_session_id", "=", channel.id)
-    .where("contact_id", "=", contact.id)
-    .executeTakeFirst();
-  if (!conversation && !contact.phone_e164) return skip("O contato não tem telefone.");
-
-  const hashes = optOutAddresses(contact.phone_e164, conversation?.external_chat_id ?? null).map(optOutHash);
-  if (hashes.length) {
-    const out = await trx
-      .selectFrom("opt_outs")
-      .select("id")
-      .where("organization_id", "=", org)
-      .where("address_hash", "in", hashes)
-      .where("revoked_at", "is", null)
-      .executeTakeFirst();
-    if (out) return skip("O contato pediu para não receber mensagens (opt-out).");
-  }
-
   const body = renderTemplate(text, templateValues(ctx)).slice(0, 4096);
-  if (!body) return skip("O texto ficou vazio depois de trocar as variáveis.");
-
-  let created = false;
-  if (!conversation) {
-    const owner = contact.owner_user_id && (await activeMember(trx, org, contact.owner_user_id)) ? contact.owner_user_id : null;
-    await sql`select set_config('app.assignment_reason', ${`Automação: ${rule.name}`.slice(0, 500)}, true)`.execute(trx);
-    conversation = await trx
-      .insertInto("conversations")
-      .values({
-        organization_id: org,
-        channel_session_id: channel.id,
-        contact_id: contact.id,
-        ...(owner ? { assignee_kind: "user" as const, assignee_user_id: owner } : {}),
-      })
-      .returning(["id", "external_chat_id"])
-      .executeTakeFirstOrThrow();
-    await sql`select set_config('app.assignment_reason', '', true)`.execute(trx);
-    created = true;
+  if (!body.trim()) return skip("O texto ficou vazio depois de trocar as variáveis.");
+  const r = await queueWhatsappToContact(trx, org, contact, body, {
+    channelId: rule.channel_session_id ?? ctx.conversation?.channel_session_id ?? null,
+    reason: `Automação: ${rule.name}`,
+  });
+  if (r.status === "skip") {
+    if (r.noChannel) throw new ActionError("Nenhum número de WhatsApp conectado (ou o número da regra foi arquivado).");
+    return skip(r.reason);
   }
-
-  const msg = await trx
-    .insertInto("messages")
-    .values({
-      organization_id: org,
-      conversation_id: conversation.id,
-      channel_session_id: channel.id,
-      direction: "out",
-      type: "text",
-      body,
-      status: "queued",
-      sent_via: "automation",
-    })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  return { status: "ok", result: { message_id: msg.id, conversation_id: conversation.id, conversation_created: created }, conversationId: conversation.id };
+  return {
+    status: "ok",
+    result: { message_id: r.messageId, conversation_id: r.conversationId, conversation_created: r.conversationCreated },
+    conversationId: r.conversationId,
+  };
 }
 
 // ============================================================================

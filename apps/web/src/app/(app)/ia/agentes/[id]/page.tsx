@@ -5,18 +5,19 @@ import { AI_AGENT_STATUS_LABELS, AI_MODELS, AI_TOOL_LABELS, modelFitsProvider, K
 import { PageHeader } from "@/components/app-shell/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AgentSettingsFields, VersionFields } from "@/components/ai/agent-fields";
-import { ActionForm, ConfirmSubmit, SubmitButton } from "@/components/form";
+import { ActionForm, ConfirmSubmit, SelectField, SubmitButton } from "@/components/form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatDateTime } from "@/lib/datetime";
 import { requireOrg } from "@/server/session";
+import { listEventTypes } from "@/server/services/agenda";
 import { getAgent, getAiSetup } from "@/server/services/ai";
 import { listSources } from "@/server/services/knowledge";
 import { orgPrefs } from "@/server/services/crm-common";
 import { listSectors } from "@/server/services/sectors";
-import { publishVersionAction, saveDraftAction, setAgentStatusAction, setChannelAgentAction, updateAgentAction } from "../../actions";
+import { publishVersionAction, saveDraftAction, setAgentBookingTypeAction, setAgentStatusAction, setChannelAgentAction, updateAgentAction } from "../../actions";
 import { setAgentKnowledgeAction } from "../../conhecimento/actions";
 import { TestChat } from "./test-chat";
 
@@ -32,12 +33,14 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
     if (isAppError(e) && e.code === "not_found") notFound();
     throw e;
   });
-  const [sectors, prefs, sources, setup] = await Promise.all([
+  const [sectors, prefs, sources, setup, eventTypes] = await Promise.all([
     listSectors(ctx),
     orgPrefs(ctx),
     can(ctx.role, "ai.knowledge") ? listSources(ctx) : Promise.resolve([]),
     getAiSetup(ctx),
+    listEventTypes(ctx),
   ]);
+  const typeName = (typeId: string | null) => (typeId ? (eventTypes.find((t) => t.id === typeId)?.name ?? "tipo excluído") : null);
   const conversation = setup.conversation;
   const models = { options: conversation?.models ?? [], defaultModel: conversation?.defaultModel ?? null, providerLabel: conversation?.label ?? null };
   const { agent, versions, channels } = detail;
@@ -97,6 +100,7 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
         <TabsList>
           <TabsTrigger value="instrucoes">Instruções</TabsTrigger>
           <TabsTrigger value="conhecimento">Conhecimento</TabsTrigger>
+          <TabsTrigger value="agenda">Agenda</TabsTrigger>
           <TabsTrigger value="testar">Testar</TabsTrigger>
           <TabsTrigger value="versoes">Versões ({versions.length})</TabsTrigger>
           <TabsTrigger value="numeros">Números</TabsTrigger>
@@ -190,6 +194,50 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
           </Card>
         </TabsContent>
 
+        <TabsContent value="agenda" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Marcar reuniões</CardTitle>
+              <CardDescription>
+                Com um tipo de reunião escolhido, o agente consulta os horários livres e marca direto na conversa, com o contato dela. A
+                confirmação (com o link do Meet) e os lembretes saem por e-mail e WhatsApp, como na página de agendamento. A escolha fica no
+                rascunho: teste e publique para valer.
+                {published ? ` No ar: ${typeName(published.booking_event_type_id) ?? "não marca reuniões"}.` : ""}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {eventTypes.length === 0 ? (
+                <p className="text-muted-foreground text-sm">
+                  Nenhum tipo de reunião ainda.{" "}
+                  <Link href="/agenda/tipos" className="text-primary underline-offset-4 hover:underline">
+                    Criar em Agenda → Tipos de reunião
+                  </Link>
+                  .
+                </p>
+              ) : (
+                <ActionForm action={setAgentBookingTypeAction} className="grid gap-3 sm:max-w-md">
+                  <input type="hidden" name="agent_id" value={agent.id} />
+                  <SelectField
+                    key={base?.id ?? "nova"}
+                    label="Tipo de reunião"
+                    name="booking_event_type_id"
+                    defaultValue={base?.booking_event_type_id ?? ""}
+                    placeholder="Não marcar reuniões"
+                    options={eventTypes.map((t) => ({
+                      value: t.id,
+                      label: `${t.name} · ${t.duration_minutes} min · ${t.owner_name || t.owner_email}${t.status === "ativo" ? "" : " (pausado)"}`,
+                    }))}
+                    hint="Tipo pausado: o agente não oferece horários e passa para a equipe quando pedirem reunião."
+                  />
+                  <div>
+                    <SubmitButton>Salvar no rascunho</SubmitButton>
+                  </div>
+                </ActionForm>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
         <TabsContent value="testar" className="mt-4">
           <Card>
             <CardHeader>
@@ -236,6 +284,7 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
                       {g.allowedDomains.length ? ` · links: ${g.allowedDomains.join(", ")}` : " · sem links"}
                       {g.blockedTerms.length ? ` · ${g.blockedTerms.length} termo(s) proibido(s)` : ""}
                       {v.knowledge_source_ids.length ? ` · ${v.knowledge_source_ids.length} fonte(s) da base` : ""}
+                      {v.booking_event_type_id ? ` · marca “${typeName(v.booking_event_type_id)}”` : ""}
                     </p>
                     <details>
                       <summary className="text-muted-foreground cursor-pointer text-xs">Ver instruções</summary>

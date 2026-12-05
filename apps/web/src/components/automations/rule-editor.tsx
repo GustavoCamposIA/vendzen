@@ -37,6 +37,7 @@ export type RuleEditorOptions = {
   channels: { id: string; name: string }[];
   sources: { id: string; name: string }[];
   customFields: { entity: "contact" | "lead"; key: string; label: string; type: string }[];
+  eventTypes: { id: string; name: string }[];
 };
 
 type Params = Record<string, unknown>;
@@ -292,6 +293,15 @@ export function RuleEditor({
                   <Check label="Ignorar lead de teste" checked={!!p.skip_test} onChange={(v) => setParam("skip_test", v)} />
                 </div>
               </>
+            ) : null}
+            {rule.trigger.startsWith("booking.") ? (
+              <Select
+                label="Tipo de reunião"
+                value={str(p.event_type_id)}
+                onChange={(v) => setParam("event_type_id", v)}
+                options={options.eventTypes.map((t) => ({ value: t.id, label: t.name }))}
+                placeholder="Qualquer tipo"
+              />
             ) : null}
             {["lead.created", "lead.stage_changed", "lead.won", "lead.lost", "lead.idle"].includes(rule.trigger) ? (
               <Select label="Funil" value={str(p.pipeline_id)} onChange={(v) => setParam("pipeline_id", v)} options={pipelineOptions} placeholder="Qualquer funil" />

@@ -6,6 +6,7 @@ import {
   AppError,
   KNOWLEDGE_AUTO_TOP_K,
   PLATFORM_RULES,
+  agentBookingTypeSchema,
   aiAgentSchema,
   aiBudgetSchema,
   aiCredentialSchema,
@@ -21,8 +22,10 @@ import {
   enabledTools,
   evaluateBudget,
   formatKnowledgeHits,
+  formatSlotsForAgent,
   guardrailsOf,
   isAiToolName,
+  localDateTimeToUtc,
   keyLast4,
   modelOptionsOf,
   monthPeriod,
@@ -33,14 +36,17 @@ import {
   providerLabelOf,
   updateAiAgentSchema,
   uuidSchema,
+  withAgendaHost,
   type ModelPricing,
 } from "@vendzen/core";
 import { decryptPii, encryptPii } from "@vendzen/core/pii";
 import { sql, type Tx } from "@vendzen/db";
+import { env } from "@/lib/env";
 import { assertCan, db, type RequestCtx } from "../context";
 import { integrationSecretKeys } from "../integrations";
 import { asOrg, notFound, pg } from "./crm-common";
 import { searchSources } from "./knowledge";
+import { agentTestAgenda } from "./public-booking";
 
 /**
  * Agente de IA (Fase 4a, ADR 0016/0018/0019): chave do cliente, agentes e versões, teste na
@@ -338,7 +344,7 @@ export async function getAgent(ctx: RequestCtx, agentId: string) {
     if (!agent) return null;
     const versions = await trx
       .selectFrom("ai_agent_versions")
-      .select(["id", "version", "system_prompt", "model", "effort", "tools", "guardrails", "notes", "knowledge_source_ids", "published_at", "created_at", "created_by"])
+      .select(["id", "version", "system_prompt", "model", "effort", "tools", "guardrails", "notes", "knowledge_source_ids", "booking_event_type_id", "published_at", "created_at", "created_by"])
       .where("organization_id", "=", ctx.orgId)
       .where("agent_id", "=", id)
       .orderBy("version", "desc")
@@ -423,7 +429,7 @@ export async function saveDraftVersion(ctx: RequestCtx, agentId: string, input: 
       if (!agent) notFound("Agente");
       const latest = await trx
         .selectFrom("ai_agent_versions")
-        .select(["id", "published_at", "knowledge_source_ids"])
+        .select(["id", "published_at", "knowledge_source_ids", "booking_event_type_id"])
         .where("organization_id", "=", ctx.orgId)
         .where("agent_id", "=", id)
         .orderBy("version", "desc")
@@ -439,8 +445,67 @@ export async function saveDraftVersion(ctx: RequestCtx, agentId: string, input: 
       }
       return trx
         .insertInto("ai_agent_versions")
-        // O rascunho novo herda as fontes da base da versão anterior.
-        .values({ organization_id: ctx.orgId, agent_id: id, ...values, knowledge_source_ids: latest?.knowledge_source_ids ?? [], created_by: ctx.userId })
+        // O rascunho novo herda as fontes da base e o tipo de reunião da versão anterior.
+        .values({
+          organization_id: ctx.orgId,
+          agent_id: id,
+          ...values,
+          knowledge_source_ids: latest?.knowledge_source_ids ?? [],
+          booking_event_type_id: latest?.booking_event_type_id ?? null,
+          created_by: ctx.userId,
+        })
+        .returning(["id", "version"])
+        .executeTakeFirstOrThrow();
+    }),
+  );
+}
+
+/**
+ * Tipo de reunião que o agente marca (Fase 8b): fica no rascunho, como as fontes da base. A
+ * versão publicada não muda; sem rascunho, cria um copiando a versão mais nova.
+ */
+export async function setAgentBookingType(ctx: RequestCtx, agentId: string, input: unknown) {
+  assertCan(ctx, "ai.manage");
+  const id = uuidSchema.parse(agentId);
+  const { booking_event_type_id: typeId } = agentBookingTypeSchema.parse(input);
+  return pg(
+    db(ctx, async (trx) => {
+      if (typeId) {
+        const t = await trx.selectFrom("booking_event_types").select("id").where("organization_id", "=", ctx.orgId).where("id", "=", typeId).executeTakeFirst();
+        if (!t) throw new AppError("validation_failed", "Esse tipo de reunião não existe mais.");
+      }
+      const latest = await trx
+        .selectFrom("ai_agent_versions")
+        .select(["id", "published_at", "system_prompt", "model", "effort", "tools", "guardrails", "notes", "knowledge_source_ids"])
+        .where("organization_id", "=", ctx.orgId)
+        .where("agent_id", "=", id)
+        .orderBy("version", "desc")
+        .limit(1)
+        .executeTakeFirst();
+      if (!latest) throw new AppError("validation_failed", "Salve as instruções do agente antes de escolher a agenda.");
+      if (!latest.published_at) {
+        return trx
+          .updateTable("ai_agent_versions")
+          .set({ booking_event_type_id: typeId })
+          .where("id", "=", latest.id)
+          .returning(["id", "version"])
+          .executeTakeFirstOrThrow();
+      }
+      return trx
+        .insertInto("ai_agent_versions")
+        .values({
+          organization_id: ctx.orgId,
+          agent_id: id,
+          system_prompt: latest.system_prompt,
+          model: latest.model,
+          effort: latest.effort,
+          tools: latest.tools,
+          guardrails: JSON.stringify(latest.guardrails ?? {}),
+          notes: latest.notes,
+          knowledge_source_ids: latest.knowledge_source_ids,
+          booking_event_type_id: typeId,
+          created_by: ctx.userId,
+        })
         .returning(["id", "version"])
         .executeTakeFirstOrThrow();
     }),
@@ -516,7 +581,7 @@ export async function runTestTurn(ctx: RequestCtx, agentId: string, versionId: s
     if (!agent) notFound("Agente");
     const version = await trx
       .selectFrom("ai_agent_versions")
-      .select(["id", "system_prompt", "model", "effort", "tools", "guardrails", "knowledge_source_ids"])
+      .select(["id", "system_prompt", "model", "effort", "tools", "guardrails", "knowledge_source_ids", "booking_event_type_id"])
       .where("organization_id", "=", ctx.orgId)
       .where("agent_id", "=", aid)
       .$if(Boolean(versionId), (q) => q.where("id", "=", uuidSchema.parse(versionId)))
@@ -553,7 +618,9 @@ export async function runTestTurn(ctx: RequestCtx, agentId: string, versionId: s
   });
 
   const sourceIds = setup.version.knowledge_source_ids ?? [];
-  const tools = enabledTools(setup.version.tools, { knowledge: sourceIds.length > 0 });
+  // Agenda (Fase 8b): horários de verdade, mas marcar é simulado.
+  const agenda = setup.version.booking_event_type_id ? await agentTestAgenda(ctx.orgId, setup.version.booking_event_type_id) : null;
+  const tools = enabledTools(setup.version.tools, { knowledge: sourceIds.length > 0, booking: agenda !== null });
   const search = (query: string) => searchSources(ctx, { query, source_ids: sourceIds, limit: KNOWLEDGE_AUTO_TOP_K }, runtime.runId);
   const found = sourceIds.length ? await search(data.message).catch(() => null) : null;
   const context = buildTurnContext({
@@ -566,6 +633,9 @@ export async function runTestTurn(ctx: RequestCtx, agentId: string, versionId: s
     enabledTools: tools,
     isTest: true,
     knowledge: found ? formatKnowledgeHits(found.hits) : "",
+    booking: agenda
+      ? { typeName: agenda.typeName, durationMinutes: agenda.durationMinutes, hostName: agenda.hostName, pageUrl: agenda.pageUrl, upcoming: [] }
+      : null,
   });
   const messages: AiMessage[] = withTurnContext(toConversation([...data.history, { role: "user", text: data.message }]), context);
   const request: ChatRequest = {
@@ -623,6 +693,16 @@ export async function runTestTurn(ctx: RequestCtx, agentId: string, versionId: s
           toolLog.push({ name: use.name, label, input: parsed.data, ok: true, note: `${r.hits.length} trecho(s) encontrado(s).` });
           return { content: r.hits.length ? formatKnowledgeHits(r.hits) : "Nada encontrado na base. Se não souber responder com segurança, passe para a equipe." };
         }
+        if (use.name === "ver_horarios" && agenda) {
+          const fromDate = (parsed.data as { a_partir_de: string | null }).a_partir_de;
+          const slots = await agenda.slots(fromDate ? localDateTimeToUtc(fromDate, "00:00", setup.timezone) : null);
+          toolLog.push({ name: use.name, label, input: parsed.data, ok: true, note: `${slots.length} horário(s) livre(s).` });
+          return {
+            content: slots.length
+              ? `Horários livres de "${agenda.typeName}" (${agenda.durationMinutes} min), no fuso ${setup.timezone}:\n${formatSlotsForAgent(slots, setup.timezone)}\nPara marcar, use em agendar_reuniao o código depois do "=".`
+              : "Nenhum horário livre nos próximos dias. Ofereça o link da agenda ou passe para a equipe.",
+          };
+        }
         if (use.name === "transferir_para_humano") handoff = (parsed.data as { motivo: string }).motivo;
         toolLog.push({ name: use.name, label, input: parsed.data, ok: true, note: "Simulado: nada foi gravado." });
         steps.push({ at: new Date().toISOString(), kind: "ferramenta", nome: use.name, entrada: parsed.data, teste: true });
@@ -646,7 +726,7 @@ export async function runTestTurn(ctx: RequestCtx, agentId: string, versionId: s
         await record({ latency_ms: ms, error: (e instanceof Error ? e.message : String(e)).slice(0, 500) });
       },
     });
-    const verdict = checkReply(loop.finalText, guardrailsOf(setup.version.guardrails), { repliesLastHour: 0, maxRepliesPerHour: 1_000 });
+    const verdict = checkReply(loop.finalText, withAgendaHost(guardrailsOf(setup.version.guardrails), agenda ? env().APP_URL : null), { repliesLastHour: 0, maxRepliesPerHour: 1_000 });
     const blocked =
       loop.stopReason === "refusal"
         ? "O modelo se recusou a responder (na conversa real, vai para humano)."

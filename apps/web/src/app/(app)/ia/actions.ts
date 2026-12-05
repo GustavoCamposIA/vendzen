@@ -15,6 +15,7 @@ import {
   runTestTurn,
   saveBudget,
   saveDraftVersion,
+  setAgentBookingType,
   setChannelAgent,
   setForceHuman,
   takeOverConversation,
@@ -87,6 +88,22 @@ export async function saveDraftAction(_prev: ActionState, form: FormData): Promi
     const v = await saveDraftVersion(ctx, id, versionInput(form));
     revalidatePath(`/ia/agentes/${id}`);
     return { ok: true, message: `Rascunho salvo (versão ${v.version}). Teste e publique quando estiver bom.` };
+  });
+}
+
+export async function setAgentBookingTypeAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const { ctx } = await requireOrg("ai.manage");
+    const id = str(form, "agent_id") ?? "";
+    const typeId = str(form, "booking_event_type_id") || null;
+    const v = await setAgentBookingType(ctx, id, { booking_event_type_id: typeId });
+    revalidatePath(`/ia/agentes/${id}`);
+    return {
+      ok: true,
+      message: typeId
+        ? `Agenda salva no rascunho (versão ${v.version}). Teste e publique para o agente começar a marcar.`
+        : `Agenda desligada no rascunho (versão ${v.version}). Publique para valer nas conversas.`,
+    };
   });
 }
 

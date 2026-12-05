@@ -87,6 +87,9 @@ async function eventTypeInput(form: FormData, previousId?: string) {
       pipeline_id: pipeline_id || null,
       stage_id: stage_id || null,
       email_note: str(form, "email_note") ?? "",
+      whatsapp_notices: form.get("whatsapp_notices") === "on",
+      remind_day_before: form.get("remind_day_before") === "on",
+      remind_hour_before: form.get("remind_hour_before") === "on",
       status: str(form, "status") === "pausado" ? "pausado" : "ativo",
     },
   };

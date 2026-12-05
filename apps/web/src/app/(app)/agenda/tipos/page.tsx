@@ -94,6 +94,24 @@ function EventTypeFields({ initial, owners, stages }: { initial?: EventTypeRow; 
         defaultValue={initial?.email_note}
         placeholder="Ex.: tenha em mãos os números do último mês."
       />
+      <fieldset className="grid gap-2">
+        <legend className="mb-1 text-sm font-medium">WhatsApp</legend>
+        <p className="text-muted-foreground -mt-1 text-xs">
+          Vai pelo número da conversa do contato, com a fila e o anti-ban de sempre. Quem pediu para não receber mensagens (STOP) não recebe.
+        </p>
+        {(
+          [
+            ["whatsapp_notices", "Avisar ao marcar, remarcar e cancelar", initial?.whatsapp_notices],
+            ["remind_day_before", "Lembrete 1 dia antes", initial?.remind_day_before],
+            ["remind_hour_before", "Lembrete 1 hora antes", initial?.remind_hour_before],
+          ] as const
+        ).map(([name, label, value]) => (
+          <label key={name} className="flex cursor-pointer items-center gap-2 text-sm">
+            <input type="checkbox" name={name} defaultChecked={value ?? true} className="size-4 accent-[var(--primary)]" />
+            {label}
+          </label>
+        ))}
+      </fieldset>
       {initial ? <input type="hidden" name="status" value={initial.status} /> : null}
     </>
   );

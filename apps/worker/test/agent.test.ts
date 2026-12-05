@@ -478,3 +478,82 @@ describe("provedor personalizado compatível com a OpenAI (ADR 0028)", () => {
     expect((await runs())[0]).toMatchObject({ status: "replied", cost_usd_micros: "0" });
   });
 });
+
+describe("agenda no turno (Fase 8b, ADR 0033)", () => {
+  async function publishWithAgenda() {
+    const type = await db()
+      .insertInto("booking_event_types")
+      .values({ organization_id: orgId, owner_user_id: SEED.a.manager, slug: "avaliacao", name: "Avaliação", duration_minutes: 30, min_notice_minutes: 60 })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    const v = await db()
+      .insertInto("ai_agent_versions")
+      .values({
+        organization_id: orgId,
+        agent_id: agentId,
+        version: 2,
+        system_prompt: "Você atende a clínica de teste e marca avaliações.",
+        guardrails: JSON.stringify({ allowed_domains: ["clinica.test"], blocked_terms: [] }),
+        booking_event_type_id: type.id,
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    await db().updateTable("ai_agents").set({ published_version_id: v.id }).where("id", "=", agentId).execute();
+    return type.id;
+  }
+
+  const bookings = () =>
+    db().selectFrom("bookings").select(["id", "contact_id", "host_user_id", "source", "starts_at", "invitee_name", "invitee_email", "invitee_phone"]).where("organization_id", "=", orgId).execute();
+
+  it("vê os horários livres e marca no horário escolhido, com o contato da conversa", async () => {
+    const typeId = await publishWithAgenda();
+    await receive("Oi, [horarios]");
+    await turn();
+    const offer = (await aiReplies()).at(-1)!.body!;
+    expect(offer).toMatch(/^Tenho estes horários: - .+: \d{2}:\d{2} = \d{4}-\d{2}-\d{2}T/);
+    const slot = /= (\S+?Z)/.exec(offer)![1]!;
+
+    await receive(`[marcar] ${slot}`);
+    await turn();
+    expect((await aiReplies()).at(-1)!.body).toBe("Prontinho, reunião marcada! A confirmação chega em instantes.");
+    const conv = await conversation();
+    const [b] = await bookings();
+    expect(b).toMatchObject({ contact_id: conv.contact_id, host_user_id: SEED.a.manager, source: "ai_agent", invitee_name: "Ana Paula", invitee_email: "ana@exemplo.test" });
+    expect(new Date(b!.starts_at).toISOString()).toBe(slot);
+    expect(b!.invitee_phone).toMatch(/^\+55/);
+    // O e-mail que o cliente deu fica no contato; o booking.sync e os lembretes estão na fila.
+    const contact = await db().selectFrom("contacts").select("email").where("id", "=", conv.contact_id).executeTakeFirstOrThrow();
+    expect(contact.email).toBe("ana@exemplo.test");
+    const jobs = await db().selectFrom("jobs").select("type").where("organization_id", "=", orgId).where("status", "=", "pending").execute();
+    expect(jobs.map((j) => j.type)).toEqual(expect.arrayContaining(["booking.sync", "booking.remind"]));
+    expect(typeId).toBeTruthy();
+  });
+
+  it("não marca duas do mesmo tipo para o contato nem horário fora da agenda", async () => {
+    await publishWithAgenda();
+    await receive("[horarios]");
+    await turn();
+    const slots = [...(await aiReplies()).at(-1)!.body!.matchAll(/= (\S+?Z)/g)].map((m) => m[1]!);
+    await receive(`[marcar] ${slots[0]}`);
+    await turn();
+    await receive(`[marcar] ${slots[1]}`);
+    await turn();
+    expect((await aiReplies()).at(-1)!.body).toBe("Esse horário não deu. Posso ver outros para você?");
+    expect(await bookings()).toHaveLength(1);
+
+    // Horário que não existe na agenda (3h da manhã) também é recusado.
+    await db().updateTable("bookings").set({ status: "cancelada", cancelled_by: "equipe" }).where("organization_id", "=", orgId).execute();
+    const night = new Date(slots[0]!);
+    night.setUTCHours(6, 0, 0, 0); // 03:00 em São Paulo
+    await receive(`[marcar] ${night.toISOString()}`);
+    await turn();
+    expect((await aiReplies()).at(-1)!.body).toBe("Esse horário não deu. Posso ver outros para você?");
+    expect((await bookings()).filter((b) => b.starts_at && new Date(b.starts_at).getTime() === night.getTime())).toEqual([]);
+  });
+
+  it("sem tipo de reunião na versão, as ferramentas da agenda nem aparecem", async () => {
+    await receive("[horarios]");
+    await turn();
+    expect((await aiReplies()).at(-1)!.body).toMatch(/^Olá! Sou o assistente de teste/);
+  });
+});

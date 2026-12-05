@@ -39,6 +39,7 @@ function describeActivity(
   a: { kind: string; payload: unknown },
   names: { stages: Record<string, string>; reasons: Record<string, string>; members: Record<string, string> },
   currency: string,
+  timeZone: string,
 ): string {
   const p = (a.payload ?? {}) as Record<string, string | null>;
   switch (a.kind) {
@@ -62,6 +63,20 @@ function describeActivity(
       return `Anexo: ${p.file_name ?? ""}`;
     case "task_completed":
       return `Tarefa concluída: ${p.title ?? ""}`;
+    case "booking_scheduled":
+    case "booking_rescheduled":
+    case "booking_cancelled":
+    case "booking_no_show":
+    case "booking_done": {
+      const what = {
+        booking_scheduled: "Reunião marcada",
+        booking_rescheduled: "Reunião remarcada",
+        booking_cancelled: "Reunião cancelada",
+        booking_no_show: "Não compareceu à reunião",
+        booking_done: "Reunião realizada",
+      }[a.kind];
+      return `${what}: ${p.title ?? ""}${p.starts_at ? ` (${formatDateTime(p.starts_at, timeZone)})` : ""}`;
+    }
     default:
       return a.kind;
   }
@@ -212,7 +227,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
                 {activities.map((a) => (
                   <li key={a.id} className="relative text-sm">
                     <span className="bg-muted-foreground absolute top-1.5 -left-[21px] size-2 rounded-full" aria-hidden />
-                    <p>{describeActivity(a, { stages: data.stageNames, reasons: data.reasonNames, members: memberNames }, prefs.currency)}</p>
+                    <p>{describeActivity(a, { stages: data.stageNames, reasons: data.reasonNames, members: memberNames }, prefs.currency, prefs.timezone)}</p>
                     <p className="text-muted-foreground text-xs">
                       {formatDateTime(a.occurred_at, prefs.timezone)} ·{" "}
                       {a.actor_kind === "user"

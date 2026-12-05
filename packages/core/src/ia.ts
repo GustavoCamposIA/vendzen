@@ -337,6 +337,20 @@ export function guardrailsOf(raw: unknown): AgentGuardrails {
   return { allowedDomains: list(o.allowed_domains), blockedTerms: list(o.blocked_terms) };
 }
 
+/**
+ * Com a agenda ligada (Fase 8b), os links do próprio Vendzen (página de agendar, remarcar)
+ * passam nos guardrails mesmo com a lista de domínios fechada.
+ */
+export function withAgendaHost(g: AgentGuardrails, appUrl: string | null): AgentGuardrails {
+  let host: string | null = null;
+  try {
+    host = appUrl ? new URL(appUrl).hostname : null;
+  } catch {
+    host = null;
+  }
+  return host && !g.allowedDomains.includes(host) ? { ...g, allowedDomains: [...g.allowedDomains, host] } : g;
+}
+
 // ============================================================================
 // Pedido de humano (rede de segurança) e junção das mensagens do turno
 // ============================================================================
@@ -403,7 +417,15 @@ export function mergeInbound(messages: TurnInbound[]): string {
 // Ferramentas do agente (v1) — JSON Schema strict + validação Zod
 // ============================================================================
 
-export const AI_TOOL_NAMES = ["atualizar_contato", "salvar_lead", "criar_tarefa", "buscar_conhecimento", "transferir_para_humano"] as const;
+export const AI_TOOL_NAMES = [
+  "atualizar_contato",
+  "salvar_lead",
+  "criar_tarefa",
+  "buscar_conhecimento",
+  "ver_horarios",
+  "agendar_reuniao",
+  "transferir_para_humano",
+] as const;
 export type AiToolName = (typeof AI_TOOL_NAMES)[number];
 
 /** Ferramentas que o gerente liga/desliga na versão. `buscar_conhecimento` vem das fontes escolhidas. */
@@ -414,6 +436,8 @@ export const AI_TOOL_LABELS: Record<AiToolName, { label: string; help: string }>
   salvar_lead: { label: "Salvar lead", help: "Cria ou atualiza o lead aberto da conversa (funil, etapa, valor, observação)." },
   criar_tarefa: { label: "Criar tarefa", help: "Tarefa para o dono da carteira do contato." },
   buscar_conhecimento: { label: "Buscar na base", help: "Consulta a base de conhecimento (ligada quando a versão tem fontes)." },
+  ver_horarios: { label: "Ver horários", help: "Horários livres do tipo de reunião do agente (ligada quando a versão tem um tipo de reunião)." },
+  agendar_reuniao: { label: "Marcar reunião", help: "Marca o horário escolhido pelo cliente (ligada quando a versão tem um tipo de reunião)." },
   transferir_para_humano: { label: "Passar para humano", help: "Manda a conversa para a fila do setor, com motivo e resumo." },
 };
 
@@ -491,6 +515,34 @@ export const AI_TOOL_DEFINITIONS: Record<AiToolName, { name: AiToolName; descrip
       properties: { consulta: { type: "string", description: "O que buscar, em poucas palavras (o assunto da pergunta do cliente).", maxLength: 300 } },
     },
   },
+  ver_horarios: {
+    name: "ver_horarios",
+    description:
+      "Lista os próximos horários livres para a reunião que você marca (a do contexto). Chame antes de oferecer horários e ofereça só 2 ou 3 dos que vierem. Nunca ofereça horário que não veio daqui.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["a_partir_de"],
+      properties: {
+        a_partir_de: nullableString("Data (AAAA-MM-DD) a partir da qual procurar, se o cliente pediu um dia ou semana; null = a partir de agora.", 10),
+      },
+    },
+  },
+  agendar_reuniao: {
+    name: "agendar_reuniao",
+    description:
+      "Marca a reunião no horário que o cliente escolheu. Use o código do horário exatamente como veio em ver_horarios. Antes, confirme com o cliente o horário e o nome; peça o e-mail para mandar o convite (se ele não quiser dar, use null).",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["horario", "nome", "email"],
+      properties: {
+        horario: { type: "string", description: "Código do horário que veio em ver_horarios (ex.: 2026-12-10T13:00:00.000Z).", maxLength: 40 },
+        nome: { type: "string", description: "Nome do cliente.", maxLength: 120 },
+        email: nullableString("E-mail do cliente para o convite, ou null.", 254),
+      },
+    },
+  },
   transferir_para_humano: {
     name: "transferir_para_humano",
     description:
@@ -547,6 +599,25 @@ export const AI_TOOL_INPUT_SCHEMAS = {
       .refine((v) => v == null || !Number.isNaN(Date.parse(v)), "Prazo inválido."),
   }),
   buscar_conhecimento: z.object({ consulta: z.string().trim().min(1, "Consulta vazia.").max(300) }),
+  ver_horarios: z.object({
+    a_partir_de: z
+      .string()
+      .trim()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a data no formato AAAA-MM-DD.")
+      .nullable()
+      .default(null),
+  }),
+  agendar_reuniao: z.object({
+    horario: z.iso.datetime({ offset: true, message: "Use o código do horário exatamente como veio em ver_horarios." }),
+    nome: z.string().trim().min(2, "Informe o nome do cliente.").max(120),
+    email: z
+      .string()
+      .trim()
+      .max(254)
+      .nullable()
+      .transform((v) => (v ? v.toLowerCase() : null))
+      .refine((v) => v == null || z.email().safeParse(v).success, "E-mail inválido."),
+  }),
   transferir_para_humano: z.object({
     motivo: z.string().trim().min(1, "Motivo vazio.").max(300),
     resumo: z.string().trim().max(1500).default(""),
@@ -571,12 +642,16 @@ export function isAiToolName(v: string): v is AiToolName {
 
 /**
  * Ferramentas ligadas na versão, na ordem estável de AI_TOOL_NAMES. `transferir_para_humano`
- * sempre vai; `buscar_conhecimento` só quando a versão tem fontes (`knowledge`).
+ * sempre vai; `buscar_conhecimento` só quando a versão tem fontes (`knowledge`); `ver_horarios`
+ * e `agendar_reuniao` só quando a versão tem um tipo de reunião ativo (`booking`, Fase 8b).
  */
-export function enabledTools(tools: readonly string[], opts: { knowledge?: boolean } = {}): AiToolName[] {
-  return AI_TOOL_NAMES.filter((t) =>
-    t === "transferir_para_humano" ? true : t === "buscar_conhecimento" ? !!opts.knowledge : tools.includes(t),
-  );
+export function enabledTools(tools: readonly string[], opts: { knowledge?: boolean; booking?: boolean } = {}): AiToolName[] {
+  return AI_TOOL_NAMES.filter((t) => {
+    if (t === "transferir_para_humano") return true;
+    if (t === "buscar_conhecimento") return !!opts.knowledge;
+    if (t === "ver_horarios" || t === "agendar_reuniao") return !!opts.booking;
+    return tools.includes(t);
+  });
 }
 
 // ============================================================================
@@ -676,6 +751,11 @@ export const aiBudgetSchema = z.object({
   hard_stop: z.preprocess((v) => v === true || v === "on" || v === "true", z.boolean()).default(true),
 });
 
+/** Tipo de reunião que o agente marca (Fase 8b); vazio = o agente não mexe na agenda. */
+export const agentBookingTypeSchema = z.object({
+  booking_event_type_id: z.preprocess((v) => (v === "" || v === undefined ? null : v), uuidSchema.nullable()),
+});
+
 export const aiTestMessageSchema = z.object({
   message: z.string().trim().min(1, "Escreva uma mensagem.").max(4000),
   /** Histórico da conversa de teste (só na tela; não é gravado como conversa). */
@@ -716,6 +796,14 @@ export type TurnContextInput = {
   isTest?: boolean;
   /** Trechos da base já formatados (`formatKnowledgeHits`); vazio = sem base ou nada achado. */
   knowledge?: string;
+  /** Agenda (Fase 8b): o tipo de reunião que o agente marca e as reuniões futuras do contato. */
+  booking?: {
+    typeName: string;
+    durationMinutes: number;
+    hostName: string;
+    pageUrl: string | null;
+    upcoming: { title: string; when: string; manageUrl: string | null }[];
+  } | null;
 };
 
 function money(cents: number, currency: string): string {
@@ -748,6 +836,16 @@ export function buildTurnContext(i: TurnContextInput): string {
         .map((s) => `${s.name}${s.requiresHuman ? " (passa para humano)" : ""}${s.hint ? ` — ${s.hint}` : ""}`)
         .join("; ");
       lines.push(`  - ${p.name}${p.isDefault ? " (padrão)" : ""}: ${stages}`);
+    }
+  }
+  if (i.booking) {
+    const b = i.booking;
+    lines.push(
+      `- Agenda: você marca "${b.typeName}" (${b.durationMinutes} min) com ${b.hostName}. Para marcar: chame ver_horarios, ofereça 2 ou 3 horários, confirme o escolhido e o nome (e peça o e-mail para o convite) e chame agendar_reuniao. A confirmação com o link chega sozinha por e-mail e WhatsApp.`,
+    );
+    if (b.pageUrl) lines.push(`- Se o cliente preferir escolher sozinho, mande o link da agenda: ${b.pageUrl}`);
+    for (const u of b.upcoming.slice(0, 3)) {
+      lines.push(`- Reunião já marcada: "${u.title}", ${u.when}.${u.manageUrl ? ` Para remarcar ou cancelar, o cliente usa: ${u.manageUrl}` : ""}`);
     }
   }
   if (i.knowledge) lines.push("", i.knowledge);

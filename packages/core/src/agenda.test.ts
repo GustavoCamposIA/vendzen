@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   scheduleSchema,
+  bookingWhatsappText,
   buildIcs,
   computeSlots,
   eventTypeSchema,
   formatBookingWhen,
+  formatSlotsForAgent,
   inviteeEmail,
   isSlotFree,
   missingAnswers,
@@ -148,6 +150,17 @@ describe("textos e convite", () => {
     expect(inviteeEmail("cancelamento", { ...d, cancelReason: "Imprevisto" }).text).toContain("Motivo: Imprevisto");
   });
 
+  it("WhatsApp (Fase 8b): confirmação com Meet e remarcar; lembrete de 1 h sem link de remarcar", () => {
+    const c = bookingWhatsappText("confirmacao", d);
+    expect(c).toContain("Olá, Maria!");
+    expect(c).toContain("está confirmada para quinta-feira, 10 de dezembro, 14:00");
+    expect(c).toContain("Google Meet: https://meet.google.com/abc-defg-hij");
+    expect(c).toContain(`Precisa remarcar ou cancelar? ${d.manageUrl}`);
+    expect(bookingWhatsappText("hora_antes", d)).not.toContain(d.manageUrl);
+    expect(bookingWhatsappText("dia_antes", d)).toContain("amanhã");
+    expect(bookingWhatsappText("cancelamento", { ...d, cancelReason: "Imprevisto" })).toContain("Motivo: Imprevisto");
+  });
+
   it(".ics com CRLF, texto escapado e linhas dobradas", () => {
     const ics = buildIcs({
       uid: "abc@vendzen",
@@ -206,5 +219,29 @@ describe("formulários em texto", () => {
     expect(localDateTimeToUtc("2026-12-10", "14:30", TZ)?.toISOString()).toBe("2026-12-10T17:30:00.000Z");
     expect(localDateTimeToUtc("2026-02-30", "10:00", TZ)).toBeNull();
     expect(localDateTimeToUtc("2026-12-10", "25:00", TZ)).toBeNull();
+  });
+});
+
+describe("horários para o agente (Fase 8b)", () => {
+  const at = (iso: string) => new Date(iso);
+  const slots = [
+    at("2026-12-10T13:00:00Z"),
+    at("2026-12-10T13:30:00Z"),
+    at("2026-12-10T14:00:00Z"),
+    at("2026-12-11T12:00:00Z"),
+    at("2026-12-14T12:00:00Z"),
+  ];
+
+  it("agrupa por dia no fuso, com o código ISO que o agente devolve", () => {
+    const text = formatSlotsForAgent(slots, TZ, { maxDays: 2, perDay: 2 });
+    const lines = text.split("\n");
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/^- quinta-feira, 10 de dezembro: 10:00 = 2026-12-10T13:00:00.000Z; 10:30 = 2026-12-10T13:30:00.000Z \(e mais 1\)$/);
+    expect(lines[1]).toContain("09:00 = 2026-12-11T12:00:00.000Z");
+    expect(text).not.toContain("2026-12-14");
+  });
+
+  it("sem horário livre diz isso", () => {
+    expect(formatSlotsForAgent([], TZ)).toMatch(/Nenhum horário livre/);
   });
 });

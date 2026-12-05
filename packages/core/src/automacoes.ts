@@ -31,6 +31,9 @@ export const AUTOMATION_TRIGGERS = {
   "lead.idle": "Lead parado na etapa",
   "date.reached": "Data do contato ou do lead",
   "conversation.no_reply": "Conversa sem resposta da equipe",
+  "booking.scheduled": "Reunião agendada",
+  "booking.cancelled": "Reunião cancelada",
+  "booking.no_show": "Não compareceu à reunião",
 } as const;
 export type AutomationTrigger = keyof typeof AUTOMATION_TRIGGERS;
 export const TIME_TRIGGERS: AutomationTrigger[] = ["lead.idle", "date.reached", "conversation.no_reply"];
@@ -77,6 +80,9 @@ const TRIGGER_PARAM_SCHEMAS: Record<AutomationTrigger, z.ZodType> = {
     hour: z.coerce.number().int().min(0).max(23).default(9),
   }),
   "conversation.no_reply": z.object({ hours }),
+  "booking.scheduled": z.object({ event_type_id: optUuid }),
+  "booking.cancelled": z.object({ event_type_id: optUuid }),
+  "booking.no_show": z.object({ event_type_id: optUuid }),
 };
 
 /** Dados do evento (gravados pelo trigger) que os parâmetros filtram. */
@@ -105,6 +111,10 @@ export function triggerMatches(trigger: AutomationTrigger, params: Record<string
     case "message.received":
     case "conversation.resolved":
       return eq("channel_session_id");
+    case "booking.scheduled":
+    case "booking.cancelled":
+    case "booking.no_show":
+      return eq("event_type_id");
     default:
       return true;
   }

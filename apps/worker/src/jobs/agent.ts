@@ -26,6 +26,7 @@ import {
   formatKnowledgeHits,
   formatUsdMicros,
   guardrailsOf,
+  withAgendaHost,
   inboundText,
   isAiToolName,
   monthPeriod,
@@ -42,6 +43,7 @@ import { decryptPii } from "@vendzen/core/pii";
 import { sql, withOrg, type Job, type Tx } from "@vendzen/db";
 import { integrationSecretKeys } from "../integrations";
 import { logger } from "../logger";
+import { agentBookingSetup, bookForContact, seeSlots, type AgentBooking } from "./agent-agenda";
 import { readySources, searchKnowledge } from "./knowledge";
 import { payloadOf, PermanentError, RescheduleError } from "./shared";
 
@@ -85,6 +87,8 @@ type TurnState = {
   tools: AiToolName[];
   /** Fontes da base de conhecimento da versão, prontas para busca. */
   knowledgeSourceIds: string[];
+  /** Tipo de reunião que o agente marca (Fase 8b); null = sem agenda. */
+  booking: AgentBooking | null;
   guardrails: ReturnType<typeof guardrailsOf>;
   provider: AiProviderName;
   /** Preset/endereço/protocolo da credencial (ADR 0028). */
@@ -102,6 +106,11 @@ type TurnState = {
 };
 
 const step = (kind: string, data: Record<string, unknown> = {}): TraceStep => ({ at: new Date().toISOString(), kind, ...data });
+
+/** Com agenda, os links do próprio Vendzen (página de agendamento, remarcar) passam nos guardrails. */
+function withAgendaLinks(g: ReturnType<typeof guardrailsOf>, booking: boolean): ReturnType<typeof guardrailsOf> {
+  return booking ? withAgendaHost(g, process.env.APP_URL ?? "http://localhost:3000") : g;
+}
 const lockKey = (conversationId: string) => `agent:${conversationId}`;
 const lock = (trx: Tx, key: string) => sql`select pg_advisory_xact_lock(hashtext(${key}))`.execute(trx);
 
@@ -220,6 +229,7 @@ async function prepare(trx: Tx, org: string, conversationId: string): Promise<Pr
       "v.tools",
       "v.guardrails",
       "v.knowledge_source_ids",
+      "v.booking_event_type_id",
     ])
     .where("a.organization_id", "=", org)
     .where("a.id", "=", conv.assignee_agent_id)
@@ -329,7 +339,8 @@ async function prepare(trx: Tx, org: string, conversationId: string): Promise<Pr
 
   const runId = await openRun("running", null);
   const knowledgeSourceIds = await readySources(trx, org, agentRow.knowledge_source_ids ?? []);
-  const tools = enabledTools(agentRow.tools ?? [], { knowledge: knowledgeSourceIds.length > 0 });
+  const booking = await agentBookingSetup(trx, org, agentRow.booking_event_type_id, contact.id, orgRow.timezone);
+  const tools = enabledTools(agentRow.tools ?? [], { knowledge: knowledgeSourceIds.length > 0, booking: booking !== null });
 
   // Histórico: últimas mensagens, em ordem.
   const history = (
@@ -361,6 +372,7 @@ async function prepare(trx: Tx, org: string, conversationId: string): Promise<Pr
     lead: await openLeadSummary(trx, org, contact.id, orgRow.currency),
     pipelines: await pipelinesForContext(trx, org),
     enabledTools: tools,
+    booking,
   });
   // Contexto que muda a cada turno vai depois do prompt fixo (cache), logo após a última fala do cliente.
   const messages: AiMessage[] = withTurnContext(conversation, context);
@@ -375,7 +387,8 @@ async function prepare(trx: Tx, org: string, conversationId: string): Promise<Pr
     versionId: agentRow.version_id,
     tools,
     knowledgeSourceIds,
-    guardrails: guardrailsOf(agentRow.guardrails),
+    booking,
+    guardrails: withAgendaLinks(guardrailsOf(agentRow.guardrails), booking !== null),
     provider: credential.provider,
     providerConfig: { provider: credential.provider, preset: credential.preset, base_url: credential.base_url, api_protocol: credential.api_protocol },
     apiKeyEnc: credential.api_key_enc,
@@ -524,6 +537,12 @@ async function runTool(state: TurnState, use: ToolUse): Promise<ToolExecution> {
           return saveLead(trx, org, state, parsed.data as ToolData<"salvar_lead">);
         case "criar_tarefa":
           return createTask(trx, org, state, parsed.data as ToolData<"criar_tarefa">);
+        case "ver_horarios":
+          return seeSlots(trx, org, state.booking!.typeId, state.timeZone, (parsed.data as ToolData<"ver_horarios">).a_partir_de);
+        case "agendar_reuniao": {
+          const d = parsed.data as ToolData<"agendar_reuniao">;
+          return bookForContact(trx, org, { typeId: state.booking!.typeId, contactId: state.contactId, timeZone: state.timeZone, start: d.horario, name: d.nome, email: d.email });
+        }
       }
     });
   } catch (e) {

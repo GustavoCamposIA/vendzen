@@ -338,7 +338,7 @@ export async function setAgentKnowledge(ctx: RequestCtx, agentId: string, input:
       }
       const latest = await trx
         .selectFrom("ai_agent_versions")
-        .select(["id", "published_at", "system_prompt", "model", "effort", "tools", "guardrails", "notes"])
+        .select(["id", "published_at", "system_prompt", "model", "effort", "tools", "guardrails", "notes", "booking_event_type_id"])
         .where("organization_id", "=", ctx.orgId)
         .where("agent_id", "=", id)
         .orderBy("version", "desc")
@@ -365,6 +365,7 @@ export async function setAgentKnowledge(ctx: RequestCtx, agentId: string, input:
           guardrails: JSON.stringify(latest.guardrails ?? {}),
           notes: latest.notes,
           knowledge_source_ids: ids,
+          booking_event_type_id: latest.booking_event_type_id,
           created_by: ctx.userId,
         })
         .returning(["id", "version"])

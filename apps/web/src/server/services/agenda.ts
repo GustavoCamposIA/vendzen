@@ -17,6 +17,7 @@ import {
   type WeeklyHours,
 } from "@vendzen/core";
 import { decryptPii, encryptPii } from "@vendzen/core/pii";
+import { sql } from "@vendzen/db";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { assertCan, db, type RequestCtx } from "../context";
@@ -80,6 +81,25 @@ export async function listBookings(ctx: RequestCtx, opts: { from: Date; to: Date
 }
 
 export type BookingRow = Awaited<ReturnType<typeof listBookings>>[number];
+
+/** Reuniões de um contato (card na ficha do contato, Fase 8b): as próximas primeiro, depois as passadas. */
+export async function listContactBookings(ctx: RequestCtx, contactId: string) {
+  assertCan(ctx, "calendar.view");
+  const cid = uuidSchema.parse(contactId);
+  return db(ctx, (trx) =>
+    trx
+      .selectFrom("bookings as b")
+      .leftJoin("profiles as p", "p.id", "b.host_user_id")
+      .select(["b.id", "b.starts_at", "b.status", "b.title", "b.source", "b.meet_url", "p.full_name as host_name"])
+      .where("b.organization_id", "=", ctx.orgId)
+      .where("b.contact_id", "=", cid)
+      .orderBy(sql`b.starts_at < now()`)
+      .orderBy(sql`case when b.starts_at >= now() then b.starts_at end`)
+      .orderBy("b.starts_at", "desc")
+      .limit(10)
+      .execute(),
+  );
+}
 
 export async function getBooking(ctx: RequestCtx, id: string) {
   assertCan(ctx, "calendar.view");

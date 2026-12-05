@@ -8,6 +8,7 @@ import {
   evaluateBudget,
   formatUsdMicros,
   guardrailsOf,
+  withAgendaHost,
   hostAllowed,
   linkHosts,
   mergeInbound,
@@ -177,6 +178,24 @@ describe("ferramentas", () => {
 
   it("transferir_para_humano sempre ligada, ordem estável", () => {
     expect(enabledTools(["salvar_lead", "atualizar_contato"])).toEqual(["atualizar_contato", "salvar_lead", "transferir_para_humano"]);
+  });
+
+  it("agenda (Fase 8b): ver_horarios e agendar_reuniao só com tipo de reunião na versão", () => {
+    expect(enabledTools(["salvar_lead"])).not.toContain("ver_horarios");
+    expect(enabledTools(["salvar_lead"], { booking: true })).toEqual(["salvar_lead", "ver_horarios", "agendar_reuniao", "transferir_para_humano"]);
+    expect(parseToolInput("agendar_reuniao", { horario: "2026-12-10T13:00:00.000Z", nome: "Maria", email: "Maria@X.com" })).toMatchObject({
+      ok: true,
+      data: { email: "maria@x.com" },
+    });
+    expect(parseToolInput("agendar_reuniao", { horario: "amanhã às 10", nome: "Maria", email: null }).ok).toBe(false);
+    expect(parseToolInput("ver_horarios", { a_partir_de: "10/12/2026" }).ok).toBe(false);
+  });
+
+  it("agenda libera o link do próprio Vendzen nos guardrails", () => {
+    const g = withAgendaHost(guardrailsOf({ allowed_domains: ["clinica.com.br"] }), "https://app.vendzen.test/x");
+    expect(g.allowedDomains).toEqual(["clinica.com.br", "app.vendzen.test"]);
+    expect(withAgendaHost(g, "https://app.vendzen.test").allowedDomains).toHaveLength(2);
+    expect(withAgendaHost(g, "nada").allowedDomains).toHaveLength(2);
   });
 
   it("formulário da versão: listas por linha, domínio limpo, Sonnet 5.5 por padrão", () => {

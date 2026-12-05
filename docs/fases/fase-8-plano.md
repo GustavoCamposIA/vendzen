@@ -3,6 +3,8 @@
 - Status: **aprovado** pelo dono em 2026-12-04 ("Pode começar"). Começa pela 8a.
 - 8a feita em 2026-12-04: [ADR 0032](../adr/0032-agenda-propria.md) (o que mudou em relação a este plano) e
   [roteiro de verificação](fase-8a-verificacao.md).
+- 8b feita em 2026-12-04: [ADR 0033](../adr/0033-agenda-ia-whatsapp.md) e
+  [roteiro de verificação](fase-8b-verificacao.md).
 - Decisões do dono (2026-12-04):
   - o cliente marca pelo **link público** e pelo **agente de IA na conversa**;
   - **agenda Google completa**: lê os horários ocupados e cria o evento com o Meet;
@@ -190,4 +192,4 @@ Dividida em duas, cada uma com migrations, testes e roteiro em `docs/fases/`:
    agente. Testes com o provedor falso.
 2. Lembretes e confirmação no WhatsApp (jobs com `run_at`, anti-ban, STOP).
 3. Gatilhos novos nas automações e a reunião na linha do tempo do contato e do lead.
-4. Skill de instalação (projeto no Google Cloud), CLAUDE.md, ADR 0032 e roteiro do dono.
+4. Skill de instalação (projeto no Google Cloud), CLAUDE.md, ADR 0033 e roteiro do dono.
