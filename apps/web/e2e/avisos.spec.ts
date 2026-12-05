@@ -36,6 +36,10 @@ test.afterAll(async () => {
 
 test("aviso novo aparece no sino ao vivo e abre a conversa", async ({ page }) => {
   await signIn(page, USERS.adminB);
+  // A conexão de tempo real precisa estar aberta antes de criar o aviso (senão o sinal se perde).
+  const sse = page.waitForResponse((r) => r.url().includes("/api/realtime"));
+  await page.goto("/inicio");
+  expect((await sse).status()).toBe(200);
   const bell = page.getByRole("button", { name: /^Avisos/ });
   await expect(bell).toHaveAccessibleName("Avisos");
 

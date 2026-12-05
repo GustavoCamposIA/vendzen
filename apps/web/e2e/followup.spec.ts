@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect as baseExpect, test } from "@playwright/test";
 import { closeTestDb, getTestDb } from "@vendzen/db/testing";
 import { expectAccessible, ORG_B, signIn, USERS } from "./helpers";
 
@@ -8,10 +8,13 @@ import { expectAccessible, ORG_B, signIn, USERS } from "./helpers";
  * espera 24 h: nenhuma mensagem sai durante o teste (o worker do E2E nem pega `followup.step`).
  */
 
+// Ações de servidor recompilam no `next dev` local: folga para a primeira vez.
+const expect = baseExpect.configure({ timeout: 15_000 });
+
 const CONV_B = "00000000-0000-4000-f100-0000000000b1";
 const FLOW = "E2E Retomar proposta";
 
-test.describe.configure({ mode: "serial" });
+test.describe.configure({ mode: "serial", timeout: 90_000 });
 
 async function cleanup() {
   const db = getTestDb();
@@ -36,7 +39,9 @@ test("gerente cria, simula e ativa um fluxo de follow-up", async ({ page }) => {
   await page.getByLabel("Mensagem").fill("Oi, {{contato.primeiro_nome}}! Conseguiu ver a proposta?");
   await page.getByRole("button", { name: "Criar fluxo (pausado)" }).click();
   await page.waitForURL(/\/ia\/follow-ups\/[0-9a-f-]{36}$/);
-  await expect(page.getByText("Fluxo criado (pausado)")).toBeVisible();
+  // Nasce pausado (o aviso de sucesso pode sumir enquanto a página nova carrega).
+  await expect(page.getByRole("button", { name: "Ativar" })).toBeVisible();
+  await expect(page.getByText("Pausado", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Simular" }).click();
   await expect(page.getByText(/^Passo 1 · /)).toBeVisible();
