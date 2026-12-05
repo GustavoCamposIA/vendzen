@@ -6,6 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { PageHeader } from "@/components/app-shell/page-header";
 import { Field, FormDialog, SELECT_CLASS, SelectField } from "@/components/form";
 import { CustomFieldInputs, EmptyState, TagList } from "@/components/crm/ui";
+import { FILTER_BAR_CLASS, Initials, TableCard } from "@/components/surfaces";
 import { requireOrg } from "@/server/session";
 import { listContacts } from "@/server/services/contacts";
 import { listCustomFieldDefs, listMemberOptions, listTagCatalog, orgPrefs } from "@/server/services/crm-common";
@@ -90,7 +91,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
         }
       />
 
-      <form className="flex flex-wrap items-end gap-2" role="search" aria-label="Buscar contatos">
+      <form className={FILTER_BAR_CLASS} role="search" aria-label="Buscar contatos">
         <div className="grid gap-1">
           <label htmlFor="q" className="text-muted-foreground text-xs">
             Buscar
@@ -136,6 +137,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
       </form>
 
       {result.items.length ? (
+        <TableCard>
         <Table>
           <TableHeader>
             <TableRow>
@@ -151,11 +153,14 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
             {result.items.map((c) => (
               <TableRow key={c.id}>
                 <TableCell>
-                  <Link href={`/crm/contatos/${c.id}`} className="font-medium underline-offset-4 hover:underline">
+                  <span className="flex items-center gap-2.5">
+                  <Initials name={c.name} className="size-8" />
+                  <Link href={`/crm/contatos/${c.id}`} className="hover:text-primary font-medium underline-offset-4 hover:underline">
                     {c.name}
                   </Link>
                   {c.blocked_at ? <span className="text-destructive ml-2 text-xs">bloqueado</span> : null}
                   {c.anonymized_at ? <span className="text-muted-foreground ml-2 text-xs">anonimizado</span> : null}
+                  </span>
                 </TableCell>
                 <TableCell className="tabular-nums">{c.phone_e164 ? formatPhone(c.phone_e164) : "—"}</TableCell>
                 <TableCell className="hidden md:table-cell">{c.email ?? "—"}</TableCell>
@@ -168,6 +173,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
             ))}
           </TableBody>
         </Table>
+        </TableCard>
       ) : (
         <EmptyState title={filtered ? "Nenhum contato encontrado" : "Nenhum contato ainda"}>
           {filtered ? "Tente outra busca." : "Cadastre o primeiro ou importe uma planilha."}

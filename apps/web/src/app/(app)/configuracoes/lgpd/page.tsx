@@ -50,13 +50,13 @@ export default async function LgpdPage({ searchParams }: { searchParams: Promise
         }
       />
 
-      <nav aria-label="Quais solicitações" className="flex gap-2">
-        <Button asChild size="sm" variant={all ? "ghost" : "secondary"}>
+      <nav aria-label="Quais solicitações" className="bg-muted flex w-fit gap-0.5 rounded-lg p-0.5">
+        <Button asChild size="sm" variant={all ? "tab" : "tabActive"}>
           <Link href="/configuracoes/lgpd" aria-current={all ? undefined : "page"}>
             Em andamento
           </Link>
         </Button>
-        <Button asChild size="sm" variant={all ? "secondary" : "ghost"}>
+        <Button asChild size="sm" variant={all ? "tabActive" : "tab"}>
           <Link href="/configuracoes/lgpd?ver=todas" aria-current={all ? "page" : undefined}>
             Todas
           </Link>

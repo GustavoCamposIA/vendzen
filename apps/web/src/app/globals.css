@@ -42,6 +42,9 @@
   --color-highlight: var(--highlight);
   --color-highlight-foreground: var(--highlight-foreground);
   --color-bubble-out: var(--bubble-out);
+  --shadow-card: 0 1px 2px rgb(11 79 63 / 0.05), 0 8px 24px -12px rgb(11 79 63 / 0.18);
+  --shadow-card-hover: 0 2px 4px rgb(11 79 63 / 0.06), 0 18px 36px -14px rgb(11 79 63 / 0.3);
+  --shadow-field: 0 1px 2px rgb(11 79 63 / 0.06);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -140,6 +143,11 @@
   }
   body {
     @apply bg-background text-foreground;
+    /* Brilho suave de lima e verde no alto da página: dá profundidade sem mexer nos contrastes. */
+    background-image:
+      radial-gradient(1100px 420px at 100% -8%, color-mix(in oklab, var(--highlight) 22%, transparent), transparent 70%),
+      radial-gradient(900px 380px at 0% -10%, color-mix(in oklab, var(--chart-3) 12%, transparent), transparent 70%);
+    background-attachment: fixed;
   }
   html {
     @apply font-sans;
@@ -161,4 +169,10 @@ html [data-sonner-toaster][data-sonner-theme="light"] {
 }
 .dark .chat-wallpaper {
   background-image: url("/chat-wallpaper-dark.svg");
+}
+
+/* Pontilhado fininho (faixas de destaque e painéis vazios). */
+.bg-dots {
+  background-image: radial-gradient(color-mix(in oklab, var(--primary) 16%, transparent) 1px, transparent 1px);
+  background-size: 14px 14px;
 }

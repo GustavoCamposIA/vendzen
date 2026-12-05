@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/app-shell/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,7 @@ export default async function SecurityPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="grid gap-6">
-      <h1 className="text-2xl font-semibold">Segurança</h1>
+      <PageHeader title="Segurança" description="Verificação em duas etapas, códigos de recuperação e aparelhos confiáveis." icon="lgpd" eyebrow="Conta" />
 
       {sp.mfa === "obrigatorio" && !mfa.hasFactor ? (
         <Alert>

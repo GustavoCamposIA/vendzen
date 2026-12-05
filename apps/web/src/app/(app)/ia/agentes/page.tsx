@@ -7,8 +7,6 @@ import { EmptyState } from "@/components/crm/ui";
 import { FormDialog } from "@/components/form";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireOrg } from "@/server/session";
 import { getAiSetup, listAgents } from "@/server/services/ai";
 import { listSectors } from "@/server/services/sectors";
@@ -69,49 +67,61 @@ export default async function AgentsPage() {
       ) : null}
 
       {agents.length === 0 ? (
-        <EmptyState title="Nenhum agente ainda">Crie o primeiro com “Novo agente”.</EmptyState>
+        <EmptyState title="Nenhum agente ainda" icon={BotIcon}>Crie o primeiro com “Novo agente”.</EmptyState>
       ) : (
-        <Card>
-          <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Agente</TableHead>
-                  <TableHead>Situação</TableHead>
-                  <TableHead>Versão no ar</TableHead>
-                  <TableHead className="text-right">Números</TableHead>
-                  <TableHead className="text-right">Conversas abertas</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {agents.map((a) => (
-                  <TableRow key={a.id}>
-                    <TableCell>
-                      <Link href={`/ia/agentes/${a.id}`} className="font-medium hover:underline">
-                        {a.name}
-                      </Link>
-                      {a.description ? <span className="text-muted-foreground block text-xs">{a.description}</span> : null}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={a.status === "active" ? "default" : "secondary"}>{AI_AGENT_STATUS_LABELS[a.status]}</Badge>
-                    </TableCell>
-                    <TableCell className="text-sm">
+        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Agentes">
+          {agents.map((a) => {
+            const active = a.status === "active";
+            return (
+              <li
+                key={a.id}
+                className="bg-card shadow-card ring-border/80 hover:shadow-card-hover hover:ring-primary/30 relative flex flex-col gap-4 overflow-hidden rounded-2xl p-5 ring-1 transition-shadow"
+              >
+                <div aria-hidden className={`absolute inset-x-0 top-0 h-1 ${active ? "from-primary to-highlight bg-linear-to-r" : "bg-muted"}`} />
+                <div className="flex items-start gap-3">
+                  <span
+                    aria-hidden
+                    className={`relative flex size-12 shrink-0 items-center justify-center rounded-2xl ${active ? "from-primary to-chart-2 text-highlight bg-linear-to-br" : "bg-muted text-muted-foreground"}`}
+                  >
+                    <BotIcon className="size-6" />
+                    {active ? <span className="bg-highlight ring-card absolute -right-0.5 -bottom-0.5 size-3 rounded-full ring-2" /> : null}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <Link href={`/ia/agentes/${a.id}`} className="block truncate text-base font-semibold after:absolute after:inset-0 hover:underline">
+                      {a.name}
+                    </Link>
+                    <Badge variant={active ? "success" : "secondary"} className="mt-1">
+                      {AI_AGENT_STATUS_LABELS[a.status]}
+                    </Badge>
+                  </div>
+                </div>
+                {a.description ? <p className="text-muted-foreground line-clamp-2 text-sm">{a.description}</p> : null}
+                <dl className="mt-auto grid grid-cols-3 gap-2 border-t pt-3 text-xs">
+                  <div>
+                    <dt className="text-muted-foreground">Versão no ar</dt>
+                    <dd className="mt-0.5 truncate font-semibold">
                       {a.published_version ? (
-                        <span>
-                          v{a.published_version} <span className="text-muted-foreground font-mono text-xs">{a.model}</span>
-                        </span>
+                        <>
+                          v{a.published_version} <span className="text-muted-foreground font-mono font-normal">{a.model}</span>
+                        </>
                       ) : (
-                        <span className="text-muted-foreground">Rascunho (não publicado)</span>
+                        <span className="text-muted-foreground font-normal">Rascunho</span>
                       )}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">{Number(a.channel_count ?? 0)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{Number(a.open_conversations ?? 0)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Números</dt>
+                    <dd className="mt-0.5 text-sm font-semibold tabular-nums">{Number(a.channel_count ?? 0)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Conversas abertas</dt>
+                    <dd className="mt-0.5 text-sm font-semibold tabular-nums">{Number(a.open_conversations ?? 0)}</dd>
+                  </div>
+                </dl>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </div>
   );

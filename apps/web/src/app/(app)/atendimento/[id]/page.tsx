@@ -5,6 +5,7 @@ import { can, formatPhone, isAppError, uuidSchema } from "@vendzen/core";
 import { Field, FormDialog, SelectField } from "@/components/form";
 import { ContactPicker } from "@/components/crm/pickers";
 import { LeadStatusBadge, money } from "@/components/crm/ui";
+import { Initials } from "@/components/surfaces";
 import { InboxLayout, parseInboxSearch, type InboxSearch } from "@/components/inbox/inbox-layout";
 import { Thread } from "@/components/inbox/thread";
 import { ConversationFollowupPanel } from "@/components/followups/conversation-followup";
@@ -82,13 +83,15 @@ export default async function ConversationPage({
         aiCase={aiState.openCase}
         aiRuns={aiRuns}
       />
-      <aside aria-label="Contato" className="hidden w-72 shrink-0 overflow-y-auto border-l p-4 text-sm xl:block">
+      <aside aria-label="Contato" className="bg-muted/30 hidden w-76 shrink-0 overflow-y-auto border-l p-3 text-sm xl:block">
+        <div className="bg-card ring-border/70 flex flex-col items-center rounded-xl p-4 text-center shadow-sm ring-1">
+        <Initials name={conversation.contact_name} className="mb-2 size-14 text-base" />
         <h2 className="text-base font-semibold">
           <Link href={`/crm/contatos/${conversation.contact_id}`} className="underline-offset-4 hover:underline">
             {conversation.contact_name}
           </Link>
         </h2>
-        <dl className="text-muted-foreground mt-2 grid gap-1">
+        <dl className="text-muted-foreground mt-1 grid gap-0.5 text-xs">
           {conversation.contact_phone ? (
             <div>
               <dt className="sr-only">Telefone</dt>
@@ -107,10 +110,11 @@ export default async function ConversationPage({
           </div>
         </dl>
         {conversation.contact_blocked_at ? <p className="text-destructive mt-2">Contato bloqueado.</p> : null}
+        </div>
 
-        <section className="mt-6 grid gap-2" aria-labelledby="panel-leads">
+        <section className="bg-card ring-border/70 mt-3 grid gap-2 rounded-xl p-3 shadow-sm ring-1" aria-labelledby="panel-leads">
           <div className="flex items-center justify-between">
-            <h3 id="panel-leads" className="font-medium">
+            <h3 id="panel-leads" className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
               Leads
             </h3>
             {pipelines.length && !conversation.contact_anonymized_at ? (
@@ -143,7 +147,7 @@ export default async function ConversationPage({
           {conversation.leads.length ? (
             <ul className="grid gap-2">
               {conversation.leads.map((l) => (
-                <li key={l.id} className="rounded-md border p-2">
+                <li key={l.id} className="hover:border-primary/30 rounded-lg border p-2 transition-colors">
                   <Link href={`/crm/leads/${l.id}`} className="font-medium underline-offset-4 hover:underline">
                     {l.title}
                   </Link>
@@ -162,8 +166,8 @@ export default async function ConversationPage({
           )}
         </section>
 
-        <section className="mt-6 grid gap-2" aria-labelledby="panel-tasks">
-          <h3 id="panel-tasks" className="font-medium">
+        <section className="bg-card ring-border/70 mt-3 grid gap-2 rounded-xl p-3 shadow-sm ring-1" aria-labelledby="panel-tasks">
+          <h3 id="panel-tasks" className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
             Tarefas abertas
           </h3>
           {conversation.tasks.length ? (

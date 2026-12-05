@@ -7,8 +7,8 @@ import { startFollowupAction, stopFollowupAction } from "@/app/(app)/ia/follow-u
 export function ConversationFollowupPanel({ conversationId, data, timezone, disabled }: { conversationId: string; data: ConversationFollowup; timezone: string; disabled?: boolean }) {
   const cur = data.current;
   return (
-    <section className="mt-6 grid gap-2" aria-labelledby="panel-followup">
-      <h3 id="panel-followup" className="font-medium">
+    <section className="bg-card ring-border/70 mt-3 grid gap-2 rounded-xl p-3 shadow-sm ring-1" aria-labelledby="panel-followup">
+      <h3 id="panel-followup" className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
         Follow-up
       </h3>
       {cur ? (

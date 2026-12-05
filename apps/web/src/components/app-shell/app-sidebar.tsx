@@ -6,42 +6,16 @@ import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
   ArrowUpCircleIcon,
-  BotIcon,
-  Building2Icon,
-  CalendarCogIcon,
-  CalendarDaysIcon,
-  CalendarSyncIcon,
-  Clock3Icon,
+  BellIcon,
   ChevronRightIcon,
   ChevronsUpDownIcon,
-  LampDeskIcon,
-  BellIcon,
   HomeIcon,
-  InboxIcon,
-  KanbanSquareIcon,
-  KeyRoundIcon,
   LogOutIcon,
-  PlugIcon,
   PlusIcon,
-  ScrollTextIcon,
   ShieldCheckIcon,
   ShieldIcon,
   SproutIcon,
   UserIcon,
-  UsersIcon,
-  ContactIcon,
-  BriefcaseIcon,
-  ListTodoIcon,
-  WorkflowIcon,
-  TagsIcon,
-  NetworkIcon,
-  ZapIcon,
-  ActivityIcon,
-  WebhookIcon,
-  RepeatIcon,
-  BookOpenIcon,
-  GaugeIcon,
-  SparklesIcon,
 } from "lucide-react";
 import { can, ROLE_LABELS, type OrgRole } from "@vendzen/core";
 import {
@@ -66,38 +40,8 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar";
 import { CURRENT_PHASE, NAV, NAV_CLOSED_COOKIE } from "./nav";
+import { NAV_ICONS } from "./nav-icons";
 
-const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
-  home: HomeIcon,
-  bell: BellIcon,
-  inbox: InboxIcon,
-  kanban: KanbanSquareIcon,
-  contacts: ContactIcon,
-  companies: BriefcaseIcon,
-  tasks: ListTodoIcon,
-  pipelines: WorkflowIcon,
-  fields: TagsIcon,
-  bot: BotIcon,
-  plug: PlugIcon,
-  audit: ScrollTextIcon,
-  building: Building2Icon,
-  users: UsersIcon,
-  key: KeyRoundIcon,
-  sectors: NetworkIcon,
-  quickReplies: ZapIcon,
-  knowledge: BookOpenIcon,
-  aiOffice: LampDeskIcon,
-  followups: RepeatIcon,
-  aiRuns: ActivityIcon,
-  aiUsage: GaugeIcon,
-  aiProvider: SparklesIcon,
-  automations: WebhookIcon,
-  lgpd: ShieldCheckIcon,
-  calendar: CalendarDaysIcon,
-  bookingTypes: CalendarCogIcon,
-  availability: Clock3Icon,
-  googleCalendar: CalendarSyncIcon,
-};
 
 /** Grava os grupos fechados num cookie: o servidor já desenha a barra assim (sem piscar). */
 function saveClosed(closed: Set<string>) {
@@ -237,7 +181,7 @@ export function AppSidebar({ org, orgs, user, isPlatformAdmin, updateAvailable =
                 <SidebarGroupContent id={`nav-${g.key}`} className={groupContentClass(open)}>
                   <SidebarMenu>
                     {g.items.map((item) => {
-                      const Icon = ICONS[item.icon] ?? HomeIcon;
+                      const Icon = NAV_ICONS[item.icon] ?? HomeIcon;
                       const active = item.href === activeHref;
                       return (
                         <SidebarMenuItem key={item.href}>

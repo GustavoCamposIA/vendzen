@@ -1,4 +1,5 @@
 import { MANAGER_NOTIFICATION_KINDS, MUTABLE_NOTIFICATION_KINDS, can } from "@vendzen/core";
+import { PageHeader } from "@/components/app-shell/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireOrg } from "@/server/session";
 import { getNotificationPreferences } from "@/server/services/notifications";
@@ -13,7 +14,7 @@ export default async function NotificationPreferencesPage() {
   const kinds = MUTABLE_NOTIFICATION_KINDS.filter((k) => can(ctx.role, "automations.manage") || !MANAGER_NOTIFICATION_KINDS.includes(k));
   return (
     <div className="grid gap-6">
-      <h1 className="text-2xl font-semibold">Avisos</h1>
+      <PageHeader title="Avisos" description="Escolha quais avisos chegam para você, com som ou no navegador." icon="bell" eyebrow="Conta" />
       <Card>
         <CardHeader>
           <CardTitle>O que você recebe em {membership.name}</CardTitle>

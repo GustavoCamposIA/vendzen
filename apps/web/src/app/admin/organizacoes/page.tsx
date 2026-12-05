@@ -1,3 +1,4 @@
+import { FILTER_BAR_CLASS } from "@/components/surfaces";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -17,7 +18,7 @@ export default async function AdminOrganizations({ searchParams }: { searchParam
   return (
     <>
       <PageHeader title="Organizações" description="Suspender bloqueia o acesso de todos os membros (os dados são mantidos)." />
-      <form className="flex max-w-sm gap-2" role="search">
+      <form className={`${FILTER_BAR_CLASS} max-w-md`} role="search">
         <Input name="q" defaultValue={q} placeholder="Buscar por nome ou identificador" aria-label="Buscar organizações" />
         <Button type="submit" variant="outline">
           Buscar

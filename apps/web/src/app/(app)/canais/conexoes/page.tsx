@@ -198,7 +198,7 @@ export default async function ConnectionsPage() {
                 name="keywords"
                 rows={2}
                 defaultValue={stopKeywords.join(", ")}
-                className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 rounded-lg border px-2.5 py-2 text-sm outline-none focus-visible:ring-3"
+                className="border-input bg-card shadow-field focus-visible:border-ring focus-visible:ring-ring/50 rounded-lg border px-2.5 py-2 text-sm outline-none focus-visible:ring-3"
               />
               <div>
                 <SubmitButton size="sm">Salvar palavras</SubmitButton>

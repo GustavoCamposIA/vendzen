@@ -10,7 +10,7 @@ import { Field, FormError, SubmitButton } from "@/components/form";
 import { initialActionState } from "@/lib/action-state";
 import { createApiTokenAction } from "../../actions";
 
-const selectClass = "border-input bg-background h-9 rounded-md border px-3 text-sm";
+const selectClass = "border-input bg-card shadow-field h-9 rounded-md border px-3 text-sm";
 
 export function CreateTokenForm({ roles }: { roles: Array<{ value: string; label: string }> }) {
   const [state, action] = useActionState(createApiTokenAction, initialActionState);

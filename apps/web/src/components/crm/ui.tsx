@@ -1,3 +1,4 @@
+import { SproutIcon } from "lucide-react";
 import { formatMoney } from "@vendzen/core";
 import { Badge } from "@/components/ui/badge";
 import { Field, SelectField } from "@/components/form";
@@ -57,7 +58,7 @@ export function centsToInput(cents: string | number | null | undefined) {
 export const LEAD_STATUS_LABELS = { open: "Aberto", won: "Ganho", lost: "Perdido" } as const;
 
 export function LeadStatusBadge({ status, vocabulary }: { status: string; vocabulary?: { won: string; lost: string } }) {
-  if (status === "won") return <Badge className="bg-green-700 text-white">{vocabulary?.won ?? "Ganho"}</Badge>;
+  if (status === "won") return <Badge variant="success">{vocabulary?.won ?? "Ganho"}</Badge>;
   if (status === "lost") return <Badge variant="destructive">{vocabulary?.lost ?? "Perdido"}</Badge>;
   return <Badge variant="secondary">Aberto</Badge>;
 }
@@ -161,11 +162,25 @@ export function CustomFieldValues({ defs, values }: { defs: Def[]; values: Recor
   );
 }
 
-export function EmptyState({ title, children }: { title: string; children?: React.ReactNode }) {
+export function EmptyState({
+  title,
+  children,
+  icon: Icon = SproutIcon,
+}: {
+  title: string;
+  children?: React.ReactNode;
+  icon?: React.ComponentType<{ className?: string }>;
+}) {
   return (
-    <div className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
-      <p className="text-foreground font-medium">{title}</p>
-      {children ? <div className="mt-1">{children}</div> : null}
+    <div className="bg-card/70 text-muted-foreground border-primary/25 relative overflow-hidden rounded-xl border border-dashed px-6 py-10 text-center text-sm">
+      <div aria-hidden className="bg-dots absolute inset-0 [mask-image:radial-gradient(ellipse_at_center,black,transparent_70%)]" />
+      <div className="relative">
+        <span aria-hidden className="bg-accent text-primary shadow-card ring-primary/10 mx-auto mb-3 flex size-12 items-center justify-center rounded-2xl ring-1">
+          <Icon className="size-5" />
+        </span>
+        <p className="text-foreground text-base font-semibold">{title}</p>
+        {children ? <div className="mx-auto mt-1 max-w-md text-pretty">{children}</div> : null}
+      </div>
     </div>
   );
 }

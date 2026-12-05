@@ -101,6 +101,12 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - Recusa (`refusal`) ou `max_tokens` → passa para humano (sem fallback de modelo).
 - Resposta = um balão por parágrafo (`splitBubbles`, até 4); "respostas por hora" conta turnos, não balões. Persona livre (nome e cargo da empresa), mas o piso em `PLATFORM_RULES` fica: perguntado com sinceridade, nunca nega ser assistente virtual (ADR 0031).
 
+### Visual das telas (ADR 0037)
+- Cabeçalho **só** por `PageHeader`: ícone e grupo vêm do `NAV` (`navMatch`, `nav-icons.ts`). Tela fora da barra que pertence a outra → `EXTRA_ROUTES` em `nav.ts`.
+- Superfícies prontas em `components/surfaces.tsx`: filtros com `FILTER_BAR_CLASS`, números com `StatCard`, tabela solta em `TableCard` (ou `Card`), abas por endereço com `SegmentedLinks` ou o botão `tab`/`tabActive`, iniciais com `Initials`. Estado vazio = `EmptyState` com `icon`.
+- Sombras e brilho do fundo em token (`shadow-card`, `shadow-card-hover`, `shadow-field`, `.bg-dots`). Nada de cor fixa: selo verde = `Badge variant="success"`.
+- Agenda: contas do calendário **só** em `src/lib/calendar.ts` (puras, testadas); visões em `components/agenda/calendar-views.tsx`.
+
 ### Escritório dos agentes (Fase 7)
 - `/ia/escritorio` (ADR 0030): só leitura, permissão `ai.runs.view`, sem migration. Estado de cada agente **só** pela regra pura `officeState` (`@vendzen/core`, `escritorio.ts`); a tela desenha o que sai dela e recarrega no `until`. Execuções de teste (`is_test`) nunca contam.
 - Dados por `getAgentOffice` (`server/services/office.ts`, `withUser`; a chave de conversa só com status/preset via `asOrg`). Tempo real pelos sinais existentes (`ai_run`, `ai_alert`, `conversation`).

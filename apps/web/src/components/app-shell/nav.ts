@@ -81,3 +81,38 @@ export const NAV: NavGroup[] = [
     ],
   },
 ];
+
+export type NavMatch = { group: string | null; itemKey: string; icon: string };
+
+/** Telas fora da barra que pertencem a um item dela (detalhe do lead → Funil) ou a outro lugar. */
+const EXTRA_ROUTES: Array<{ prefix: string } & NavMatch> = [
+  { prefix: "/crm/leads", group: "crm", itemKey: "kanban", icon: "kanban" },
+  { prefix: "/conta", group: null, itemKey: "account", icon: "user" },
+  { prefix: "/criar-organizacao", group: null, itemKey: "newOrg", icon: "building" },
+  { prefix: "/admin", group: "platform", itemKey: "admin", icon: "shield" },
+];
+
+/**
+ * Item da navegação de um endereço (o de `href` mais longo que casa): dá o ícone e o grupo do
+ * cabeçalho da página e do caminho no topo. Puro: não confere permissão nem fase.
+ */
+export function navMatch(pathname: string): NavMatch | null {
+  const hit = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  let best: NavMatch | null = null;
+  let len = 0;
+  for (const g of NAV) {
+    for (const i of g.items) {
+      if (hit(i.href) && i.href.length > len) {
+        best = { group: g.key === "home" ? null : g.key, itemKey: i.key, icon: i.icon };
+        len = i.href.length;
+      }
+    }
+  }
+  for (const r of EXTRA_ROUTES) {
+    if (hit(r.prefix) && r.prefix.length > len) {
+      best = { group: r.group, itemKey: r.itemKey, icon: r.icon };
+      len = r.prefix.length;
+    }
+  }
+  return best;
+}

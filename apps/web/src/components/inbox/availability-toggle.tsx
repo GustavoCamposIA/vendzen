@@ -34,7 +34,7 @@ export function AvailabilityToggle({ status }: { status: string }) {
             router.refresh();
           });
         }}
-        className="border-input bg-background h-7 flex-1 rounded-md border px-2 text-sm"
+        className="border-input bg-card shadow-field h-7 flex-1 rounded-md border px-2 text-sm"
         title="Só quem está Disponível recebe conversas da distribuição automática"
       >
         {AVAILABILITY_STATUSES.map((s) => (

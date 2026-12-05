@@ -43,12 +43,12 @@ export function TaskList({
 }) {
   if (!tasks.length) return <p className="text-muted-foreground text-sm">Nenhuma tarefa.</p>;
   return (
-    <ul className="divide-y">
+    <ul className="divide-border/70 divide-y">
       {tasks.map((t) => {
         const done = t.status === "done";
         const due = done ? "none" : dueState(t.due_at, timezone);
         return (
-          <li key={t.id} className="flex items-start gap-3 py-2">
+          <li key={t.id} className="hover:bg-muted/40 -mx-2 flex items-start gap-3 rounded-lg px-2 py-2.5 transition-colors">
             <form action={toggleTaskAction}>
               <input type="hidden" name="id" value={t.id} />
               <input type="hidden" name="done" value={done ? "false" : "true"} />
@@ -57,7 +57,7 @@ export function TaskList({
                 type="submit"
                 variant="outline"
                 size="icon"
-                className={`size-5 rounded-full ${done ? "bg-green-600 text-white" : ""}`}
+                className={`size-5 rounded-full ${done ? "bg-primary text-primary-foreground border-primary" : "hover:border-primary"}`}
                 disabled={!canWrite}
                 aria-label={done ? `Reabrir: ${t.title}` : `Concluir: ${t.title}`}
               >

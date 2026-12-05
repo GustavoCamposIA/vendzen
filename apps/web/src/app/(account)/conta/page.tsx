@@ -1,5 +1,6 @@
 import { withUser } from "@vendzen/db";
 import { ROLE_LABELS } from "@vendzen/core";
+import { PageHeader } from "@/components/app-shell/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getMemberships, requireUser } from "@/server/session";
@@ -19,7 +20,7 @@ export default async function AccountPage() {
 
   return (
     <div className="grid gap-6">
-      <h1 className="text-2xl font-semibold">Minha conta</h1>
+      <PageHeader title="Minha conta" description="Seu perfil e as organizações em que você trabalha." icon="user" eyebrow="Conta" />
       <Card>
         <CardHeader>
           <CardTitle>Perfil</CardTitle>

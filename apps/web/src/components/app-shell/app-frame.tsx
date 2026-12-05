@@ -9,6 +9,7 @@ import type { OrgSession } from "@/server/session";
 import { signOutAction } from "@/app/(auth)/actions";
 import { switchOrganizationAction } from "@/app/(account)/actions";
 import { hasPendingUpdate } from "@/server/services/updates";
+import { HeaderCrumbs } from "@/components/app-shell/page-header";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { getNotificationPreferences, unreadNotificationCount } from "@/server/services/notifications";
 
@@ -40,17 +41,17 @@ export async function AppFrame({ session, children }: { session: OrgSession; chi
           signOut={signOutAction}
         />
         <SidebarInset>
-          <header className="bg-card/70 sticky top-0 z-10 flex h-12 items-center gap-2 border-b px-4 backdrop-blur">
+          <header className="bg-card/75 sticky top-0 z-10 flex h-13 items-center gap-2 border-b border-border/70 px-4 shadow-[0_1px_0_rgb(255_255_255/0.6)_inset] backdrop-blur-md">
             <SidebarTrigger aria-label="Abrir/fechar menu" />
             <Separator orientation="vertical" className="h-4" />
-            <span className="text-muted-foreground text-sm">{session.membership.name}</span>
+            <HeaderCrumbs orgName={session.membership.name} />
             <div className="ml-auto">
               <NotificationBell initialUnread={unread} sound={prefs.sound} browser={prefs.browser} />
             </div>
           </header>
           <AiAlerts ctx={session.ctx} />
           {/* Telas de trabalho (inbox) marcam `data-full-width` e ocupam a largura toda. */}
-          <div className="mx-auto grid w-full max-w-6xl gap-6 p-6 has-[[data-full-width]]:max-w-none has-[[data-full-width]]:p-2">{children}</div>
+          <div className="mx-auto grid w-full max-w-6xl gap-6 p-6 pb-12 has-[[data-full-width]]:max-w-none has-[[data-full-width]]:p-2 lg:px-8">{children}</div>
         </SidebarInset>
       </SidebarProvider>
     </RealtimeProvider>

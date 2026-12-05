@@ -124,7 +124,7 @@ export function Field({ label, name, state, hint, id, ...props }: FieldProps) {
 }
 
 export const SELECT_CLASS =
-  "border-input bg-background h-8 w-full rounded-lg border px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive disabled:opacity-50";
+  "border-input bg-card shadow-field h-8 w-full rounded-lg border px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive disabled:opacity-50";
 
 /** <select> nativo com rótulo (acessível e leve). */
 export function SelectField({

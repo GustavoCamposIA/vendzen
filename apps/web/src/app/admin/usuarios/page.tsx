@@ -1,3 +1,4 @@
+import { FILTER_BAR_CLASS } from "@/components/surfaces";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -19,7 +20,7 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
         title="Usuários"
         description="Contas da instalação. Platform admins são concedidos só pela linha de comando (pnpm admin:grant)."
       />
-      <form className="flex max-w-sm gap-2" role="search">
+      <form className={`${FILTER_BAR_CLASS} max-w-md`} role="search">
         <Input name="q" defaultValue={q} placeholder="Buscar por nome ou e-mail" aria-label="Buscar usuários" />
         <Button type="submit" variant="outline">
           Buscar

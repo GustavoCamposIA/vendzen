@@ -82,6 +82,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
       </div>
       <PageHeader
         title={contact.name}
+        avatarName={contact.name}
         description={`Origem: ${contact.source} · desde ${formatDateTime(contact.created_at, prefs.timezone)}`}
         actions={
           canWrite && pipelines.length ? (

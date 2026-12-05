@@ -18,6 +18,12 @@ const badgeVariants = cva(
         ghost:
           "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
         link: "text-primary underline-offset-4 hover:underline",
+        /** Situação boa (ativo, ganho, pronto): lima da marca. */
+        success: "bg-highlight/75 text-highlight-foreground [a]:hover:bg-highlight",
+        /** Atenção (pausado, aguardando). */
+        warning: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100",
+        /** Informação neutra com cor (teste, rascunho). */
+        info: "bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-100",
       },
     },
     defaultVariants: {

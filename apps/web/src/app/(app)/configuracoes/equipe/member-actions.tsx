@@ -45,7 +45,7 @@ export function MemberActions({ memberId, role, status, isSelf, canManage, roles
               id={`role-${memberId}`}
               name="role"
               defaultValue={role}
-              className="border-input bg-background h-8 rounded-md border px-2 text-sm"
+              className="border-input bg-card shadow-field h-8 rounded-md border px-2 text-sm"
               onChange={(e) => e.currentTarget.form?.requestSubmit()}
             >
               {roles.map((r) => (

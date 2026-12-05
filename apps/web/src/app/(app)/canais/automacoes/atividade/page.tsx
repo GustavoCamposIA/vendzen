@@ -53,13 +53,13 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
   return (
     <div className="grid gap-4">
       <RealtimeRefresh kinds={["automation", "capture"]} />
-      <nav aria-label="Tipo de atividade" className="flex gap-2">
-        <Button asChild size="sm" variant={tab === "execucoes" ? "secondary" : "ghost"}>
+      <nav aria-label="Tipo de atividade" className="bg-muted flex w-fit gap-0.5 rounded-lg p-0.5">
+        <Button asChild size="sm" variant={tab === "execucoes" ? "tabActive" : "tab"}>
           <Link href={href({}, { aba: "execucoes" })} aria-current={tab === "execucoes" ? "page" : undefined}>
             Execuções
           </Link>
         </Button>
-        <Button asChild size="sm" variant={tab === "recebidos" ? "secondary" : "ghost"}>
+        <Button asChild size="sm" variant={tab === "recebidos" ? "tabActive" : "tab"}>
           <Link href={href({}, { aba: "recebidos" })} aria-current={tab === "recebidos" ? "page" : undefined}>
             Recebidos
           </Link>
@@ -87,7 +87,7 @@ async function Runs({ ctx, sp, fmt }: { ctx: RequestCtx; sp: Search; fmt: Intl.D
               <label className="sr-only" htmlFor="f-regra">
                 Automação
               </label>
-              <select id="f-regra" name="regra" defaultValue={sp.regra ?? ""} className="border-input bg-background h-8 rounded-md border px-2 text-sm">
+              <select id="f-regra" name="regra" defaultValue={sp.regra ?? ""} className="border-input bg-card shadow-field h-8 rounded-md border px-2 text-sm">
                 <option value="">Todas as automações</option>
                 {rules.map((r) => (
                   <option key={r.id} value={r.id}>
@@ -98,7 +98,7 @@ async function Runs({ ctx, sp, fmt }: { ctx: RequestCtx; sp: Search; fmt: Intl.D
               <label className="sr-only" htmlFor="f-status">
                 Situação
               </label>
-              <select id="f-status" name="status" defaultValue={sp.status ?? ""} className="border-input bg-background h-8 rounded-md border px-2 text-sm">
+              <select id="f-status" name="status" defaultValue={sp.status ?? ""} className="border-input bg-card shadow-field h-8 rounded-md border px-2 text-sm">
                 <option value="">Qualquer situação</option>
                 {Object.entries(AUTOMATION_RUN_STATUS_LABELS).map(([v, l]) => (
                   <option key={v} value={v}>
@@ -235,7 +235,7 @@ async function Captures({ ctx, sp, timezone }: { ctx: RequestCtx; sp: Search; ti
             <label className="sr-only" htmlFor="f-fonte">
               Fonte
             </label>
-            <select id="f-fonte" name="fonte" defaultValue={sp.fonte ?? ""} className="border-input bg-background h-8 rounded-md border px-2 text-sm">
+            <select id="f-fonte" name="fonte" defaultValue={sp.fonte ?? ""} className="border-input bg-card shadow-field h-8 rounded-md border px-2 text-sm">
               <option value="">Todas as fontes</option>
               {sources.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -246,7 +246,7 @@ async function Captures({ ctx, sp, timezone }: { ctx: RequestCtx; sp: Search; ti
             <label className="sr-only" htmlFor="f-cstatus">
               Situação
             </label>
-            <select id="f-cstatus" name="status" defaultValue={sp.status ?? ""} className="border-input bg-background h-8 rounded-md border px-2 text-sm">
+            <select id="f-cstatus" name="status" defaultValue={sp.status ?? ""} className="border-input bg-card shadow-field h-8 rounded-md border px-2 text-sm">
               <option value="">Qualquer situação</option>
               <option value="processado">Processado</option>
               <option value="ignorado">Ignorado</option>

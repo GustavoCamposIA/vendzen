@@ -62,7 +62,7 @@ export function TestChat({ agentId, versions }: { agentId: string; versions: { i
           id="test-version"
           value={versionId}
           onChange={(e) => setVersionId(e.target.value)}
-          className="border-input bg-background h-8 rounded-lg border px-2.5 text-sm"
+          className="border-input bg-card shadow-field h-8 rounded-lg border px-2.5 text-sm"
         >
           {versions.map((v) => (
             <option key={v.id} value={v.id}>

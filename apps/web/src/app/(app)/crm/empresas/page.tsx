@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { PlusIcon } from "lucide-react";
+import { Building2Icon, PlusIcon } from "lucide-react";
 import { can, formatCnpj, formatPhone } from "@vendzen/core";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { Field, FormDialog, SELECT_CLASS } from "@/components/form";
 import { CompanyFields } from "@/components/crm/company-fields";
+import { FILTER_BAR_CLASS, TableCard } from "@/components/surfaces";
 import { CustomFieldInputs, EmptyState, TagList } from "@/components/crm/ui";
 import { requireOrg } from "@/server/session";
 import { listCompanies } from "@/server/services/companies";
@@ -51,7 +52,7 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
           ) : null
         }
       />
-      <form className="flex items-end gap-2" role="search" aria-label="Buscar empresas">
+      <form className={FILTER_BAR_CLASS} role="search" aria-label="Buscar empresas">
         <div className="grid gap-1">
           <label htmlFor="q" className="text-muted-foreground text-xs">
             Buscar
@@ -63,6 +64,7 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
         </Button>
       </form>
       {result.items.length ? (
+        <TableCard>
         <Table>
           <TableHeader>
             <TableRow>
@@ -77,10 +79,15 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
             {result.items.map((c) => (
               <TableRow key={c.id}>
                 <TableCell>
-                  <Link href={`/crm/empresas/${c.id}`} className="font-medium underline-offset-4 hover:underline">
+                  <span className="flex items-center gap-2.5">
+                  <span aria-hidden className="bg-accent text-primary flex size-8 shrink-0 items-center justify-center rounded-lg"><Building2Icon className="size-4" /></span>
+                  <span>
+                  <Link href={`/crm/empresas/${c.id}`} className="hover:text-primary font-medium underline-offset-4 hover:underline">
                     {c.name}
                   </Link>
                   {c.legal_name && c.legal_name !== c.name ? <p className="text-muted-foreground text-xs">{c.legal_name}</p> : null}
+                  </span>
+                  </span>
                 </TableCell>
                 <TableCell className="tabular-nums">{c.cnpj ? formatCnpj(c.cnpj) : "—"}</TableCell>
                 <TableCell className="hidden md:table-cell">{c.phone_e164 ? formatPhone(c.phone_e164) : "—"}</TableCell>
@@ -92,6 +99,7 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
             ))}
           </TableBody>
         </Table>
+        </TableCard>
       ) : (
         <EmptyState title={sp.q ? "Nenhuma empresa encontrada" : "Nenhuma empresa ainda"} />
       )}

@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { ClockIcon } from "lucide-react";
+import { ClockIcon, InboxIcon } from "lucide-react";
 import { can, CONVERSATION_SCOPES, formatPhone, type ConversationFilters } from "@vendzen/core";
 import { AvailabilityToggle } from "@/components/inbox/availability-toggle";
 import { InboxFilters } from "@/components/inbox/inbox-filters";
 import { RealtimeRefresh } from "@/components/realtime";
+import { Initials, SegmentedLinks } from "@/components/surfaces";
 import { Button } from "@/components/ui/button";
 import { formatChatTime, formatWaiting, waitingMinutes } from "@/lib/datetime";
 import type { RequestCtx } from "@/server/context";
@@ -94,23 +95,22 @@ export async function InboxLayout({
   const linkTo = (id: string) => hrefFor(`/atendimento/${id}`, filters, {});
 
   return (
-    <div data-full-width className="bg-card grid h-[calc(100dvh-4rem)] min-h-[480px] overflow-hidden rounded-lg border md:grid-cols-[340px_1fr]">
+    <div data-full-width className="bg-card shadow-card ring-border/80 grid h-[calc(100dvh-4.25rem)] min-h-[480px] overflow-hidden rounded-xl ring-1 md:grid-cols-[350px_1fr]">
       <RealtimeRefresh kinds={["conversation", "message", "availability"]} />
       <aside
         aria-label="Conversas"
         className={`flex min-h-0 flex-col border-r ${activeId ? "hidden md:flex" : "flex"}`}
       >
-        <div className="grid gap-2 border-b p-3">
+        <div className="bg-muted/30 grid gap-2 border-b p-3">
           {availability ? <AvailabilityToggle status={availability} /> : null}
-          <nav aria-label="De quem" className="flex gap-1">
-            {CONVERSATION_SCOPES.map((s) => (
-              <Button key={s} asChild size="sm" variant={filters.scope === s ? "secondary" : "ghost"} className="flex-1 px-2">
-                <Link href={hrefFor(base, filters, { scope: s === "all" ? undefined : s, cursor: undefined })} aria-current={filters.scope === s ? "page" : undefined}>
-                  {SCOPE_LABELS[s]}
-                </Link>
-              </Button>
-            ))}
-          </nav>
+          <SegmentedLinks
+            label="De quem"
+            items={CONVERSATION_SCOPES.map((s) => ({
+              href: hrefFor(base, filters, { scope: s === "all" ? undefined : s, cursor: undefined }),
+              label: SCOPE_LABELS[s],
+              active: filters.scope === s,
+            }))}
+          />
           <InboxFilters
             base={base}
             scope={filters.scope}
@@ -127,7 +127,10 @@ export async function InboxLayout({
         </div>
         <ul className="min-h-0 flex-1 overflow-y-auto" aria-label="Lista de conversas">
           {items.length === 0 ? (
-            <li className="text-muted-foreground p-6 text-center text-sm">Nenhuma conversa por aqui.</li>
+            <li className="text-muted-foreground flex flex-col items-center gap-2 p-8 text-center text-sm">
+              <InboxIcon aria-hidden className="text-primary/60 size-8" />
+              Nenhuma conversa por aqui.
+            </li>
           ) : (
             items.map((c) => {
               const active = c.id === activeId;
@@ -136,10 +139,12 @@ export async function InboxLayout({
                   <Link
                     href={linkTo(c.id)}
                     aria-current={active ? "page" : undefined}
-                    className={`hover:bg-muted/40 focus-visible:ring-ring/50 grid gap-0.5 border-b border-l-4 px-3 py-2.5 outline-none focus-visible:ring-3 ${
+                    className={`hover:bg-muted/40 focus-visible:ring-ring/50 flex gap-3 border-b border-l-4 px-3 py-3 outline-none focus-visible:ring-3 ${
                       active ? "bg-highlight/30 border-l-primary" : "border-l-transparent"
                     }`}
                   >
+                    <Initials name={c.contact_name} className="mt-0.5" />
+                    <span className="grid min-w-0 flex-1 gap-0.5">
                     <span className="flex items-baseline justify-between gap-2">
                       <span className={`truncate ${c.unread_count > 0 ? "font-semibold" : "font-medium"}`}>{c.contact_name}</span>
                       <span className="text-muted-foreground shrink-0 text-xs">
@@ -181,6 +186,7 @@ export async function InboxLayout({
                           {formatWaiting(c.awaiting_since)}
                         </span>
                       ) : null}
+                    </span>
                     </span>
                   </Link>
                 </li>

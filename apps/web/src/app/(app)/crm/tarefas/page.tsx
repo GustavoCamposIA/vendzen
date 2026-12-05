@@ -46,22 +46,22 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     <div className="grid gap-4">
       <PageHeader title="Tarefas" description="Follow-ups da equipe. Tarefas recorrentes geram a próxima ao serem concluídas." />
       <div className="flex flex-wrap items-center gap-4">
-        <nav aria-label="De quem" className="flex gap-1">
+        <nav aria-label="De quem" className="bg-muted flex w-fit gap-0.5 rounded-lg p-0.5">
           {SCOPES.map((s) => (
-            <Button key={s.value} asChild size="sm" variant={scope === s.value ? "secondary" : "ghost"}>
+            <Button key={s.value} asChild size="sm" variant={scope === s.value ? "tabActive" : "tab"}>
               <Link href={href(s.value, status)} aria-current={scope === s.value ? "page" : undefined}>
                 {s.label}
               </Link>
             </Button>
           ))}
         </nav>
-        <nav aria-label="Situação" className="flex gap-1">
-          <Button asChild size="sm" variant={status === "open" ? "secondary" : "ghost"}>
+        <nav aria-label="Situação" className="bg-muted flex w-fit gap-0.5 rounded-lg p-0.5">
+          <Button asChild size="sm" variant={status === "open" ? "tabActive" : "tab"}>
             <Link href={href(scope, "open")} aria-current={status === "open" ? "page" : undefined}>
               Abertas
             </Link>
           </Button>
-          <Button asChild size="sm" variant={status === "done" ? "secondary" : "ghost"}>
+          <Button asChild size="sm" variant={status === "done" ? "tabActive" : "tab"}>
             <Link href={href(scope, "done")} aria-current={status === "done" ? "page" : undefined}>
               Concluídas
             </Link>

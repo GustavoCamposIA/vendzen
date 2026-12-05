@@ -31,7 +31,7 @@ export function SectionTabs() {
           aria-current={active(t.href) ? "page" : undefined}
           className={cn(
             "rounded-md px-3 py-1 text-sm font-medium transition-colors",
-            active(t.href) ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+            active(t.href) ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
           )}
         >
           {t.label}

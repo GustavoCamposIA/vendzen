@@ -20,7 +20,7 @@ export function InviteForm({ roles }: { roles: Array<{ value: string; label: str
         <Field label="E-mail" name="email" type="email" required state={state} />
         <div className="grid gap-1.5">
           <Label htmlFor="f-role">Papel</Label>
-          <select id="f-role" name="role" defaultValue="agent" className="border-input bg-background h-9 rounded-md border px-3 text-sm">
+          <select id="f-role" name="role" defaultValue="agent" className="border-input bg-card shadow-field h-9 rounded-md border px-3 text-sm">
             {roles.map((r) => (
               <option key={r.value} value={r.value}>
                 {r.label}

@@ -5,6 +5,7 @@ import { RUN_VARIANT } from "@/components/ai/run-status";
 import { EmptyState } from "@/components/crm/ui";
 import { SELECT_CLASS } from "@/components/form";
 import { RealtimeRefresh } from "@/components/realtime";
+import { FILTER_BAR_CLASS } from "@/components/surfaces";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -39,7 +40,7 @@ export default async function RunsPage({ searchParams }: { searchParams: Promise
         title="Execuções da IA"
         description="Cada vez que o agente pensa numa conversa vira uma execução: o que ele viu, as ferramentas que usou, os guardrails e quanto custou. Os passos ficam guardados por 90 dias."
       />
-      <form className="flex flex-wrap items-end gap-3" method="get">
+      <form className={FILTER_BAR_CLASS} method="get">
         <label className="grid gap-1 text-sm">
           <span className="font-medium">Agente</span>
           <select name="agent_id" defaultValue={sp.agent_id ?? ""} className={SELECT_CLASS}>

@@ -43,7 +43,7 @@ export function OrgSettingsForm({ org, editable }: { org: Org; editable: boolean
             id="f-timezone"
             name="timezone"
             defaultValue={org.timezone}
-            className="border-input bg-background h-9 rounded-md border px-3 text-sm"
+            className="border-input bg-card shadow-field h-9 rounded-md border px-3 text-sm"
           >
             {(TIMEZONES.includes(org.timezone) ? TIMEZONES : [org.timezone, ...TIMEZONES]).map((tz) => (
               <option key={tz} value={tz}>

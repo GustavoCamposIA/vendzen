@@ -224,12 +224,14 @@ export function Kanban({ stages, leads, lossReasons, vocabulary, canWrite, curre
   return (
     <>
       <RealtimeRefresh kinds={["lead"]} paused={Boolean(dragging)} />
-      <div className="text-muted-foreground flex flex-wrap gap-x-6 gap-y-1 text-sm">
-        <span>
-          Em aberto: <strong className="text-foreground">{money(openTotal, currency)}</strong>
+      <div className="text-muted-foreground flex flex-wrap gap-3 text-sm">
+        <span className="bg-card shadow-card ring-border/80 flex items-center gap-2 rounded-xl px-4 py-2 ring-1">
+          <span aria-hidden className="bg-primary size-2 rounded-full" />
+          Em aberto: <strong className="text-foreground text-base tabular-nums">{money(openTotal, currency)}</strong>
         </span>
-        <span title="Soma de cada etapa × probabilidade de ganho">
-          Previsão ponderada: <strong className="text-foreground">{money(weighted, currency)}</strong>
+        <span className="bg-card shadow-card ring-border/80 flex items-center gap-2 rounded-xl px-4 py-2 ring-1" title="Soma de cada etapa × probabilidade de ganho">
+          <span aria-hidden className="bg-chart-3 size-2 rounded-full" />
+          Previsão ponderada: <strong className="text-foreground text-base tabular-nums">{money(weighted, currency)}</strong>
         </span>
       </div>
       <DndContext
@@ -306,13 +308,14 @@ function Column({
     <section
       role="listitem"
       aria-label={`${stage.name}: ${count}`}
-      className={`bg-muted/40 flex w-72 shrink-0 flex-col rounded-xl border ${isOver ? "ring-primary/40 ring-2" : ""}`}
+      className={`bg-card/60 ring-border/80 flex w-72 shrink-0 flex-col overflow-hidden rounded-2xl shadow-sm ring-1 backdrop-blur transition-shadow ${isOver ? "ring-primary/50 shadow-card-hover ring-2" : ""}`}
     >
-      <header className="border-b px-3 py-2">
+      <div aria-hidden className={`h-1 ${colorOf(stage.color).dot}`} />
+      <header className="bg-card/80 border-b px-3 py-2.5">
         <div className="flex items-center gap-2">
           <span className={`size-2 rounded-full ${colorOf(stage.color).dot}`} aria-hidden />
           <h2 className="truncate text-sm font-semibold">{stage.name}</h2>
-          <span className="text-muted-foreground ml-auto text-xs tabular-nums">{count}</span>
+          <span className="bg-muted text-muted-foreground ml-auto rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums">{count}</span>
         </div>
         <p className="text-muted-foreground mt-0.5 text-xs tabular-nums">
           {money(sum, currency)}
@@ -378,7 +381,7 @@ function Card({
 }) {
   const due = dueState(lead.next_task_at, timezone);
   return (
-    <article className={`bg-card rounded-lg border p-3 text-sm shadow-xs ${overlay ? "rotate-2 shadow-lg" : ""}`}>
+    <article className={`bg-card border-border/70 hover:border-primary/30 hover:shadow-card rounded-xl border p-3 text-sm shadow-sm transition-shadow ${overlay ? "shadow-card-hover rotate-2" : ""}`}>
       <div className="flex items-start justify-between gap-2">
         <Link href={`/crm/leads/${lead.id}`} className="font-medium hover:underline" draggable={false}>
           {lead.title}
@@ -390,7 +393,7 @@ function Card({
         {lead.company_name ? ` · ${lead.company_name}` : ""}
       </p>
       <div className="mt-2 flex items-center justify-between gap-2">
-        <span className="font-medium tabular-nums">{money(lead.value_cents, lead.currency || currency)}</span>
+        <span className="text-primary font-semibold tabular-nums">{money(lead.value_cents, lead.currency || currency)}</span>
         <span className="text-muted-foreground flex items-center gap-1 text-xs">
           <UserIcon className="size-3" aria-hidden />
           {lead.owner_name?.split(" ")[0] ?? "Sem dono"}

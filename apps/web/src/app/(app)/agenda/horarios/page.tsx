@@ -42,7 +42,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
           <label htmlFor="horarios-pessoa" className="text-muted-foreground text-sm">
             De quem
           </label>
-          <select id="horarios-pessoa" name="pessoa" defaultValue={schedule.userId} className="border-input bg-background h-8 rounded-lg border px-2.5 text-sm">
+          <select id="horarios-pessoa" name="pessoa" defaultValue={schedule.userId} className="border-input bg-card shadow-field h-8 rounded-lg border px-2.5 text-sm">
             {members.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.id === ctx.userId ? `${m.name} (eu)` : m.name}
@@ -65,7 +65,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
               <label htmlFor="f-timezone" className="text-sm font-medium">
                 Fuso horário
               </label>
-              <select id="f-timezone" name="timezone" defaultValue={schedule.timezone} className="border-input bg-background mt-1.5 h-8 w-full rounded-lg border px-2.5 text-sm">
+              <select id="f-timezone" name="timezone" defaultValue={schedule.timezone} className="border-input bg-card shadow-field mt-1.5 h-8 w-full rounded-lg border px-2.5 text-sm">
                 {zones.map((z) => (
                   <option key={z} value={z}>
                     {z}

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { Field, FormDialog, SELECT_CLASS, SelectField } from "@/components/form";
 import { CompanyPicker, ContactPicker } from "@/components/crm/pickers";
+import { FILTER_BAR_CLASS, SegmentedLinks } from "@/components/surfaces";
 import { requireOrg } from "@/server/session";
 import { listMemberOptions, listTagCatalog, orgPrefs } from "@/server/services/crm-common";
 import { getBoard, listPipelines } from "@/server/services/pipelines";
@@ -110,18 +111,14 @@ export default async function BoardPage({
       />
 
       {pipelines.length > 1 ? (
-        <nav aria-label="Funis" className="flex flex-wrap gap-1">
-          {pipelines.map((p) => (
-            <Button key={p.id} asChild size="sm" variant={p.id === pipeline.id ? "secondary" : "ghost"}>
-              <Link href={`/crm/funil/${p.slug}`} aria-current={p.id === pipeline.id ? "page" : undefined}>
-                {p.name}
-              </Link>
-            </Button>
-          ))}
-        </nav>
+        <SegmentedLinks
+          label="Funis"
+          className="w-fit max-w-full overflow-x-auto"
+          items={pipelines.map((p) => ({ href: `/crm/funil/${p.slug}`, label: p.name, active: p.id === pipeline.id }))}
+        />
       ) : null}
 
-      <form className="flex flex-wrap items-end gap-2" role="search" aria-label="Filtrar o quadro">
+      <form className={FILTER_BAR_CLASS} role="search" aria-label="Filtrar o quadro">
         <div className="grid gap-1">
           <label htmlFor="q" className="text-muted-foreground text-xs">
             Buscar
