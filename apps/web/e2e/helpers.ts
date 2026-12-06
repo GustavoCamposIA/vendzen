@@ -27,6 +27,13 @@ export async function signIn(page: Page, email: string) {
 
 /** Falha se a página tiver violações de acessibilidade sérias ou críticas. */
 export async function expectAccessible(page: Page) {
+  // Aviso (toast) entrando ou saindo fica meio transparente e o axe mede um contraste que ninguém vê:
+  // espera cada um ficar parado (opacidade 0 ou 1) antes de medir.
+  await page.waitForFunction(
+    () => [...document.querySelectorAll("[data-sonner-toast]")].every((t) => ["0", "1"].includes(getComputedStyle(t).opacity)),
+    null,
+    { timeout: 5_000 },
+  );
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
   const serious = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
   // Mostra os elementos que falharam para o erro ser acionável.
