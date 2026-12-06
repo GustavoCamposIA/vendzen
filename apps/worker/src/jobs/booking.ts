@@ -1,6 +1,7 @@
 import { GoogleError, type GoogleCalendarClient, type GoogleEventInput } from "@vendzen/channels";
 import {
   bookingLocationLine,
+  bookingManageAction,
   bookingWhatsappText,
   buildIcs,
   hostEmail,
@@ -81,6 +82,7 @@ async function loadBooking(trx: Tx, org: string, id: string) {
       "t.whatsapp_notices",
       "t.remind_day_before",
       "t.remind_hour_before",
+      "t.public_page",
       "o.name as org_name",
       "p.full_name as host_name",
       "p.email as host_email",
@@ -120,7 +122,7 @@ function eventInput(b: Loaded): GoogleEventInput {
     `Reunião com ${b.invitee_name}${b.invitee_phone ? ` · WhatsApp ${b.invitee_phone}` : ""}`,
     ...answersOf(b).map((a) => `${a.label}: ${a.value}`),
     "",
-    `Remarcar ou cancelar: ${manageUrlFor(b.id)}`,
+    `${b.public_page ? "Remarcar ou cancelar" : "Cancelar (outro horário pelo WhatsApp)"}: ${manageUrlFor(b.id)}`,
   ];
   return {
     bookingId: b.id,
@@ -209,6 +211,7 @@ function mailData(b: Loaded): BookingMailData {
     locationValue: b.location_value,
     meetUrl: b.meet_url,
     manageUrl: b.status === "agendada" ? manageUrlFor(b.id) : null,
+    rescheduleByChat: !b.public_page,
     note: b.email_note,
     cancelReason: b.cancel_reason,
   };
@@ -256,7 +259,7 @@ async function sendNotices(orgId: string, id: string): Promise<void> {
         subject: m.subject,
         text: m.text,
         replyTo: b.host_email,
-        action: d.manageUrl ? { label: "Remarcar ou cancelar", url: d.manageUrl } : undefined,
+        action: d.manageUrl ? { label: bookingManageAction(d), url: d.manageUrl } : undefined,
         ics: ics({ name: b.invitee_name, email: b.invitee_email }),
       });
     }

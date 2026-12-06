@@ -90,6 +90,7 @@ async function eventTypeInput(form: FormData, previousId?: string) {
       whatsapp_notices: form.get("whatsapp_notices") === "on",
       remind_day_before: form.get("remind_day_before") === "on",
       remind_hour_before: form.get("remind_hour_before") === "on",
+      public_page: form.get("public_page") === "on",
       status: str(form, "status") === "pausado" ? "pausado" : "ativo",
     },
   };

@@ -11,6 +11,7 @@ import { expectAccessible, ORG_B, signIn, USERS } from "./helpers";
  */
 
 const EMAIL = "e2e.agenda@exemplo.test";
+const TYPE_B = "00000000-0000-4000-8a00-0000000000b1";
 
 async function cleanup() {
   const db = getTestDb();
@@ -21,6 +22,8 @@ async function cleanup() {
   if (ids.length) await db.deleteFrom("bookings").where("id", "in", ids).execute();
   // Com o worker ligado, o job liga a reunião ao CRM e cria o contato: some junto.
   await db.deleteFrom("contacts").where("organization_id", "=", ORG_B).where("email", "=", EMAIL).execute();
+  // Fase 8d: o teste desliga a página pública do tipo do seed; volta ao normal.
+  await db.updateTable("booking_event_types").set({ public_page: true }).where("id", "=", TYPE_B).execute();
 }
 
 test.describe.configure({ mode: "serial" });
@@ -86,6 +89,34 @@ test("gerente vê a reunião na agenda da equipe", async ({ page }) => {
   await expect(page.getByText(EMAIL)).toBeVisible();
   await expect(page.getByRole("button", { name: "Remarcar" })).toBeVisible();
   await expectAccessible(page);
+});
+
+test("só pelo agente (Fase 8d): gerente desliga a página; ela some e o link do e-mail só cancela", async ({ page, browser }) => {
+  await signIn(page, USERS.managerB);
+  await page.goto("/agenda/tipos");
+  const card = page.locator("[data-slot=card]").filter({ hasText: "Conversa inicial" });
+  await card.getByRole("button", { name: "Editar" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Página pública de agendamento").uncheck();
+  await dialog.getByRole("button", { name: "Salvar" }).click();
+  await expect(card.getByText("Só pelo agente")).toBeVisible();
+  await expect(card.getByText("Sem página pública: o agente de IA marca na conversa.")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Copiar link" })).toHaveCount(0);
+  await expectAccessible(page);
+
+  // Sem login: a página pública não existe mais e a API recusa marcar.
+  const anon = await browser.newPage();
+  const res = await anon.goto("/agendar/imobiliaria-horizonte/conversa");
+  expect(res?.status()).toBe(404);
+  const slots = await anon.request.get("/api/agendar/imobiliaria-horizonte/conversa");
+  expect(slots.status()).toBe(404);
+
+  // O link do e-mail: sem "Escolher outro horário"; outro horário é pelo WhatsApp.
+  await anon.goto(new URL(manageUrl).pathname + new URL(manageUrl).search);
+  await expect(anon.getByText("Precisa de outro horário? É só responder na nossa conversa do WhatsApp.")).toBeVisible();
+  await expect(anon.getByRole("button", { name: "Escolher outro horário" })).toHaveCount(0);
+  await expect(anon.getByRole("button", { name: "Cancelar reunião" })).toBeVisible();
+  await anon.close();
 });
 
 test("a pessoa cancela pelo link do e-mail; link adulterado não vale", async ({ page }) => {

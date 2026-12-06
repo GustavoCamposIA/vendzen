@@ -210,8 +210,9 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
               <CardTitle>Marcar reuniões</CardTitle>
               <CardDescription>
                 Com um tipo de reunião escolhido, o agente consulta os horários livres e marca direto na conversa, com o contato dela. A
-                confirmação (com o link do Meet) e os lembretes saem por e-mail e WhatsApp, como na página de agendamento. A escolha fica no
-                rascunho: teste e publique para valer.
+                confirmação (com o link do Meet) e os lembretes saem por e-mail e WhatsApp, como na página de agendamento. Antes de marcar ou
+                remarcar, ele repete dia e horário e espera o cliente confirmar. Para só o agente marcar, desligue a página pública do tipo em
+                Agenda → Tipos de reunião. A escolha fica no rascunho: teste e publique para valer.
                 {published ? ` No ar: ${typeName(published.booking_event_type_id) ?? "não marca reuniões"}.` : ""}
               </CardDescription>
             </CardHeader>

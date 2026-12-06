@@ -127,6 +127,7 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - WhatsApp para contato fora do turno (agenda, automação) **só** por `queueWhatsappToContact` (`apps/worker/src/jobs/outbound.ts`): `out/queued`, `sent_via='automation'`, opt-out conferido, número da conversa mais recente. Aviso da reunião sai junto com o `notify_pending` (depois do Google: leva o Meet).
 - Lembrete = job `booking.remind` criado pelo `booking_enqueue_sync` (1 dia e 1 h antes, dedupe com o epoch do início); o job confere status, início e flags do tipo (`whatsapp_notices`, `remind_day_before`, `remind_hour_before`) e não apaga job velho.
 - Gatilhos `booking.scheduled|cancelled|no_show` por trigger (`booking_domain_events`); "agendada" sai quando a reunião ganha contato. Linha do tempo do lead por trigger (`booking_*` em `lead_activities`).
+- Só pelo agente (Fase 8d, ADR 0040): `booking_event_types.public_page` desligada = página pública 404 (`onPublicPage` em `public-booking.ts`), agente sem link (`pageUrl` null) e link do e-mail só cancela (remarcar 409; textos por `bookingManageLine`/`bookingManageAction`). O agente remarca por `remarcar_reuniao` (`rescheduleForContact`: `lockAgenda` + `isSlotFree` ignorando a própria). Antes de marcar/remarcar ele repete dia, data, horário e fuso e espera o sim (contexto do turno).
 
 ### Atualizações pela tela (Fase 9)
 - ADR 0034. **Admin → Atualizações** (`/admin/atualizacoes`, só platform admin) e "Atualização disponível" na barra lateral. Sem atualização automática nem e-mail.

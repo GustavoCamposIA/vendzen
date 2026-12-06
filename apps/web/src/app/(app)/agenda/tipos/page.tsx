@@ -38,6 +38,17 @@ function EventTypeFields({ initial, owners, stages }: { initial?: EventTypeRow; 
         />
       </div>
       <TextareaField label="Descrição" name="description" rows={2} maxLength={1000} defaultValue={initial?.description} hint="Aparece na página de agendamento." />
+      <fieldset className="grid gap-1">
+        <legend className="mb-1 text-sm font-medium">Quem marca</legend>
+        <label className="flex cursor-pointer items-center gap-2 text-sm">
+          <input type="checkbox" name="public_page" defaultChecked={initial?.public_page ?? true} className="size-4 accent-[var(--primary)]" />
+          Página pública de agendamento
+        </label>
+        <p className="text-muted-foreground text-xs">
+          Desmarcada, o cliente não agenda sozinho: só o agente de IA (que confirma dia e horário na conversa) e a equipe marcam. O link do
+          e-mail continua servindo para cancelar.
+        </p>
+      </fieldset>
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Duração (min)" name="duration_minutes" type="number" min={5} max={480} required defaultValue={initial?.duration_minutes ?? 30} />
         <Field label="Horários a cada (min)" name="slot_step_minutes" type="number" min={5} max={240} defaultValue={initial?.slot_step_minutes ?? 30} />
@@ -139,7 +150,7 @@ export default async function EventTypesPage() {
       </div>
       <PageHeader
         title="Tipos de reunião"
-        description="Cada tipo ganha um link de agendamento. O cliente escolhe um horário livre da sua semana (Agenda → Horários) e, com o Google conectado, recebe o convite com o Meet."
+        description="Cada tipo ganha um link de agendamento, ou fica só para o agente de IA marcar na conversa. Os horários saem da sua semana (Agenda → Horários) e, com o Google conectado, o convite leva o Meet."
         actions={
           <FormDialog
             action={createEventTypeAction}
@@ -169,6 +180,7 @@ export default async function EventTypesPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="font-medium">{t.name}</h2>
                     <Badge variant={t.status === "ativo" ? "default" : "secondary"}>{t.status === "ativo" ? "Ativo" : "Pausado"}</Badge>
+                    {t.public_page ? null : <Badge variant="outline">Só pelo agente</Badge>}
                     <span className="text-muted-foreground text-sm">
                       {t.duration_minutes} min · {BOOKING_LOCATION_LABELS[t.location_kind as BookingLocationKind]}
                       {manager ? ` · ${t.owner_name || t.owner_email}` : ""}
@@ -176,13 +188,19 @@ export default async function EventTypesPage() {
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <code className="bg-muted rounded px-2 py-1 text-xs break-all">{url}</code>
-                    <CopyButton value={url} label="Copiar link" done="Link copiado." />
-                    <Button asChild variant="outline" size="sm">
-                      <a href={url} target="_blank" rel="noreferrer">
-                        Abrir página
-                      </a>
-                    </Button>
+                    {t.public_page ? (
+                      <>
+                        <code className="bg-muted rounded px-2 py-1 text-xs break-all">{url}</code>
+                        <CopyButton value={url} label="Copiar link" done="Link copiado." />
+                        <Button asChild variant="outline" size="sm">
+                          <a href={url} target="_blank" rel="noreferrer">
+                            Abrir página
+                          </a>
+                        </Button>
+                      </>
+                    ) : (
+                      <p className="text-muted-foreground text-sm">Sem página pública: o agente de IA marca na conversa.</p>
+                    )}
                     <div className="ml-auto flex gap-1">
                       <FormDialog action={updateEventTypeAction} title={`Editar ${t.name}`} trigger="Editar" triggerVariant="outline" triggerSize="sm" wide>
                         <input type="hidden" name="id" value={t.id} />

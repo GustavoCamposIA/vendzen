@@ -1249,6 +1249,8 @@ export interface BookingEventTypesTable {
   whatsapp_notices: Generated<boolean>;
   remind_day_before: Generated<boolean>;
   remind_hour_before: Generated<boolean>;
+  /** Fase 8d: página pública /agendar ligada; desligada = só o agente e a equipe marcam. */
+  public_page: Generated<boolean>;
   status: Generated<"ativo" | "pausado">;
   created_by: string | null;
   created_at: Generated<CreatedAt>;

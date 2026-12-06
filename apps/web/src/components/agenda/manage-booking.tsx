@@ -8,8 +8,23 @@ import { formatWhen, SlotPicker, useBrowserTimeZone } from "./slot-picker";
 
 type ApiResult<T> = { ok: true; data: T } | { ok: false; error: { message: string } };
 
-/** Link do e-mail (Fase 8a): remarcar escolhendo outro horário ou cancelar, sem login. */
-export function ManageBooking({ id, token, start, reschedulable }: { id: string; token: string; start: string; reschedulable: boolean }) {
+/**
+ * Link do e-mail (Fase 8a): remarcar escolhendo outro horário ou cancelar, sem login. Tipo sem
+ * página pública (Fase 8d, `rescheduleByChat`): só cancela; outro horário é pelo WhatsApp.
+ */
+export function ManageBooking({
+  id,
+  token,
+  start,
+  reschedulable,
+  rescheduleByChat = false,
+}: {
+  id: string;
+  token: string;
+  start: string;
+  reschedulable: boolean;
+  rescheduleByChat?: boolean;
+}) {
   const api = `/api/reuniao/${encodeURIComponent(id)}`;
   const tz = useBrowserTimeZone();
   const [mode, setMode] = useState<"menu" | "remarcar" | "cancelar">("menu");
@@ -67,6 +82,7 @@ export function ManageBooking({ id, token, start, reschedulable }: { id: string;
         <span className="text-muted-foreground">No seu fuso: </span>
         {formatWhen(start, tz)}
       </p>
+      {rescheduleByChat && mode === "menu" ? <p className="text-sm">Precisa de outro horário? É só responder na nossa conversa do WhatsApp.</p> : null}
       {mode === "menu" ? (
         <div className="flex flex-wrap gap-2">
           {reschedulable ? (

@@ -331,6 +331,19 @@ describe("WhatsApp da agenda (Fase 8b)", () => {
     expect(reminders.some((b) => b.includes("começa daqui a pouco"))).toBe(true);
   });
 
+  it("só pelo agente (Fase 8d): avisos dizem que outro horário é pelo WhatsApp e o link só cancela", async () => {
+    const { contact } = await whatsappSetup();
+    await db().updateTable("booking_event_types").set({ public_page: false }).where("id", "=", typeId).execute();
+    await book(inDays(3), { contact_id: contact.id });
+    await drain(2, ["booking.sync"]);
+    const [confirm] = await outbox();
+    expect(confirm!.body).toContain("Precisa de outro horário? é só responder aqui. Para cancelar:");
+    expect(confirm!.body).not.toContain("remarcar");
+    const invitee = mails.find((m) => m.to === "maria@exemplo.test")!;
+    expect(invitee.text).toContain("é só responder na nossa conversa do WhatsApp");
+    expect(invitee.action?.label).toBe("Cancelar reunião");
+  });
+
   it("remarcada: o lembrete do horário antigo não sai; tipo com avisos desligados não manda nada", async () => {
     const { contact } = await whatsappSetup();
     const { id } = await book(inDays(3), { contact_id: contact.id });

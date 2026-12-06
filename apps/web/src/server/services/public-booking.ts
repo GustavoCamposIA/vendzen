@@ -51,6 +51,13 @@ async function resolveOrg(orgSlug: string) {
 }
 
 const loadType = loadEventType;
+
+/** A página pública aceita este tipo? Pausado ou só pelo agente (Fase 8d, `public_page`) = não. */
+function onPublicPage<T extends { status: string; public_page: boolean }>(t: T | undefined): t is T {
+  return Boolean(t && t.status === "ativo" && t.public_page);
+}
+
+const RESCHEDULE_BY_CHAT = "Para mudar o horário, responda na nossa conversa do WhatsApp. Por aqui dá para cancelar.";
 type LoadedType = LoadedEventType;
 
 /** O que a página mostra do tipo: sem dono, sem token, sem nada interno. */
@@ -73,12 +80,12 @@ function publicView(org: { name: string; slug: string }, t: LoadedType) {
 
 export type PublicBookingPage = ReturnType<typeof publicView>;
 
-/** Página do tipo: null se a empresa ou o tipo não existem (ou estão pausados). */
+/** Página do tipo: null se a empresa ou o tipo não existem (ou estão pausados, ou sem página). */
 export async function getPublicType(orgSlug: string, typeSlug: string): Promise<PublicBookingPage | null> {
   const org = await resolveOrg(orgSlug);
   if (!org) return null;
   const t = await withOrg({ orgId: org.id }, (trx, id) => loadType(trx, id, { slug: typeSlug }));
-  if (!t || t.status !== "ativo") return null;
+  if (!onPublicPage(t)) return null;
   return publicView(org, t);
 }
 
@@ -116,7 +123,7 @@ export async function agentTestAgenda(orgId: string, typeId: string) {
       typeName: t.name,
       durationMinutes: t.duration_minutes,
       hostName: t.host_name || org.name,
-      pageUrl: `${env().APP_URL.replace(/\/$/, "")}/agendar/${org.slug}/${t.slug}`,
+      pageUrl: t.public_page ? `${env().APP_URL.replace(/\/$/, "")}/agendar/${org.slug}/${t.slug}` : null,
       slots: async (from: Date | null) => {
         const now = new Date();
         const inputs = await withOrg({ orgId }, (trx2, id2) => slotInputs(trx2, id2, t, now));
@@ -133,7 +140,7 @@ export async function publicSlots(orgSlug: string, typeSlug: string, ip: string)
   if (!org) throw new AppError("not_found", "Página de agendamento não encontrada.");
   return withOrg({ orgId: org.id }, async (trx, id) => {
     const t = await loadType(trx, id, { slug: typeSlug });
-    if (!t || t.status !== "ativo") throw new AppError("not_found", "Página de agendamento não encontrada.");
+    if (!onPublicPage(t)) throw new AppError("not_found", "Página de agendamento não encontrada.");
     return computeSlots(await slotInputs(trx, id, t, new Date())).map((d) => d.toISOString());
   });
 }
@@ -155,7 +162,7 @@ export async function createPublicBooking(orgSlug: string, typeSlug: string, bod
 
   return withOrg({ orgId: org.id, actorKind: "system" }, async (trx, id) => {
     const t = await loadType(trx, id, { slug: typeSlug });
-    if (!t || t.status !== "ativo") throw new AppError("not_found", "Este tipo de reunião não está aceitando agendamentos.");
+    if (!onPublicPage(t)) throw new AppError("not_found", "Este tipo de reunião não está aceitando agendamentos.");
     const questions = readQuestions(t.questions);
     const missing = missingAnswers(questions, input.answers);
     if (missing.length) throw new AppError("validation_failed", `Responda: ${missing.join(", ")}.`);
@@ -237,6 +244,7 @@ export async function getManagedBooking(bookingId: string, token: string | null 
         "b.meet_url",
         "b.cancel_reason",
         "t.status as type_status",
+        "t.public_page as type_public_page",
         "o.name as org_name",
         "p.full_name as host_name",
       ])
@@ -258,7 +266,9 @@ export async function getManagedBooking(bookingId: string, token: string | null 
       orgName: b.org_name,
       hostName: b.host_name || b.org_name,
       changeable,
-      reschedulable: changeable && b.type_status === "ativo",
+      reschedulable: changeable && b.type_status === "ativo" && b.type_public_page,
+      // Fase 8d: tipo sem página pública. O link só cancela; outro horário, pelo WhatsApp.
+      rescheduleByChat: changeable && !b.type_public_page,
     };
   });
 }
@@ -286,6 +296,7 @@ export async function managedSlots(bookingId: string, token: string | null, ip: 
   if (!m) throw new AppError("not_found", "Link inválido.");
   return withOrg({ orgId: m.orgId }, async (trx, org) => {
     const t = await managedType(trx, org, m.id);
+    if (!t.public_page) throw new AppError("conflict", RESCHEDULE_BY_CHAT);
     return computeSlots(await slotInputs(trx, org, t, new Date(), m.id)).map((d) => d.toISOString());
   });
 }
@@ -299,6 +310,7 @@ export async function rescheduleManaged(bookingId: string, token: string | null,
   await withOrg({ orgId: m.orgId, actorKind: "system" }, async (trx, org) => {
     const t = await managedType(trx, org, m.id);
     if (t.status !== "ativo") throw new AppError("conflict", "Este tipo de reunião não está aceitando novos horários. Fale com a empresa.");
+    if (!t.public_page) throw new AppError("conflict", RESCHEDULE_BY_CHAT);
     await lockAgenda(trx, t.owner_user_id);
     if (!isSlotFree(start, await slotInputs(trx, org, t, new Date(), m.id))) throw new AppError("conflict", "Esse horário acabou de ser ocupado. Escolha outro.");
     await trx

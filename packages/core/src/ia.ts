@@ -426,6 +426,7 @@ export const AI_TOOL_NAMES = [
   "buscar_conhecimento",
   "ver_horarios",
   "agendar_reuniao",
+  "remarcar_reuniao",
   "transferir_para_agente",
   "transferir_para_humano",
 ] as const;
@@ -441,6 +442,7 @@ export const AI_TOOL_LABELS: Record<AiToolName, { label: string; help: string }>
   buscar_conhecimento: { label: "Buscar na base", help: "Consulta a base de conhecimento (ligada quando a versão tem fontes)." },
   ver_horarios: { label: "Ver horários", help: "Horários livres do tipo de reunião do agente (ligada quando a versão tem um tipo de reunião)." },
   agendar_reuniao: { label: "Marcar reunião", help: "Marca o horário escolhido pelo cliente (ligada quando a versão tem um tipo de reunião)." },
+  remarcar_reuniao: { label: "Remarcar reunião", help: "Muda o horário da reunião já marcada do cliente (ligada quando a versão tem um tipo de reunião)." },
   transferir_para_agente: { label: "Passar para colega", help: "Passa a conversa para outro agente da equipe (ligada quando a versão tem colegas)." },
   transferir_para_humano: { label: "Passar para humano", help: "Manda a conversa para a fila do setor, com motivo e resumo." },
 };
@@ -535,7 +537,7 @@ export const AI_TOOL_DEFINITIONS: Record<AiToolName, { name: AiToolName; descrip
   agendar_reuniao: {
     name: "agendar_reuniao",
     description:
-      "Marca a reunião no horário que o cliente escolheu. Use o código do horário exatamente como veio em ver_horarios. Antes, confirme com o cliente o horário e o nome; peça o e-mail para mandar o convite (se ele não quiser dar, use null).",
+      "Marca a reunião no horário que o cliente escolheu. Use o código do horário exatamente como veio em ver_horarios. Só chame depois de repetir para o cliente o dia da semana, a data e o horário (com o fuso) e ele responder que sim; confirme também o nome e peça o e-mail para o convite (se ele não quiser dar, use null).",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -544,6 +546,19 @@ export const AI_TOOL_DEFINITIONS: Record<AiToolName, { name: AiToolName; descrip
         horario: { type: "string", description: "Código do horário que veio em ver_horarios (ex.: 2026-12-10T13:00:00.000Z).", maxLength: 40 },
         nome: { type: "string", description: "Nome do cliente.", maxLength: 120 },
         email: nullableString("E-mail do cliente para o convite, ou null.", 254),
+      },
+    },
+  },
+  remarcar_reuniao: {
+    name: "remarcar_reuniao",
+    description:
+      "Muda para outro horário a reunião que o cliente já tem marcada (a do contexto). Chame ver_horarios antes e use o código do horário exatamente como veio. Só chame depois de repetir o novo dia da semana, data e horário (com o fuso) e o cliente responder que sim.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["horario"],
+      properties: {
+        horario: { type: "string", description: "Código do novo horário que veio em ver_horarios (ex.: 2026-12-10T13:00:00.000Z).", maxLength: 40 },
       },
     },
   },
@@ -637,6 +652,9 @@ export const AI_TOOL_INPUT_SCHEMAS = {
       .transform((v) => (v ? v.toLowerCase() : null))
       .refine((v) => v == null || z.email().safeParse(v).success, "E-mail inválido."),
   }),
+  remarcar_reuniao: z.object({
+    horario: z.iso.datetime({ offset: true, message: "Use o código do horário exatamente como veio em ver_horarios." }),
+  }),
   transferir_para_agente: z.object({
     agente: z.string().trim().min(1, "Diga para qual colega.").max(80),
     motivo: z.string().trim().min(1, "Motivo vazio.").max(300),
@@ -666,15 +684,16 @@ export function isAiToolName(v: string): v is AiToolName {
 
 /**
  * Ferramentas ligadas na versão, na ordem estável de AI_TOOL_NAMES. `transferir_para_humano`
- * sempre vai; `buscar_conhecimento` só quando a versão tem fontes (`knowledge`); `ver_horarios`
- * e `agendar_reuniao` só quando a versão tem um tipo de reunião ativo (`booking`, Fase 8b);
+ * sempre vai; `buscar_conhecimento` só quando a versão tem fontes (`knowledge`); `ver_horarios`,
+ * `agendar_reuniao` e `remarcar_reuniao` (8d) só quando a versão tem um tipo de reunião ativo
+ * (`booking`, Fase 8b);
  * `transferir_para_agente` só quando a versão tem colegas que podem receber (`team`, Fase 11a).
  */
 export function enabledTools(tools: readonly string[], opts: { knowledge?: boolean; booking?: boolean; team?: boolean } = {}): AiToolName[] {
   return AI_TOOL_NAMES.filter((t) => {
     if (t === "transferir_para_humano") return true;
     if (t === "buscar_conhecimento") return !!opts.knowledge;
-    if (t === "ver_horarios" || t === "agendar_reuniao") return !!opts.booking;
+    if (t === "ver_horarios" || t === "agendar_reuniao" || t === "remarcar_reuniao") return !!opts.booking;
     if (t === "transferir_para_agente") return !!opts.team;
     return tools.includes(t);
   });
@@ -870,11 +889,14 @@ export function buildTurnContext(i: TurnContextInput): string {
   if (i.booking) {
     const b = i.booking;
     lines.push(
-      `- Agenda: você marca "${b.typeName}" (${b.durationMinutes} min) com ${b.hostName}. Para marcar: chame ver_horarios, ofereça 2 ou 3 horários, confirme o escolhido e o nome (e peça o e-mail para o convite) e chame agendar_reuniao. A confirmação com o link chega sozinha por e-mail e WhatsApp.`,
+      `- Agenda: você marca "${b.typeName}" (${b.durationMinutes} min) com ${b.hostName}. Para marcar: chame ver_horarios, ofereça 2 ou 3 horários, confirme o nome (e peça o e-mail para o convite) e chame agendar_reuniao. A confirmação com o link chega sozinha por e-mail e WhatsApp.`,
+      `- Antes de marcar ou remarcar, repita o dia da semana, a data e o horário com o fuso (ex.: "quinta, 10/12, às 14h, horário de Brasília") e espere o cliente dizer que sim. Sem um sim claro, não marque. Se o horário não estiver mais livre, chame ver_horarios de novo e ofereça outros.`,
     );
     if (b.pageUrl) lines.push(`- Se o cliente preferir escolher sozinho, mande o link da agenda: ${b.pageUrl}`);
+    else lines.push("- Quem marca é você: não existe página para o cliente agendar sozinho, então nunca mande link de agenda.");
     for (const u of b.upcoming.slice(0, 3)) {
-      lines.push(`- Reunião já marcada: "${u.title}", ${u.when}.${u.manageUrl ? ` Para remarcar ou cancelar, o cliente usa: ${u.manageUrl}` : ""}`);
+      const cancel = u.manageUrl ? (b.pageUrl ? ` Para remarcar ou cancelar sozinho, o cliente usa: ${u.manageUrl}` : ` Para cancelar, o cliente usa: ${u.manageUrl}`) : "";
+      lines.push(`- Reunião já marcada: "${u.title}", ${u.when}. Se ele quiser outro horário, use ver_horarios e remarcar_reuniao.${cancel}`);
     }
   }
   if (i.arrival) lines.push(arrivalContext(i.arrival));

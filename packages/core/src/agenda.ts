@@ -155,6 +155,8 @@ export const eventTypeSchema = z
     whatsapp_notices: checkbox,
     remind_day_before: checkbox,
     remind_hour_before: checkbox,
+    // Fase 8d: página pública /agendar ligada (desligada = só o agente e a equipe marcam).
+    public_page: checkbox,
     status: z.enum(["ativo", "pausado"]).default("ativo"),
   })
   .refine((t) => (t.pipeline_id === null) === (t.stage_id === null), { message: "Escolha o funil e a etapa.", path: ["stage_id"] })
@@ -310,6 +312,8 @@ export type BookingMailData = {
   locationValue: string;
   meetUrl: string | null;
   manageUrl: string | null;
+  /** Fase 8d: tipo sem página pública. O link só cancela; outro horário, pela conversa do WhatsApp. */
+  rescheduleByChat?: boolean;
   note?: string;
   cancelReason?: string | null;
 };
@@ -329,13 +333,26 @@ export function bookingLocationLine(d: Pick<BookingMailData, "locationKind" | "l
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
 
+/** Linha do link de gerenciar. Sem página pública (8d), o link só cancela e remarcar é pelo WhatsApp. */
+export function bookingManageLine(d: Pick<BookingMailData, "manageUrl" | "rescheduleByChat">, channel: "email" | "whatsapp"): string {
+  if (!d.manageUrl) return "";
+  if (!d.rescheduleByChat) return `\n\nPrecisa remarcar ou cancelar? ${d.manageUrl}`;
+  const chat = channel === "whatsapp" ? "é só responder aqui" : "é só responder na nossa conversa do WhatsApp";
+  return `\n\nPrecisa de outro horário? ${chat}. Para cancelar: ${d.manageUrl}`;
+}
+
+/** Rótulo do botão do e-mail. */
+export function bookingManageAction(d: Pick<BookingMailData, "manageUrl" | "rescheduleByChat">): string {
+  return d.rescheduleByChat ? "Cancelar reunião" : "Remarcar ou cancelar";
+}
+
 /** E-mail para quem marcou: confirmação, remarcação ou cancelamento. */
 export function inviteeEmail(kind: "confirmacao" | "remarcacao" | "cancelamento", d: BookingMailData): { subject: string; text: string } {
   const when = `${formatBookingWhen(d.start, d.timezone)} (${timeZoneLabel(d.timezone, d.start)})`;
   const minutes = Math.round((d.end.getTime() - d.start.getTime()) / MIN_MS);
   const details = [d.title, `Quando: ${when}`, `Duração: ${minutes} minutos`, bookingLocationLine(d)].join("\n");
-  const manage = d.manageUrl ? `\n\nPrecisa remarcar ou cancelar? ${d.manageUrl}` : "";
-  const note = d.note?.trim() ? `\n\n${d.note.trim()}` : "";
+  const manage = bookingManageLine(d, "email");
+  const note =d.note?.trim() ? `\n\n${d.note.trim()}` : "";
   const hi = `Olá, ${firstName(d.inviteeName)}!`;
   if (kind === "cancelamento") {
     return {
@@ -534,8 +551,8 @@ export type BookingNoticeKind = "confirmacao" | "remarcacao" | "cancelamento" | 
 export function bookingWhatsappText(kind: BookingNoticeKind, d: BookingMailData): string {
   const when = formatBookingWhen(d.start, d.timezone);
   const where = bookingLocationLine(d);
-  const manage = d.manageUrl ? `\n\nPrecisa remarcar ou cancelar? ${d.manageUrl}` : "";
-  const hi = `Olá, ${firstName(d.inviteeName)}!`;
+  const manage = bookingManageLine(d, "whatsapp");
+  const hi =`Olá, ${firstName(d.inviteeName)}!`;
   switch (kind) {
     case "confirmacao":
       return `${hi} Sua reunião "${d.title}" com ${d.hostName} está confirmada para ${when}.\n\n${where}${manage}`;

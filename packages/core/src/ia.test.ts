@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildTurnContext,
   checkReply,
   containsCardNumber,
   containsCpf,
@@ -182,13 +183,41 @@ describe("ferramentas", () => {
 
   it("agenda (Fase 8b): ver_horarios e agendar_reuniao só com tipo de reunião na versão", () => {
     expect(enabledTools(["salvar_lead"])).not.toContain("ver_horarios");
-    expect(enabledTools(["salvar_lead"], { booking: true })).toEqual(["salvar_lead", "ver_horarios", "agendar_reuniao", "transferir_para_humano"]);
+    expect(enabledTools(["salvar_lead"], { booking: true })).toEqual(["salvar_lead", "ver_horarios", "agendar_reuniao", "remarcar_reuniao", "transferir_para_humano"]);
+    expect(parseToolInput("remarcar_reuniao", { horario: "2026-12-10T13:00:00.000Z" }).ok).toBe(true);
+    expect(parseToolInput("remarcar_reuniao", { horario: "quinta às 10" }).ok).toBe(false);
     expect(parseToolInput("agendar_reuniao", { horario: "2026-12-10T13:00:00.000Z", nome: "Maria", email: "Maria@X.com" })).toMatchObject({
       ok: true,
       data: { email: "maria@x.com" },
     });
     expect(parseToolInput("agendar_reuniao", { horario: "amanhã às 10", nome: "Maria", email: null }).ok).toBe(false);
     expect(parseToolInput("ver_horarios", { a_partir_de: "10/12/2026" }).ok).toBe(false);
+  });
+
+  it("agenda só pelo agente (Fase 8d): sem página, nada de link; confirmação antes de marcar", () => {
+    const base = {
+      now: new Date("2026-12-07T12:00:00Z"),
+      timeZone: "America/Sao_Paulo",
+      contact: { name: "Ana", email: null, customFields: {} },
+      customFieldDefs: [],
+      lead: null,
+      pipelines: [],
+      enabledTools: ["ver_horarios", "agendar_reuniao", "remarcar_reuniao"],
+    };
+    const upcoming = [{ title: "Avaliação", when: "quinta-feira, 10 de dezembro, 14:00", manageUrl: "https://app.test/reuniao/1?t=x" }];
+    const onlyAgent = buildTurnContext({ ...base, booking: { typeName: "Avaliação", durationMinutes: 30, hostName: "Dra. Lia", pageUrl: null, upcoming } });
+    expect(onlyAgent).toContain("espere o cliente dizer que sim");
+    expect(onlyAgent).toContain("nunca mande link de agenda");
+    expect(onlyAgent).not.toContain("/agendar/");
+    expect(onlyAgent).toContain("use ver_horarios e remarcar_reuniao. Para cancelar, o cliente usa: https://app.test/reuniao/1?t=x");
+
+    const withPage = buildTurnContext({
+      ...base,
+      booking: { typeName: "Avaliação", durationMinutes: 30, hostName: "Dra. Lia", pageUrl: "https://app.test/agendar/clinica/avaliacao", upcoming },
+    });
+    expect(withPage).toContain("mande o link da agenda: https://app.test/agendar/clinica/avaliacao");
+    expect(withPage).toContain("Para remarcar ou cancelar sozinho");
+    expect(withPage).toContain("espere o cliente dizer que sim");
   });
 
   it("agenda libera o link do próprio Vendzen nos guardrails", () => {

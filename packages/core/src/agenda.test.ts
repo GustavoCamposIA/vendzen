@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   scheduleSchema,
+  bookingManageAction,
   bookingWhatsappText,
   buildIcs,
   computeSlots,
@@ -159,6 +160,20 @@ describe("textos e convite", () => {
     expect(bookingWhatsappText("hora_antes", d)).not.toContain(d.manageUrl);
     expect(bookingWhatsappText("dia_antes", d)).toContain("amanhã");
     expect(bookingWhatsappText("cancelamento", { ...d, cancelReason: "Imprevisto" })).toContain("Motivo: Imprevisto");
+  });
+
+  it("só pelo agente (Fase 8d): o link só cancela; outro horário é pelo WhatsApp", () => {
+    const chat = { ...d, rescheduleByChat: true };
+    const w = bookingWhatsappText("confirmacao", chat);
+    expect(w).toContain(`Precisa de outro horário? é só responder aqui. Para cancelar: ${d.manageUrl}`);
+    expect(w).not.toContain("remarcar");
+    const m = inviteeEmail("confirmacao", chat);
+    expect(m.text).toContain("é só responder na nossa conversa do WhatsApp");
+    expect(m.text).not.toContain("Precisa remarcar");
+    expect(bookingManageAction(chat)).toBe("Cancelar reunião");
+    expect(bookingManageAction(d)).toBe("Remarcar ou cancelar");
+    expect(eventTypeSchema.parse({ slug: "x", name: "X", duration_minutes: 30, location_kind: "google_meet" }).public_page).toBe(false);
+    expect(eventTypeSchema.parse({ slug: "x", name: "X", duration_minutes: 30, location_kind: "google_meet", public_page: "on" }).public_page).toBe(true);
   });
 
   it(".ics com CRLF, texto escapado e linhas dobradas", () => {

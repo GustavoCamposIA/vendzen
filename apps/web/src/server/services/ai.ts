@@ -780,8 +780,10 @@ export async function runTestTurn(ctx: RequestCtx, agentId: string, versionId: s
           toolLog.push({ name: use.name, label, input: parsed.data, ok: true, note: `${slots.length} horário(s) livre(s).` });
           return {
             content: slots.length
-              ? `Horários livres de "${agenda.typeName}" (${agenda.durationMinutes} min), no fuso ${setup.timezone}:\n${formatSlotsForAgent(slots, setup.timezone)}\nPara marcar, use em agendar_reuniao o código depois do "=".`
-              : "Nenhum horário livre nos próximos dias. Ofereça o link da agenda ou passe para a equipe.",
+              ? `Horários livres de "${agenda.typeName}" (${agenda.durationMinutes} min), no fuso ${setup.timezone}:\n${formatSlotsForAgent(slots, setup.timezone)}\nPara marcar (ou remarcar), use o código depois do "=".`
+              : agenda.pageUrl
+                ? "Nenhum horário livre nos próximos dias. Ofereça o link da agenda ou passe para a equipe."
+                : "Nenhum horário livre nos próximos dias. Pergunte se outra data serve ou passe para a equipe.",
           };
         }
         if (use.name === "transferir_para_agente") {

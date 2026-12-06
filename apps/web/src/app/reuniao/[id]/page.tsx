@@ -43,7 +43,7 @@ export default async function ManagedBookingPage({ params, searchParams }: { par
                     </a>
                   </p>
                 ) : null}
-                <ManageBooking id={b.id} token={t ?? ""} start={b.start} reschedulable={b.reschedulable} />
+                <ManageBooking id={b.id} token={t ?? ""} start={b.start} reschedulable={b.reschedulable} rescheduleByChat={b.rescheduleByChat} />
               </>
             )}
           </CardContent>

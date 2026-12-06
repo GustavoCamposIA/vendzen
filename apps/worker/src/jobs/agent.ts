@@ -48,7 +48,7 @@ import { decryptPii } from "@vendzen/core/pii";
 import { loadAgentTeam, recentTransfers, sql, withOrg, type Job, type Tx } from "@vendzen/db";
 import { integrationSecretKeys } from "../integrations";
 import { logger } from "../logger";
-import { agentBookingSetup, bookForContact, seeSlots, type AgentBooking } from "./agent-agenda";
+import { agentBookingSetup, bookForContact, rescheduleForContact, seeSlots, type AgentBooking } from "./agent-agenda";
 import { linkRouting, routeIfPending, type RoutingResult } from "./agent-routing";
 import { readySources, searchKnowledge } from "./knowledge";
 import { payloadOf, PermanentError, RescheduleError } from "./shared";
@@ -599,6 +599,10 @@ async function runTool(state: TurnState, use: ToolUse): Promise<ToolExecution> {
         case "agendar_reuniao": {
           const d = parsed.data as ToolData<"agendar_reuniao">;
           return bookForContact(trx, org, { typeId: state.booking!.typeId, contactId: state.contactId, timeZone: state.timeZone, start: d.horario, name: d.nome, email: d.email });
+        }
+        case "remarcar_reuniao": {
+          const d = parsed.data as ToolData<"remarcar_reuniao">;
+          return rescheduleForContact(trx, org, { typeId: state.booking!.typeId, contactId: state.contactId, timeZone: state.timeZone, start: d.horario });
         }
       }
     });

@@ -8,7 +8,7 @@ import { manageUrlFor } from "./booking";
 
 /**
  * Agenda no turno do agente (Fase 8b, ADR 0033): o tipo de reunião da versão publicada vira as
- * ferramentas `ver_horarios` e `agendar_reuniao`. A regra dos horários é a mesma da página
+ * ferramentas `ver_horarios`, `agendar_reuniao` e `remarcar_reuniao` (Fase 8d). A regra dos horários é a mesma da página
  * pública (`computeSlots` sobre o que `@vendzen/db` carrega); marcar trava a agenda de quem
  * atende e confere o horário de novo. A reunião nasce com o contato da conversa e
  * `source='ai_agent'`; Google, e-mail e lembretes saem pelo `booking.sync`, como na página.
@@ -25,7 +25,8 @@ export type AgentBooking = {
   typeName: string;
   durationMinutes: number;
   hostName: string;
-  pageUrl: string;
+  /** Link da página pública; null quando o tipo só aceita o agente (Fase 8d). */
+  pageUrl: string | null;
   upcoming: { title: string; when: string; manageUrl: string | null }[];
 };
 
@@ -50,7 +51,7 @@ export async function agentBookingSetup(trx: Tx, org: string, typeId: string | n
     typeName: t.name,
     durationMinutes: t.duration_minutes,
     hostName: t.host_name || orgRow.name,
-    pageUrl: `${appUrl()}/agendar/${orgRow.slug}/${t.slug}`,
+    pageUrl: t.public_page ? `${appUrl()}/agendar/${orgRow.slug}/${t.slug}` : null,
     upcoming: upcoming.map((b) => ({ title: b.title, when: formatBookingWhen(new Date(b.starts_at), timeZone), manageUrl: manageUrlFor(b.id) })),
   };
 }
@@ -72,8 +73,8 @@ async function googleBusy(t: LoadedEventType, from: Date, to: Date): Promise<Bus
   }
 }
 
-const inputsFor = (trx: Tx, org: string, t: LoadedEventType, now: Date) =>
-  eventTypeSlotInputs(trx, org, t, { now, maxWindowDays: AGENT_WINDOW_DAYS, googleBusy });
+const inputsFor = (trx: Tx, org: string, t: LoadedEventType, now: Date, ignoreBookingId?: string) =>
+  eventTypeSlotInputs(trx, org, t, { now, maxWindowDays: AGENT_WINDOW_DAYS, googleBusy, ignoreBookingId });
 
 async function activeType(trx: Tx, org: string, typeId: string) {
   const t = await loadEventType(trx, org, { id: typeId });
@@ -91,9 +92,9 @@ export async function seeSlots(trx: Tx, org: string, typeId: string, timeZone: s
   const slots = computeSlots({ ...inputs, from: from && from > now ? from : now });
   const head = `Horários livres de "${t.name}" (${t.duration_minutes} min), no fuso ${timeZone}:`;
   if (!slots.length) {
-    return { content: `${head}\nNenhum horário livre${fromDate ? " a partir dessa data" : " nos próximos dias"}. Ofereça o link da agenda ou passe para a equipe.` };
+    return { content: `${head}\nNenhum horário livre${fromDate ? " a partir dessa data" : " nos próximos dias"}. ${t.public_page ? "Ofereça o link da agenda ou passe para a equipe." : "Pergunte se outra data serve ou passe para a equipe."}` };
   }
-  return { content: `${head}\n${formatSlotsForAgent(slots, timeZone)}\nPara marcar, use em agendar_reuniao o código depois do "=".` };
+  return { content: `${head}\n${formatSlotsForAgent(slots, timeZone)}\nPara marcar (ou remarcar), use o código depois do "=".` };
 }
 
 /** agendar_reuniao: confere de novo e grava; horário tomado → devolve os próximos livres. */
@@ -123,7 +124,7 @@ export async function bookForContact(
     .executeTakeFirst();
   if (already) {
     return {
-      content: `O cliente já tem "${t.name}" marcada para ${formatBookingWhen(new Date(already.starts_at), input.timeZone)}. Não marque outra: para mudar, ele usa o link de remarcar (${manageUrlFor(already.id)}).`,
+      content: `O cliente já tem "${t.name}" marcada para ${formatBookingWhen(new Date(already.starts_at), input.timeZone)}. Não marque outra. Se ele quer outro horário, confirme o novo e use remarcar_reuniao.`,
       isError: true,
     };
   }
@@ -166,5 +167,54 @@ export async function bookForContact(
   }
   return {
     content: `Reunião marcada (código ${row.id}): "${t.name}" para ${formatBookingWhen(start, input.timeZone)}. Em instantes o cliente recebe a confirmação com o link${email ? " por e-mail e" : ""} aqui no WhatsApp. Confirme o dia e o horário em uma frase, sem inventar link.`,
+  };
+}
+
+/**
+ * remarcar_reuniao (Fase 8d): muda o horário da reunião futura do contato neste tipo. Mesmas
+ * travas de marcar (agenda travada, horário conferido ignorando a própria reunião). Mudar o
+ * horário dispara o `booking.sync` pelo trigger: Google, e-mail e WhatsApp de remarcação.
+ */
+export async function rescheduleForContact(
+  trx: Tx,
+  org: string,
+  input: { typeId: string; contactId: string; timeZone: string; start: string },
+): Promise<ToolExecution> {
+  const t = await activeType(trx, org, input.typeId);
+  if (!t) return { content: "Este tipo de reunião não está aceitando agendamentos agora. Passe para a equipe.", isError: true };
+  await lockAgenda(trx, t.owner_user_id);
+  const current = await trx
+    .selectFrom("bookings")
+    .select(["id", "starts_at"])
+    .where("organization_id", "=", org)
+    .where("contact_id", "=", input.contactId)
+    .where("event_type_id", "=", t.id)
+    .where("status", "=", "agendada")
+    .where("starts_at", ">", new Date())
+    .orderBy("starts_at")
+    .executeTakeFirst();
+  if (!current) return { content: `O cliente não tem "${t.name}" marcada. Para marcar, use agendar_reuniao.`, isError: true };
+
+  const start = new Date(input.start);
+  if (start.getTime() === new Date(current.starts_at).getTime()) {
+    return { content: `A reunião já está nesse horário (${formatBookingWhen(start, input.timeZone)}). Nada mudou.` };
+  }
+  const inputs = await inputsFor(trx, org, t, new Date(), current.id);
+  if (!isSlotFree(start, inputs)) {
+    const next = computeSlots(inputs);
+    return {
+      content: `Esse horário não está livre (ou acabou de ser ocupado). Próximos livres:\n${formatSlotsForAgent(next, input.timeZone, { maxDays: 2, perDay: 4 })}\nOfereça outro ao cliente.`,
+      isError: true,
+    };
+  }
+  await trx
+    .updateTable("bookings")
+    .set({ starts_at: start, ends_at: new Date(start.getTime() + t.duration_minutes * 60_000) })
+    .where("organization_id", "=", org)
+    .where("id", "=", current.id)
+    .where("status", "=", "agendada")
+    .execute();
+  return {
+    content: `Reunião remarcada: "${t.name}" de ${formatBookingWhen(new Date(current.starts_at), input.timeZone)} para ${formatBookingWhen(start, input.timeZone)}. O cliente recebe a nova confirmação em instantes. Confirme o novo dia e horário em uma frase, sem inventar link.`,
   };
 }

@@ -322,4 +322,15 @@ describe("tipo de reunião na versão do agente (Fase 8b)", () => {
       expect(r.rows[0]).toEqual({ v: true, w: true, d: true });
     });
   });
+
+  it("Fase 8d: a tela liga e desliga a página pública; tipo novo nasce com ela ligada", async () => {
+    await inRollback(async (trx) => {
+      const r = await sql<{ i: boolean; u: boolean; def: boolean }>`
+        select has_column_privilege('authenticated', 'public.booking_event_types', 'public_page', 'INSERT') as i,
+               has_column_privilege('authenticated', 'public.booking_event_types', 'public_page', 'UPDATE') as u,
+               (select column_default = 'true' from information_schema.columns
+                 where table_schema = 'public' and table_name = 'booking_event_types' and column_name = 'public_page') as def`.execute(trx);
+      expect(r.rows[0]).toEqual({ i: true, u: true, def: true });
+    });
+  });
 });

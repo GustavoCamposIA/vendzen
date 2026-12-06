@@ -43,6 +43,7 @@ export async function loadEventType(trx: Tx, org: string, where: { slug: string 
       "t.daily_limit",
       "t.questions",
       "t.status",
+      "t.public_page",
       "t.owner_user_id",
       "p.full_name as host_name",
       "s.timezone",

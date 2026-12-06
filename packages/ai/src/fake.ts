@@ -15,6 +15,7 @@ import { ProviderError, textOf, type AiBlock, type AiMessage, type ChatRequest, 
  * - "[buscar] termo" → ferramenta `buscar_conhecimento`;
  * - "[encerrar]" → `encerrar_follow_up` (passo de follow-up escrito pela IA);
  * - "[horarios]" → `ver_horarios`; "[marcar] <ISO>" → `agendar_reuniao` nesse horário;
+ *   "[remarcar] <ISO>" → `remarcar_reuniao` (Fase 8d);
  * - "[passar] Nome" → `transferir_para_agente` para esse colega (Fase 11a);
  * - pedido da triagem (Fase 11b): "[rota] Nome" → escolhe esse agente; "[rota-quebrada]" → resposta
  *   fora do JSON; "[triagem-falha]" → erro do provedor; senão → "ainda não dá para saber";
@@ -70,6 +71,10 @@ export function createFakeProvider(): LlmProvider {
             ? failed
               ? "Esse horário não deu. Posso ver outros para você?"
               : "Prontinho, reunião marcada! A confirmação chega em instantes."
+            : name === "remarcar_reuniao"
+            ? failed
+              ? "Não consegui mudar para esse horário. Posso ver outros?"
+              : "Pronto, reunião remarcada! A nova confirmação chega em instantes."
             : name === "buscar_conhecimento"
             ? `Encontrei na base: ${found.slice(0, 300)}`
             : name === "transferir_para_humano"
@@ -163,6 +168,10 @@ export function createFakeProvider(): LlmProvider {
 
       if (said.includes("[horarios]") && toolNames.has("ver_horarios")) {
         return respond([{ type: "tool_use", id: id(), name: "ver_horarios", input: { a_partir_de: null } }], "tool_use");
+      }
+      const moveTo = /\[remarcar\]\s*(\S+)/.exec(userText(req.messages));
+      if (moveTo && toolNames.has("remarcar_reuniao")) {
+        return respond([{ type: "tool_use", id: id(), name: "remarcar_reuniao", input: { horario: moveTo[1]! } }], "tool_use");
       }
       const slot = /\[marcar\]\s*(\S+)/.exec(userText(req.messages));
       if (slot && toolNames.has("agendar_reuniao")) {

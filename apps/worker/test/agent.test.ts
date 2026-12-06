@@ -482,10 +482,18 @@ describe("provedor personalizado compatível com a OpenAI (ADR 0028)", () => {
 });
 
 describe("agenda no turno (Fase 8b, ADR 0033)", () => {
-  async function publishWithAgenda() {
+  async function publishWithAgenda(opts: { publicPage?: boolean } = {}) {
     const type = await db()
       .insertInto("booking_event_types")
-      .values({ organization_id: orgId, owner_user_id: SEED.a.manager, slug: "avaliacao", name: "Avaliação", duration_minutes: 30, min_notice_minutes: 60 })
+      .values({
+        organization_id: orgId,
+        owner_user_id: SEED.a.manager,
+        slug: "avaliacao",
+        name: "Avaliação",
+        duration_minutes: 30,
+        min_notice_minutes: 60,
+        public_page: opts.publicPage ?? true,
+      })
       .returning("id")
       .executeTakeFirstOrThrow();
     const v = await db()
@@ -551,6 +559,39 @@ describe("agenda no turno (Fase 8b, ADR 0033)", () => {
     await turn();
     expect((await aiReplies()).at(-1)!.body).toBe("Esse horário não deu. Posso ver outros para você?");
     expect((await bookings()).filter((b) => b.starts_at && new Date(b.starts_at).getTime() === night.getTime())).toEqual([]);
+  });
+
+  it("só pelo agente (Fase 8d): sem página pública, marca e remarca na conversa", async () => {
+    await publishWithAgenda({ publicPage: false });
+    // Remarcar sem reunião marcada: recusa.
+    await receive("[remarcar] 2030-01-07T13:00:00.000Z");
+    await turn();
+    expect((await aiReplies()).at(-1)!.body).toBe("Não consegui mudar para esse horário. Posso ver outros?");
+
+    await receive("[horarios]");
+    await turn();
+    const slots = [...(await aiReplies()).at(-1)!.body!.matchAll(/= (\S+?Z)/g)].map((m) => m[1]!);
+    expect(slots.length).toBeGreaterThan(1);
+    await receive(`[marcar] ${slots[0]}`);
+    await turn();
+    expect((await aiReplies()).at(-1)!.body).toBe("Prontinho, reunião marcada! A confirmação chega em instantes.");
+
+    await receive(`[remarcar] ${slots[1]}`);
+    await turn();
+    expect((await aiReplies()).at(-1)!.body).toBe("Pronto, reunião remarcada! A nova confirmação chega em instantes.");
+    const all = await bookings();
+    expect(all).toHaveLength(1);
+    expect(new Date(all[0]!.starts_at).toISOString()).toBe(slots[1]);
+    const moved = await db().selectFrom("bookings").select(["reschedule_count", "notify_pending"]).where("id", "=", all[0]!.id).executeTakeFirstOrThrow();
+    expect(moved.reschedule_count).toBe(1);
+
+    // Horário fora da agenda (3h da manhã) não remarca.
+    const night = new Date(slots[0]!);
+    night.setUTCHours(6, 0, 0, 0);
+    await receive(`[remarcar] ${night.toISOString()}`);
+    await turn();
+    expect((await aiReplies()).at(-1)!.body).toBe("Não consegui mudar para esse horário. Posso ver outros?");
+    expect(new Date((await bookings())[0]!.starts_at).toISOString()).toBe(slots[1]);
   });
 
   it("sem tipo de reunião na versão, as ferramentas da agenda nem aparecem", async () => {
