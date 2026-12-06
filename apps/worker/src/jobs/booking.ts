@@ -138,13 +138,14 @@ function eventInput(b: Loaded): GoogleEventInput {
 type GoogleOutcome = { google_status: "ok" | "sem_google" | "erro"; google_error: string | null };
 
 async function syncGoogle(job: Job, orgId: string, id: string): Promise<void> {
+  // Credencial lida antes da transação (outra conexão; cache de 60 s).
+  const google = await googleClient();
   await withOrg({ orgId, actorKind: "system" }, async (trx, org) => {
     await lock(trx, id);
     const b = await loadBooking(trx, org, id);
     if (!b || (b.status !== "agendada" && b.status !== "cancelada")) return;
     if (b.status === "cancelada" && !b.google_event_id) return;
 
-    const google = googleClient();
     if (!google || !b.conn_id || b.conn_status !== "ativa") {
       if (b.status === "agendada" && b.google_status !== "sem_google") {
         await trx.updateTable("bookings").set({ google_status: "sem_google", google_error: null }).where("organization_id", "=", org).where("id", "=", id).execute();

@@ -17,7 +17,7 @@ export const SEED_CHANNEL_A = "00000000-0000-4000-f000-0000000000a1";
 export const FAKE_WAHA_PORT = 3299;
 export const FAKE_WAHA_KEY = "e2e-waha-key";
 
-function envLocal(key: string): string | undefined {
+export function envLocal(key: string): string | undefined {
   if (process.env[key]) return process.env[key];
   // O Playwright roda a partir de apps/web.
   const file = resolve(process.cwd(), ".env.local");

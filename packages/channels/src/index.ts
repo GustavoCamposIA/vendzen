@@ -35,6 +35,7 @@ export {
   googleEventIdFor,
   emailFromIdToken,
   type GoogleClientOptions,
+  type GoogleCredentialCheck,
   type GoogleEvent,
   type GoogleEventInput,
   type GoogleTokens,

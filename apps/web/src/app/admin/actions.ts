@@ -7,6 +7,7 @@ import { formToObject, runAction } from "@/server/actions";
 import { getRequestId } from "@/server/request";
 import { requirePlatformAdmin } from "@/server/session";
 import { setOrganizationStatus, updatePlatformSettings } from "@/server/services/platform-admin";
+import { recheckGoogleIntegration, removeGoogleIntegration, saveGoogleIntegration } from "@/server/services/platform-integrations";
 import { requestUpdate } from "@/server/services/updates";
 
 /** Pedido para o vigia da VPS (ADR 0034): só o tipo. Quem roda o update.sh é o vigia. */
@@ -46,5 +47,33 @@ export async function updatePlatformSettingsAction(_prev: ActionState, form: For
     );
     revalidatePath("/admin/configuracoes");
     return { ok: true, message: "Configurações salvas." };
+  });
+}
+
+/** Google da instalação (ADR 0039): testa com o Google e grava o ID e o segredo (cifrado). */
+export async function saveGoogleIntegrationAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const admin = await requirePlatformAdmin();
+    const r = await saveGoogleIntegration(admin.id, { client_id: form.get("client_id"), client_secret: form.get("client_secret") }, await getRequestId());
+    revalidatePath("/admin/integracoes");
+    return { ok: true, message: r.message };
+  });
+}
+
+export async function recheckGoogleIntegrationAction(): Promise<ActionState> {
+  return runAction(async () => {
+    const admin = await requirePlatformAdmin();
+    const r = await recheckGoogleIntegration(admin.id, await getRequestId());
+    revalidatePath("/admin/integracoes");
+    return { ok: true, message: r.message };
+  });
+}
+
+export async function removeGoogleIntegrationAction(): Promise<ActionState> {
+  return runAction(async () => {
+    const admin = await requirePlatformAdmin();
+    await removeGoogleIntegration(admin.id, await getRequestId());
+    revalidatePath("/admin/integracoes");
+    return { ok: true, message: "Credencial removida." };
   });
 }

@@ -114,8 +114,11 @@ function meetUrlOf(ev: { hangoutLink?: string; conferenceData?: { entryPoints?: 
   return video ?? ev.hangoutLink ?? null;
 }
 
+export type GoogleCredentialCheck = { ok: true } | { ok: false; reason: "recusada" | "indisponivel"; message: string };
+
 export class GoogleCalendarClient {
-  private readonly clientId: string;
+  /** ID do cliente OAuth em uso (vai na URL de consentimento). */
+  readonly clientId: string;
   private readonly clientSecret: string;
   private readonly fetchImpl: FetchLike;
   private readonly timeoutMs: number;
@@ -177,6 +180,33 @@ export class GoogleCalendarClient {
       email: emailFromIdToken(t.id_token),
       scopes: (t.scope ?? "").split(" ").filter(Boolean),
     };
+  }
+
+  /**
+   * Confere se o Google reconhece o ID e o segredo (ADR 0039), trocando um código falso:
+   * `invalid_grant` = cliente reconhecido, só o código é ruim; `invalid_client` = credencial recusada.
+   */
+  async checkCredentials(redirectUri: string): Promise<GoogleCredentialCheck> {
+    const res = await this.call(GOOGLE_TOKEN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+      body: new URLSearchParams({
+        client_id: this.clientId,
+        client_secret: this.clientSecret,
+        code: "vendzen-teste-de-credencial",
+        redirect_uri: redirectUri,
+        grant_type: "authorization_code",
+      }).toString(),
+    }).catch((e: unknown) => e as GoogleError);
+    if (res instanceof GoogleError) return { ok: false, reason: "indisponivel", message: "Não deu para falar com o Google agora." };
+    const body = (await res.json().catch(() => ({}))) as { error?: unknown };
+    const code = typeof body.error === "string" ? body.error : "";
+    if (code === "invalid_grant" || code === "redirect_uri_mismatch") return { ok: true };
+    if (code === "invalid_client" || code === "unauthorized_client" || res.status === 401) {
+      return { ok: false, reason: "recusada", message: "O Google recusou o ID ou a chave secreta. Confira se copiou os dois do mesmo cliente OAuth." };
+    }
+    if (res.status >= 500 || res.status === 429) return { ok: false, reason: "indisponivel", message: "O Google não respondeu direito agora." };
+    return { ok: false, reason: "recusada", message: `O Google respondeu de um jeito inesperado (${code || res.status}).` };
   }
 
   /** Token de acesso novo a partir do refresh token. `revoked` = a pessoa precisa conectar de novo. */

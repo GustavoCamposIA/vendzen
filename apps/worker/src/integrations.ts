@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { GoogleCalendarClient, WahaClient } from "@vendzen/channels";
 import { KNOWLEDGE_BUCKET, KNOWLEDGE_FILE_MAX_BYTES } from "@vendzen/core";
 import { derivePiiKeys, deriveSecretKeys, type PiiKeys } from "@vendzen/core/pii";
+import { clearGoogleCredentialsCache, resolveGoogleCredentials } from "@vendzen/db";
 
 /**
  * Integrações do worker, configuradas pelo ambiente (apps/web/.env.local em dev).
@@ -27,14 +28,19 @@ let google: GoogleCalendarClient | null = null;
 let googleKey = "";
 let googleFetch: typeof fetch | undefined;
 
-/** Google Agenda (Fase 8a). null = a instalação não configurou o app OAuth (agenda sem Meet). */
-export function googleClient(): GoogleCalendarClient | null {
-  const clientId = process.env.GOOGLE_CLIENT_ID;
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  if (!clientId || !clientSecret) return null;
-  const key = `${clientId}|${clientSecret}`;
+/**
+ * Google Agenda (Fase 8a). Credencial da tela (Admin → Integrações) ou do ambiente (ADR 0039);
+ * a da tela vale mais e chega aqui em até 1 minuto. null = sem app OAuth (agenda sem Meet).
+ */
+export async function googleClient(): Promise<GoogleCalendarClient | null> {
+  const cred = await resolveGoogleCredentials(integrationSecretKeys(), {
+    clientId: process.env.GOOGLE_CLIENT_ID,
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+  });
+  if (!cred) return null;
+  const key = `${cred.clientId}|${cred.clientSecret}`;
   if (!google || googleKey !== key) {
-    google = new GoogleCalendarClient({ clientId, clientSecret, fetch: googleFetch });
+    google = new GoogleCalendarClient({ clientId: cred.clientId, clientSecret: cred.clientSecret, fetch: googleFetch });
     googleKey = key;
   }
   return google;
@@ -45,6 +51,7 @@ export function setGoogleFetchForTests(fn: typeof fetch | undefined): void {
   if (process.env.NODE_ENV !== "test" && fn) throw new Error("setGoogleFetchForTests só vale em testes");
   googleFetch = fn;
   google = null;
+  clearGoogleCredentialsCache();
 }
 
 let piiKeysCache: PiiKeys | null = null;

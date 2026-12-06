@@ -3,3 +3,4 @@ export type { Tx, UserContext, OrgContext } from "./client";
 export * from "./schema";
 export * from "./agenda";
 export * from "./agents";
+export * from "./integrations";

@@ -57,7 +57,7 @@ export async function agentBookingSetup(trx: Tx, org: string, typeId: string | n
 
 /** Ocupado no Google de quem atende; se falhar, valem só as reuniões do Vendzen. */
 async function googleBusy(t: LoadedEventType, from: Date, to: Date): Promise<BusyInterval[]> {
-  const google = googleClient();
+  const google = await googleClient().catch(() => null);
   if (!google || t.conn_status !== "ativa" || !t.refresh_token_enc) return [];
   try {
     const work = (async () => {

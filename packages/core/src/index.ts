@@ -25,3 +25,4 @@ export * from "./avisos";
 export * from "./follow-up";
 export * from "./equipe";
 export * from "./triagem";
+export * from "./integracoes";

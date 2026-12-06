@@ -203,11 +203,11 @@ Leia o log e os serviços antes de mexer: `docker compose -f infra/docker-compos
 - **Equipe**: Configurações → Equipe → convidar pelo e-mail.
 - **Agenda (opcional)**: pergunte se ela quer que os clientes marquem reuniões (página de agendamento
   e o agente de IA marcando no WhatsApp). A agenda funciona sem Google. Com o Google Agenda, o Meet sai
-  sozinho e o "ocupado" dela conta. Se ela quiser o Google, siga a seção 10 do `docs/operacao.md` com
-  ela, um passo por vez (ela faz no Google Cloud, no navegador dela):
-  - o ID do cliente você grava com `bash infra/set-env.sh GOOGLE_CLIENT_ID …`;
-  - o segredo ela digita numa outra janela:
-    `bash /opt/vendzen/app/infra/set-env.sh --secret GOOGLE_CLIENT_SECRET`.
+  sozinho e o "ocupado" dela conta. Se ela quiser o Google, tudo é **pela tela**: ela entra como admin
+  da plataforma em **Admin → Integrações**. A tela mostra os passos do Google Cloud com os links, o
+  endereço de volta com botão Copiar e o formulário; **Salvar e testar** confere com o Google e liga na
+  hora. Acompanhe um passo por vez (seção 10 do `docs/operacao.md`) e lembre: o ID e a chave secreta são
+  colados **na tela do Vendzen**, nunca aqui. Não precisa de terminal nem de reiniciar.
 
   Depois, na tela, mostre os passos:
   - **Agenda → Horários**;

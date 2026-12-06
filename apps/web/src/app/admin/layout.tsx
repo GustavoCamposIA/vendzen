@@ -10,6 +10,7 @@ const LINKS = [
   { href: "/admin/organizacoes", label: "Organizações" },
   { href: "/admin/usuarios", label: "Usuários" },
   { href: "/admin/configuracoes", label: "Configurações" },
+  { href: "/admin/integracoes", label: "Integrações" },
   { href: "/admin/atualizacoes", label: "Atualizações" },
 ];
 

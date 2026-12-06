@@ -308,7 +308,12 @@ Detalhes em [ADR 0024](adr/0024-lgpd-titulares.md).
 A agenda (menu **Agenda**) funciona sem Google: as reuniões ficam no Vendzen e o local vem do tipo
 de reunião (telefone, endereço ou link). Para cada pessoa poder conectar o Google Agenda, com o
 "ocupado" dela e o link do Meet criado sozinho, a instalação precisa de um app OAuth do Google,
-criado uma vez. Detalhes em [ADR 0032](adr/0032-agenda-propria.md).
+criado uma vez. Detalhes em [ADR 0032](adr/0032-agenda-propria.md) e [ADR 0039](adr/0039-google-pela-tela.md).
+
+**Pela tela (sem terminal):** entre como platform admin em **Admin → Integrações** (ou clique em
+**Configurar o Google** no aviso da Agenda → Google Agenda). A tela mostra os passos abaixo com os
+links certos, o endereço de volta com botão Copiar e o formulário. **Salvar e testar** confere com o
+Google antes de gravar; vale na hora, sem reiniciar. O segredo fica cifrado no banco.
 
 1. Em [console.cloud.google.com](https://console.cloud.google.com), crie um projeto (ex.: "Vendzen").
 2. **APIs e serviços → Biblioteca**: ative a **Google Calendar API**.
@@ -325,7 +330,9 @@ criado uma vez. Detalhes em [ADR 0032](adr/0032-agenda-propria.md).
    https://SEU-DOMINIO/api/agenda/google/callback
    ```
 
-5. Na VPS, grave os dois valores (o segredo é digitado sem aparecer):
+5. Cole o ID do cliente e a chave secreta em **Admin → Integrações → Salvar e testar**.
+
+   Alternativa pelo terminal (vale se não houver nada salvo pela tela; com os dois, vale o da tela):
 
    ```bash
    bash infra/set-env.sh GOOGLE_CLIENT_ID 1234-abc.apps.googleusercontent.com
@@ -336,4 +343,6 @@ criado uma vez. Detalhes em [ADR 0032](adr/0032-agenda-propria.md).
 
 Se a conexão aparecer como "erro" (senha trocada, acesso removido na conta Google), a pessoa clica em
 **Conectar de novo**. As reuniões continuam valendo; só não criam evento no Google enquanto isso.
-Trocar a `DATA_ENCRYPTION_KEY` derruba todas as conexões e os links de remarcar já enviados.
+Trocar a `DATA_ENCRYPTION_KEY` derruba todas as conexões e os links de remarcar já enviados, e a
+chave secreta salva pela tela precisa ser colada de novo. Trocar o app OAuth por outro (outro ID do
+cliente) faz cada pessoa conectar de novo.

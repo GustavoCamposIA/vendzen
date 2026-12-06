@@ -84,7 +84,7 @@ export async function getPublicType(orgSlug: string, typeSlug: string): Promise<
 
 /** Ocupado no Google de quem atende; se o Google falhar, valem só as reuniões do Vendzen. */
 async function googleBusy(t: LoadedType, from: Date, to: Date): Promise<BusyInterval[]> {
-  const google = googleClient();
+  const google = await googleClient().catch(() => null);
   if (!google || t.conn_status !== "ativa" || !t.refresh_token_enc) return [];
   try {
     const work = (async () => {

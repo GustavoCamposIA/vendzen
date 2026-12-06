@@ -358,7 +358,7 @@ export async function getGoogleConnection(ctx: RequestCtx, userId?: string | nul
       .where("provider", "=", "google")
       .executeTakeFirst(),
   );
-  return { configured: googleClient() !== null, connection: row ?? null };
+  return { configured: (await googleClient()) !== null, connection: row ?? null };
 }
 
 const STATE_TTL_MS = 10 * 60_000;
@@ -380,7 +380,7 @@ export function checkGoogleOAuthState(ctx: RequestCtx, state: string | null, now
 /** Volta do consentimento: troca o código e guarda o refresh token cifrado (só servidor). */
 export async function saveGoogleConnection(ctx: RequestCtx, code: string, redirectUri: string) {
   assertCan(ctx, "calendar.own");
-  const google = googleClient();
+  const google = await googleClient();
   if (!google) throw new AppError("bad_request", "O Google não está configurado nesta instalação.");
   const t = await google.exchangeCode(code, redirectUri);
   if (!t.refreshToken) throw new AppError("bad_request", "O Google não mandou o acesso contínuo. Desconecte o Vendzen na sua conta Google e tente de novo.");
@@ -414,7 +414,7 @@ export async function disconnectGoogle(ctx: RequestCtx, userId?: string | null) 
   const enc = await asOrg(ctx, (trx, org) =>
     trx.selectFrom("calendar_connections").select("refresh_token_enc").where("organization_id", "=", org).where("id", "=", visible.connection!.id).executeTakeFirst(),
   );
-  const google = googleClient();
+  const google = await googleClient();
   if (google && enc) {
     await google.revoke(decryptPii(integrationSecretKeys(), enc.refresh_token_enc)).catch((e: unknown) => {
       logger.warn({ err: (e as Error).message }, "Google não confirmou a desconexão");

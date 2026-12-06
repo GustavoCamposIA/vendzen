@@ -11,13 +11,14 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const { ctx, user } = await requireOrg("calendar.own");
   const back = new URL("/agenda/google", env().APP_URL);
-  if (!googleClient()) {
+  const google = await googleClient();
+  if (!google) {
     back.searchParams.set("erro", "falhou");
     back.searchParams.set("msg", "O Google não está configurado nesta instalação.");
     return NextResponse.redirect(back, 303);
   }
   const url = googleAuthUrl({
-    clientId: env().GOOGLE_CLIENT_ID,
+    clientId: google.clientId,
     redirectUri: googleRedirectUri(),
     state: googleOAuthState(ctx),
     loginHint: user.email,

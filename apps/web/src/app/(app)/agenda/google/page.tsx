@@ -3,7 +3,7 @@ import { ArrowLeftIcon } from "lucide-react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { ActionForm, ConfirmSubmit } from "@/components/form";
 import { RealtimeRefresh } from "@/components/realtime";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,7 +22,7 @@ const ERRORS: Record<string, string> = {
 };
 
 export default async function GooglePage({ searchParams }: { searchParams: Promise<{ ok?: string; erro?: string; msg?: string }> }) {
-  const { ctx } = await requireOrg("calendar.own");
+  const { ctx, isPlatformAdmin } = await requireOrg("calendar.own");
   const sp = await searchParams;
   const [{ configured, connection }, prefs] = await Promise.all([getGoogleConnection(ctx), orgPrefs(ctx)]);
   const error = sp.erro ? (sp.msg?.slice(0, 300) ?? ERRORS[sp.erro] ?? ERRORS.falhou) : null;
@@ -53,9 +53,21 @@ export default async function GooglePage({ searchParams }: { searchParams: Promi
       ) : null}
       {!configured ? (
         <Alert>
-          <AlertDescription>
-            O Google ainda não foi configurado nesta instalação (GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET). Até lá, a agenda funciona com os seus horários do
-            Vendzen, mas sem o Meet e sem ler o seu Google Agenda. Quem cuida do servidor encontra o passo a passo em docs/operacao.md.
+          <AlertTitle>O Google ainda não está ligado no Vendzen</AlertTitle>
+          <AlertDescription className="grid gap-3">
+            <p>
+              Até lá, a agenda funciona com os seus horários do Vendzen, mas sem o Meet e sem ler o seu Google Agenda.
+              {isPlatformAdmin
+                ? " Como administrador da plataforma, você liga em poucos passos, direto pela tela."
+                : " Peça ao administrador da plataforma para ligar o Google."}
+            </p>
+            {isPlatformAdmin ? (
+              <div>
+                <Button asChild size="sm">
+                  <Link href="/admin/integracoes">Configurar o Google</Link>
+                </Button>
+              </div>
+            ) : null}
           </AlertDescription>
         </Alert>
       ) : null}

@@ -83,9 +83,11 @@ atual não é o da época do backup: veja `docs/operacao.md`, seção 6.
   `bash infra/set-env.sh VENDZEN_DOMAIN novo.dominio.com.br`. Avise que todo mundo vai precisar entrar
   de novo e que links antigos de convite deixam de funcionar.
 - Google Agenda e Meet (menu Agenda): sem isso a agenda funciona, só sem Meet e sem o "ocupado" do Google.
-  Siga a seção 10 do `docs/operacao.md` junto com a pessoa, um passo por vez (ela faz no Google Cloud,
-  no navegador dela). O ID do cliente você grava com `bash infra/set-env.sh GOOGLE_CLIENT_ID …`; o segredo
-  a pessoa digita numa outra janela: `bash /opt/vendzen/app/infra/set-env.sh --secret GOOGLE_CLIENT_SECRET`.
+  É **pela tela**: a pessoa entra como admin da plataforma em **Admin → Integrações** (ou clica em
+  **Configurar o Google** no aviso da Agenda → Google Agenda), segue os passos com os links e cola o ID
+  e a chave secreta lá; **Salvar e testar** liga na hora, sem reiniciar. Acompanhe pela seção 10 do
+  `docs/operacao.md`, um passo por vez. Nunca peça o ID ou a chave no chat. Se o Google recusar, quase
+  sempre o ID e a chave são de clientes diferentes, ou falta o endereço de volta no Google Cloud.
 - Segredos gerados na instalação (`DATA_ENCRYPTION_KEY`, `JWT_SECRET`, `APP_SECRET`, `POSTGRES_PASSWORD`,
   `WAHA_API_KEY`): **não** troque por conta própria. Mostre a tabela da seção 7 do `docs/operacao.md` e
   deixe a pessoa decidir.
@@ -102,6 +104,7 @@ atual não é o da época do backup: veja `docs/operacao.md`, seção 6.
 | disco cheio | `df -h /`; `docker system df`; `du -sh /opt/vendzen/backups/*` | `docker image prune -f` (imagens sem uso). Backups: só os 7+4 mais novos ficam; se ainda faltar, aumentar o disco. Nunca apague volumes. |
 | lento / sem memória | `free -h`; `docker stats --no-stream` | Mais RAM na VPS; `WORKER_CONCURRENCY` menor (`set-env.sh WORKER_CONCURRENCY 2`). |
 | Google Agenda "erro" / reunião sem Meet | tela Agenda → Google Agenda; `vzn logs --tail 100 worker \| grep -i google` | A pessoa clica em **Conectar de novo**. "redirect_uri_mismatch": o URI no Google Cloud tem de ser `https://DOMINIO/api/agenda/google/callback`. App em "Teste" cai a cada 7 dias: publicar. |
+| "O Google recusou o ID ou a chave secreta" (Admin → Integrações) | o ID e a chave colados na tela | Copiar os dois do **mesmo** cliente OAuth (Google Cloud → Google Auth Platform → Clientes); a chave começa com `GOCSPX-`. "Não deu para ler a chave secreta salva": a `DATA_ENCRYPTION_KEY` mudou, colar de novo. |
 | Admin → Atualizações diz "sem sinal do vigia" ou "vigia não instalado" | `ls /etc/cron.d/vendzen-vigia`; `systemctl status cron`; `tail -n 30 /var/log/vendzen-vigia.log` | `bash infra/vigia.sh --install`. Banco fora do ar também cala o vigia: veja `vzn ps`. |
 | a atualização pela tela "voltou" ou "falhou" | `bash infra/vigia.sh --status`; o `/var/log/vendzen-update-*.log` mais novo | "Voltou": a versão nova não subiu e o sistema ficou na anterior. Explique o motivo do log. "Interrompida no meio": confira `git log -1 --oneline` e `vzn ps` antes de tentar de novo. |
 | esqueceu a senha | — | "Esqueci a senha" na tela de entrar. Se for o único admin e o e-mail não chega, resolva o SMTP primeiro. |

@@ -56,6 +56,19 @@ export interface PlatformUpdateStateTable {
   updated_at: Generated<Timestamp>;
 }
 
+/** Fase 8c (ADR 0039): app OAuth da instalação colado pela tela. Segredo cifrado, sem grant. */
+export interface PlatformIntegrationsTable {
+  id: Generated<string>;
+  provider: "google";
+  client_id: string;
+  client_secret_enc: string;
+  secret_last4: Generated<string>;
+  configured_by: string | null;
+  checked_at: Timestamp | null;
+  created_at: Generated<Timestamp>;
+  updated_at: Generated<Timestamp>;
+}
+
 /** Fase 9: pedido de verificar/atualizar (só o tipo; o vigia decide a versão). */
 export interface PlatformUpdateRequestsTable {
   id: Generated<string>;
@@ -1363,6 +1376,7 @@ export interface Database {
   platform_admins: PlatformAdminsTable;
   platform_settings: PlatformSettingsTable;
   platform_update_state: PlatformUpdateStateTable;
+  platform_integrations: PlatformIntegrationsTable;
   platform_update_requests: PlatformUpdateRequestsTable;
   mfa_recovery_codes: MfaRecoveryCodesTable;
   trusted_devices: TrustedDevicesTable;

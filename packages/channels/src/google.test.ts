@@ -121,3 +121,26 @@ describe("agenda", () => {
     await expect(down.google.deleteEvent("at", "ev1")).rejects.toMatchObject({ retryable: true, status: 503 });
   });
 });
+
+describe("teste da credencial (ADR 0039)", () => {
+  it("invalid_grant = o Google reconheceu o cliente", async () => {
+    const { google, fetch } = client(() => json({ error: "invalid_grant", error_description: "Malformed auth code." }, 400));
+    expect(await google.checkCredentials("https://app.test/api/agenda/google/callback")).toEqual({ ok: true });
+    const body = Object.fromEntries(new URLSearchParams(String(fetch.mock.calls[0]![1]!.body)));
+    expect(body).toMatchObject({ client_id: "cid", client_secret: "csecret", grant_type: "authorization_code", redirect_uri: "https://app.test/api/agenda/google/callback" });
+  });
+
+  it("invalid_client = recusada", async () => {
+    const { google } = client(() => json({ error: "invalid_client", error_description: "The OAuth client was not found." }, 401));
+    expect(await google.checkCredentials("https://app.test/cb")).toMatchObject({ ok: false, reason: "recusada" });
+  });
+
+  it("rede fora ou 5xx = não deu para testar", async () => {
+    const down = client(() => {
+      throw new TypeError("fetch failed");
+    });
+    expect(await down.google.checkCredentials("https://app.test/cb")).toMatchObject({ ok: false, reason: "indisponivel" });
+    const busy = client(() => json({ error: "internal_failure" }, 503));
+    expect(await busy.google.checkCredentials("https://app.test/cb")).toMatchObject({ ok: false, reason: "indisponivel" });
+  });
+});

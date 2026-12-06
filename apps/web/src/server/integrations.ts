@@ -1,6 +1,8 @@
 import "server-only";
 import { GoogleCalendarClient, WahaClient } from "@vendzen/channels";
+import { googleRedirectUriFor } from "@vendzen/core";
 import { deriveSecretKeys, type PiiKeys } from "@vendzen/core/pii";
+import { resolveGoogleCredentials } from "@vendzen/db";
 import { env } from "@/lib/env";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 
@@ -23,18 +25,23 @@ export function wahaClient(): WahaClient {
   return waha;
 }
 
-let google: GoogleCalendarClient | null = null;
-/** Google Agenda (Fase 8a). null = a instalação não configurou o app OAuth (agenda sem Meet). */
-export function googleClient(): GoogleCalendarClient | null {
+let google: { key: string; client: GoogleCalendarClient } | null = null;
+/**
+ * Google Agenda (Fase 8a). Credencial da tela (Admin → Integrações) ou do .env (ADR 0039).
+ * null = a instalação ainda não tem app OAuth (agenda sem Meet).
+ */
+export async function googleClient(): Promise<GoogleCalendarClient | null> {
   const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } = env();
-  if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) return null;
-  google ??= new GoogleCalendarClient({ clientId: GOOGLE_CLIENT_ID, clientSecret: GOOGLE_CLIENT_SECRET });
-  return google;
+  const cred = await resolveGoogleCredentials(integrationSecretKeys(), { clientId: GOOGLE_CLIENT_ID, clientSecret: GOOGLE_CLIENT_SECRET }, { maxAgeMs: 0 });
+  if (!cred) return null;
+  const key = `${cred.clientId}|${cred.clientSecret}`;
+  if (google?.key !== key) google = { key, client: new GoogleCalendarClient({ clientId: cred.clientId, clientSecret: cred.clientSecret }) };
+  return google.client;
 }
 
 /** Endereço de volta do consentimento (cadastrado igual no Google Cloud). */
 export function googleRedirectUri(): string {
-  return `${env().APP_URL.replace(/\/$/, "")}/api/agenda/google/callback`;
+  return googleRedirectUriFor(env().APP_URL);
 }
 
 /** URL que o WAHA chama para entregar os eventos de uma conexão. */
