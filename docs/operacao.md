@@ -24,7 +24,7 @@ Arquivos importantes na VPS:
 - `/opt/vendzen/app` — o código (clone do repositório).
 - `/opt/vendzen/.env` — **os segredos** (permissão 600). Gerado uma vez; nunca regenere numa
   instalação em uso.
-- `/opt/vendzen/backups/{daily,weekly}` — backups locais.
+- `/opt/vendzen/backups/{daily,weekly,kept}` — backups locais (`kept` = guardados pela tela, fora da rotação).
 - `/var/log/vendzen-backup.log` — log do backup diário.
 
 Atalho usado abaixo (cole no terminal da VPS):
@@ -178,12 +178,27 @@ Automático todo dia às 03:30 (`/etc/cron.d/vendzen-backup`). Cada backup é um
 O `.env` **não** vai no backup, de propósito: backup e chave juntos num arquivo baixado seriam um
 vazamento completo. Guarde o `.env` no gerenciador de senhas (seção 2) e o backup em outro lugar.
 
-Ficam os 7 últimos diários e os 4 últimos semanais (domingo). Backup na hora:
+Ficam os 7 últimos diários e os 4 últimos semanais (domingo). O semanal é a mesma cópia do diário de
+domingo (links, sem ocupar espaço a mais). Backup na hora:
 
 ```bash
 bash /opt/vendzen/app/infra/backup.sh
 tail -n 20 /var/log/vendzen-backup.log    # o do cron
 ```
+
+### Ver o espaço, apagar e guardar pela tela
+
+Em **Admin → Backups** (só o admin da plataforma) você vê o disco da VPS (total, livre e quanto os
+backups ocupam) e a lista de backups, com o tamanho de cada um e quanto o disco ganha apagando.
+
+- **Apagar**: marque os backups e clique em **Apagar selecionados**. Não dá para desfazer. O mais novo
+  e o completo mais novo nunca podem ser apagados. Apagar só o diário ou só o semanal de um domingo não
+  libera espaço: são a mesma cópia (a tela avisa).
+- **Guardar**: tira o backup da rotação (vai para `/opt/vendzen/backups/kept`) e ele fica até você
+  apagar. Bom para manter o backup de antes de uma mudança grande.
+
+Quem apaga e guarda é o vigia (o mesmo das atualizações, cron a cada minuto, ADR 0041): o pedido é
+feito em até 1 minuto. Para ver o que ele fez: `bash /opt/vendzen/app/infra/vigia.sh --status`.
 
 ### Baixar uma cópia para o seu computador
 
@@ -194,8 +209,8 @@ chaves de IA vão cifrados e só abrem com a `DATA_ENCRYPTION_KEY`).
 No seu computador (PowerShell ou terminal):
 
 ```bash
-# lista os backups
-ssh root@IP-DA-VPS ls -1 /opt/vendzen/backups/daily
+# lista os backups (guardados em kept)
+ssh root@IP-DA-VPS ls -1 /opt/vendzen/backups/daily /opt/vendzen/backups/kept
 # baixa o mais recente (troque o nome)
 scp -r root@IP-DA-VPS:/opt/vendzen/backups/daily/vendzen-20261203-033000 .
 ```

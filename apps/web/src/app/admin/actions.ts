@@ -9,6 +9,7 @@ import { requirePlatformAdmin } from "@/server/session";
 import { setOrganizationStatus, updatePlatformSettings } from "@/server/services/platform-admin";
 import { recheckGoogleIntegration, removeGoogleIntegration, saveGoogleIntegration } from "@/server/services/platform-integrations";
 import { requestUpdate } from "@/server/services/updates";
+import { requestBackups } from "@/server/services/backups";
 
 /** Pedido para o vigia da VPS (ADR 0034): só o tipo. Quem roda o update.sh é o vigia. */
 export async function requestUpdateAction(_prev: ActionState, form: FormData): Promise<ActionState> {
@@ -20,6 +21,25 @@ export async function requestUpdateAction(_prev: ActionState, form: FormData): P
     return {
       ok: true,
       message: kind === "atualizar" ? "Pedido enviado. O vigia começa em até 1 minuto." : "Verificando. Leva até 1 minuto.",
+    };
+  });
+}
+
+/** Pedido para o vigia (ADR 0041): apagar ou guardar backups. Quem mexe na pasta é o vigia. */
+export async function requestBackupsAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const admin = await requirePlatformAdmin();
+    const kind = z.enum(["apagar", "guardar"]).parse(form.get("kind"));
+    const paths = form.getAll("backup").map(String);
+    await requestBackups(admin.id, kind, paths, await getRequestId());
+    revalidatePath("/admin/backups");
+    const n = paths.length;
+    return {
+      ok: true,
+      message:
+        kind === "apagar"
+          ? `${n === 1 ? "Pedido enviado" : `${n} pedidos enviados`}: o vigia apaga em até 1 minuto.`
+          : "Pedido enviado: o vigia guarda em até 1 minuto.",
     };
   });
 }

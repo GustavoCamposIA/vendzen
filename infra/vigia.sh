@@ -5,6 +5,9 @@
 #   2. expira pedido velho (mais de 15 min na fila) e encerra pedido que ficou "rodando" pela metade;
 #   3. pega o pedido da fila (só o tipo: verificar ou atualizar) e faz o trabalho;
 #   4. verifica sozinho uma vez por dia (de madrugada, depois do backup das 03:30).
+# E cuida dos backups (Fase 9b, ADR 0041), num processo à parte (--backups): mede o disco e a pasta
+# de backups e faz os pedidos da tela de apagar ou guardar um backup. O caminho do pedido só vale se
+# tiver o formato exato e existir na pasta; o mais novo e o completo mais novo nunca são apagados.
 # O app só registra pedidos e mostra o que o vigia grava: ele nunca chega ao Docker nem ao git.
 # Nada que vem do banco vira comando: a versão é sempre a do main (como no update.sh) e os
 # valores vão ao psql como variáveis (:'nome'), nunca colados no SQL.
@@ -12,14 +15,19 @@
 #   bash infra/vigia.sh --install   # instala o cron e a rotação do registro (install.sh e update.sh)
 #   bash infra/vigia.sh --status    # mostra o estado e os últimos pedidos
 # Trocas para teste (packages/db/test/atualizacoes.test.ts): VIGIA_PSQL, VIGIA_UPDATE_CMD,
-# VIGIA_REPO, VIGIA_NO_FETCH=1, VIGIA_TARGET_REF, VIGIA_NO_IMAGES=1, VIGIA_LOCK (none = sem trava), VIGIA_LOG_DIR.
+# VIGIA_REPO, VIGIA_NO_FETCH=1, VIGIA_TARGET_REF, VIGIA_NO_IMAGES=1, VIGIA_LOCK (none = sem trava), VIGIA_LOG_DIR,
+# VIGIA_BACKUPS (pasta dos backups), VIGIA_BACKUP_LOCK (none = sem trava).
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-VIGIA_VERSION=1
+VIGIA_VERSION=2
 LOCK="${VIGIA_LOCK:-/run/vendzen-vigia.lock}"
 REPO="${VIGIA_REPO:-$APP_DIR}"
 LOG_DIR="${VIGIA_LOG_DIR:-/var/log}"
+BACKUPS="${VIGIA_BACKUPS:-${VENDZEN_BACKUPS:-$BASE_DIR/backups}}"
+# A mesma trava do backup.sh: nada de apagar ou medir no meio de um backup.
+BACKUP_LOCK="${VIGIA_BACKUP_LOCK:-/run/vendzen-backups.lock}"
+BACKUP_RE='^(daily|weekly|kept)/vendzen-[0-9]{8}-[0-9]{6}$'
 TARGET_REF="${VIGIA_TARGET_REF:-}"
 [ -n "$TARGET_REF" ] || TARGET_REF='@{upstream}'
 if [ -n "${VIGIA_UPDATE_CMD:-}" ]; then
@@ -57,8 +65,153 @@ fi
 q() { "${PSQL[@]}" -X -q -At -v ON_ERROR_STOP=1 "$@"; }
 log() { printf '[%s] %s\n' "$(date -Is)" "$*"; }
 
+# ---------------------------------------------------------------------------------------------
+# Backups (Fase 9b, ADR 0041). As regras são as mesmas de packages/core/src/backups.ts.
+# ---------------------------------------------------------------------------------------------
+
+# Backups na pasta (caminho relativo), do mais novo para o mais velho; no mesmo horário: kept, daily, weekly.
+backup_list() {
+  local k d
+  for k in kept daily weekly; do
+    [ -d "$BACKUPS/$k" ] || continue
+    for d in "$BACKUPS/$k"/vendzen-*; do
+      if [ -d "$d" ] && [ ! -L "$d" ]; then printf '%s %s\n' "${d##*/vendzen-}" "$k/${d##*/}"; fi
+    done
+  done | LC_ALL=C sort -s -k1,1r | cut -d' ' -f2
+}
+
+# Tem tudo que o restore.sh precisa.
+backup_complete() { [ -s "$1/postgres.dump" ] && [ -s "$1/storage-data.tgz" ] && [ -s "$1/waha-sessions.tgz" ] && [ -s "$1/key.sha256" ]; }
+
+# Bytes no disco dos arquivos que só esta pasta tem (os de link único: o semanal é cópia do diário).
+backup_frees() { find "$1" -type f -links 1 -printf '%b\n' | awk '{s += $1} END {printf "%d", s * 512}'; }
+
+# Motivo para não apagar (vazio = pode): o mais novo e o completo mais novo ficam sempre.
+backup_protected() {
+  local first="" complete="" p
+  while IFS= read -r p; do
+    [ -n "$first" ] || first="$p"
+    if [ -z "$complete" ] && backup_complete "$BACKUPS/$p"; then complete="$p"; fi
+  done < <(backup_list)
+  if [ "$1" = "$first" ]; then
+    echo "O backup mais novo fica sempre."
+  elif [ "$1" = "$complete" ]; then
+    echo "É o backup completo mais novo: ele fica sempre."
+  fi
+}
+
+# Um pedido da tela. O caminho vem do banco: só vale com o formato exato e existindo na pasta.
+backup_request() {
+  local id="$1" kind="$2" path="$3" dir why="" freed="" err="" st
+  dir="$BACKUPS/$path"
+  if ! [[ "$path" =~ $BACKUP_RE ]]; then
+    why="Backup inválido."
+  elif [ ! -d "$dir" ] || [ -L "$dir" ]; then
+    why="Este backup não existe mais na VPS."
+  elif [ "$kind" = "apagar" ]; then
+    why="$(backup_protected "$path")"
+    if [ -z "$why" ]; then
+      freed="$(backup_frees "$dir")"
+      if ! err="$(rm -rf -- "$dir" 2>&1)"; then why="Não consegui apagar: ${err:0:300}"; freed=""; fi
+    fi
+  elif [ "$kind" = "guardar" ]; then
+    if [[ "$path" == kept/* ]]; then
+      why="Já está guardado."
+    elif ! backup_complete "$dir"; then
+      why="Backup incompleto: não vale guardar."
+    elif [ -e "$BACKUPS/kept/${path#*/}" ]; then
+      why="Este backup já está guardado."
+    elif ! err="$(mkdir -p "$BACKUPS/kept" 2>&1 && mv -- "$dir" "$BACKUPS/kept/${path#*/}" 2>&1)"; then
+      why="Não consegui guardar: ${err:0:300}"
+    fi
+  else
+    why="Pedido desconhecido."
+  fi
+  if [ -z "$why" ]; then st=ok; else st=falhou; fi
+  q -v id="$id" -v st="$st" -v err="$why" -v freed="$freed" <<'SQL'
+update public.platform_backup_requests
+   set status = :'st', error = nullif(:'err', ''), freed_bytes = nullif(:'freed', '')::bigint, finished_at = now()
+ where id = :'id'::uuid;
+SQL
+  log "backup: $kind $path → $st${why:+ ($why)}"
+}
+
+# Disco a cada giro; a lista só quando a pasta mudou (nomes, tamanhos e links dos arquivos) ou se pedirem.
+backup_scan() {
+  local force="$1" target="$BACKUPS" total="" used="" free="" sig stored rows="" p d s size frees complete taken bytes
+  [ -d "$target" ] || target="$(dirname "$target")"
+  read -r total used free < <(df -B1 --output=size,used,avail "$target" 2>/dev/null | tail -n 1) || true
+  q -v total="$total" -v used="$used" -v free="$free" <<'SQL'
+update public.platform_backup_state
+   set disk_total_bytes = nullif(:'total', '')::bigint, disk_used_bytes = nullif(:'used', '')::bigint,
+       disk_free_bytes = nullif(:'free', '')::bigint, disk_checked_at = now();
+SQL
+  sig="$(if [ -d "$BACKUPS" ]; then find "$BACKUPS" -mindepth 2 -maxdepth 3 -printf '%P %s %n\n'; fi | LC_ALL=C sort | md5sum | cut -d' ' -f1)"
+  stored="$(q <<<"select coalesce(signature, '') from public.platform_backup_state where scanned_at is not null;")"
+  if [ "$force" != "1" ] && [ "$sig" = "$stored" ]; then return 0; fi
+  while IFS= read -r p; do
+    d="$BACKUPS/$p"
+    s="${p##*/vendzen-}"
+    size="$(du -s -B1 "$d" | cut -f1)"
+    frees="$(backup_frees "$d")"
+    if backup_complete "$d"; then complete=true; else complete=false; fi
+    taken="$(date -d "${s:0:8} ${s:9:2}:${s:11:2}:${s:13:2}" -Iseconds 2>/dev/null || true)"
+    rows+="$p"$'\x1f'"$size"$'\x1f'"$frees"$'\x1f'"$complete"$'\x1f'"$taken"$'\x1e'
+  done < <(backup_list)
+  bytes=0
+  if [ -d "$BACKUPS" ]; then bytes="$(du -s -B1 "$BACKUPS" | cut -f1)"; fi
+  q -v sig="$sig" -v rows="$rows" -v bytes="$bytes" <<'SQL'
+update public.platform_backup_state
+   set backups_bytes = :'bytes'::bigint, signature = :'sig', scanned_at = now(), scan_error = null,
+       backups = (select coalesce(jsonb_agg(jsonb_build_object(
+                           'path', split_part(e, chr(31), 1),
+                           'size_bytes', nullif(split_part(e, chr(31), 2), '')::bigint,
+                           'frees_bytes', nullif(split_part(e, chr(31), 3), '')::bigint,
+                           'complete', split_part(e, chr(31), 4) = 'true',
+                           'taken_at', nullif(split_part(e, chr(31), 5), '')) order by n), '[]'::jsonb)
+                    from unnest(string_to_array(:'rows', chr(30))) with ordinality as t(e, n)
+                   where e <> '');
+SQL
+}
+
+backups_work() {
+  if [ "$BACKUP_LOCK" != "none" ]; then
+    exec 8>>"$BACKUP_LOCK"
+    flock -n 8 || exit 0 # backup.sh rodando: fica para o próximo giro
+  fi
+  # Com a trava na mão, "rodando" ficou pela metade; pedido velho não age depois de surpresa.
+  q <<'SQL'
+update public.platform_backup_requests
+   set status = 'falhou', finished_at = now(),
+       error = 'Interrompido no meio (o vigia parou). Confira a lista antes de pedir de novo.'
+ where status = 'rodando';
+update public.platform_backup_requests set status = 'expirado', finished_at = now()
+ where status = 'pendente' and created_at < now() - interval '15 minutes';
+SQL
+  local job id rest kind path changed=0
+  while true; do
+    job="$(q <<'SQL'
+update public.platform_backup_requests set status = 'rodando', started_at = now()
+ where id = (select id from public.platform_backup_requests where status = 'pendente' order by created_at, id limit 1)
+returning id || '|' || kind || '|' || backup;
+SQL
+)"
+    [ -n "$job" ] || break
+    id="${job%%|*}"
+    rest="${job#*|}"
+    kind="${rest%%|*}"
+    path="${rest#*|}"
+    [[ "$id" =~ ^[0-9a-f-]{36}$ ]] || die "pedido de backup com id inesperado"
+    backup_request "$id" "$kind" "$path"
+    changed=1
+  done
+  backup_scan "$changed"
+}
+
 case "${1:-}" in
   --install) install_cron; exit 0 ;;
+  # Interno: o giro chama num processo à parte (um erro aqui não segura as atualizações).
+  --backups) backups_work; exit 0 ;;
   --status)
     q <<'SQL'
 select 'em uso: ' || coalesce(left(current_sha, 7), '?') || ' · mais nova: ' || coalesce(left(latest_sha, 7), '?')
@@ -66,6 +219,11 @@ select 'em uso: ' || coalesce(left(current_sha, 7), '?') || ' · mais nova: ' ||
   from public.platform_update_state;
 select created_at::timestamp(0) || '  ' || kind || '  ' || status || coalesce('  ' || error, '')
   from public.platform_update_requests order by created_at desc limit 10;
+select 'backups: ' || jsonb_array_length(backups) || ' · ' || coalesce(pg_size_pretty(backups_bytes), '?')
+       || ' · disco livre: ' || coalesce(pg_size_pretty(disk_free_bytes), '?') || ' · medido: ' || coalesce(scanned_at::text, 'nunca')
+  from public.platform_backup_state;
+select created_at::timestamp(0) || '  ' || kind || ' ' || backup || '  ' || status || coalesce('  ' || error, '')
+  from public.platform_backup_requests order by created_at desc limit 10;
 SQL
     exit 0 ;;
   "") ;;
@@ -93,6 +251,10 @@ update public.platform_update_requests
 update public.platform_update_requests set status = 'expirado', finished_at = now()
  where status = 'pendente' and created_at < now() - interval '15 minutes';
 SQL
+
+# Backups: pedidos da tela e a medida do disco, num processo à parte (pasta estranha ou tabela
+# ainda sem migration não seguram as atualizações).
+"$BASH" "${BASH_SOURCE[0]}" --backups || log "backups: o giro falhou (veja acima)"
 
 # Verificar: versão mais nova do main, o que mudou, se mexe no banco e se as imagens estão prontas.
 check() {

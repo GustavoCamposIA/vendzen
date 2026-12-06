@@ -52,6 +52,8 @@ function vigia(env: Record<string, string> = {}) {
       VIGIA_TARGET_REF: "main",
       VIGIA_LOCK: "none",
       VIGIA_LOG_DIR: posix(work),
+      VIGIA_BACKUPS: posix(join(work, "backups")),
+      VIGIA_BACKUP_LOCK: "none",
       ...env,
     },
   });
@@ -124,12 +126,15 @@ describe.skipIf(!canRun)("vigia (infra/vigia.sh)", () => {
     vigia();
     expect(await request(id)).toMatchObject({ status: "ok", from_sha: sha[0], to_sha: sha[2] });
     const s = await state();
-    expect(s).toMatchObject({ current_sha: sha[0], latest_sha: sha[2], changes_total: 2, touches_db: true, images_ready: null, check_error: null, vigia_version: 1 });
+    expect(s).toMatchObject({ current_sha: sha[0], latest_sha: sha[2], changes_total: 2, touches_db: true, images_ready: null, check_error: null, vigia_version: 2 });
     expect(s.changes).toEqual([
       expect.objectContaining({ sha: sha[2], title: "Migration das atualizações" }),
       expect.objectContaining({ sha: sha[1], title: 'Agenda "nova"; com aspas e ponto e vírgula' }),
     ]);
     expect(Date.now() - new Date(s.vigia_seen_at!).getTime()).toBeLessThan(60_000);
+    // O giro também mede o disco dos backups (Fase 9b, processo à parte).
+    const b = await db().selectFrom("platform_backup_state").select(["disk_checked_at", "scanned_at"]).executeTakeFirstOrThrow();
+    expect(Date.now() - new Date(b.disk_checked_at!).getTime()).toBeLessThan(60_000);
   });
 
   it("pedido pela metade vira falhou; pedido velho expira sem rodar", async () => {

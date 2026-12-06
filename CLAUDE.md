@@ -26,7 +26,7 @@ packages/ai         camada própria de LLM: protocolos Messages (SDK da Anthropi
 infra/              docker-compose.dev.yml (WAHA local); produção (ADR 0025): docker-compose.prod.yml, Dockerfile, Caddyfile,
                     db/ (migrate.sh, privileges.sql, reset-default-acl.sql), install/update/backup/restore/admin-grant.sh — manual em docs/operacao.md
                     Fase 5d (ADR 0026): lib.sh (compose + imagens por commit), set-env.sh. Instalar = Claude Code + prompt do README (ADR 0029)
-                    Fase 9 (ADR 0034): vigia.sh (cron da VPS: verifica e roda o update.sh pedido pela tela), caddy/manutencao.html
+                    Fase 9 (ADR 0034): vigia.sh (cron da VPS: verifica e roda o update.sh pedido pela tela; 9b/ADR 0041: mede, apaga e guarda backups), caddy/manutencao.html
 .claude/skills/     instalar-vendzen e operar-vendzen: o roteiro do Claude Code na VPS de quem instala
 supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates de e-mail, config.jsonc
 ```
@@ -135,6 +135,11 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - Quem roda é o `infra/vigia.sh` (cron da VPS a cada minuto, como root, `flock`): nunca o app, nunca Docker/git de dentro do contêiner. Versão = sempre `@{upstream}`; nada do banco vira comando; valores no psql só como `-v nome=valor` → `:'nome'`.
 - Etapas pelo `progress` do `lib.sh` (`::vendzen-etapa`, só com `VENDZEN_PROGRESS=1`). Mudou as etapas do `update.sh`? Atualize `UPDATE_STEPS` e o vigia juntos. Script novo do vigia passa no `shellcheck` e no teste `packages/db/test/atualizacoes.test.ts` (trocas `VIGIA_*`).
 - Caddy mostra `infra/caddy/manutencao.html` (502/503/504) e JSON `unavailable` em `/api`. Mudou o `Caddyfile` sem mudar o serviço no compose? O Caddy não é recriado: avise na doc (`vzn restart caddy`).
+
+### Backups pela tela (Fase 9b)
+- ADR 0041. **Admin → Backups** (`/admin/backups`, só platform admin): disco, lista com tamanho e "libera se apagar", apagar selecionados e **Guardar** (vai para `backups/kept`, fora da rotação do `backup.sh`).
+- O app **só** lê `platform_backup_state` (o vigia grava) e insere em `platform_backup_requests` (tipo + caminho `daily|weekly|kept/vendzen-AAAAMMDD-HHMMSS`, check na tabela; um aberto por backup). Regras **só** por `@vendzen/core` (`backups.ts`: `protectedBackups`, `backupBlocked`, `selectionFreesBytes`); a action revalida.
+- Quem apaga/guarda/mede é o `vigia.sh --backups` (processo à parte a cada giro): confere o formato **e** que a pasta existe, nunca apaga o mais novo nem o completo mais novo e repete as regras do core em bash (mudou uma, muda a outra). Trava `/run/vendzen-backups.lock` dividida com o `backup.sh`. Semanal = `cp -al` do diário: "libera" conta só arquivos de link único.
 
 ### Avisos para a equipe (Fase 10a)
 - ADR 0035. Sino no topo (`NotificationBell`), tela `/avisos` e **Minha conta → Avisos** (`/conta/avisos`). Sem permissão própria: todo membro tem avisos.

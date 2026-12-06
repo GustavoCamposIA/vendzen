@@ -12,6 +12,7 @@ const LINKS = [
   { href: "/admin/configuracoes", label: "Configurações" },
   { href: "/admin/integracoes", label: "Integrações" },
   { href: "/admin/atualizacoes", label: "Atualizações" },
+  { href: "/admin/backups", label: "Backups" },
 ];
 
 /** Área do platform admin (dono da instalação SaaS). */

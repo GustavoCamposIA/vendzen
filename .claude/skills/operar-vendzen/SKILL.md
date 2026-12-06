@@ -53,8 +53,13 @@ Pela tela, o vigia (cron, a cada minuto) roda o mesmo `update.sh`. Para ver o qu
 
 ## Backup
 
-- Fazer agora: `bash infra/backup.sh`. Listar: `ls -1 /opt/vendzen/backups/daily /opt/vendzen/backups/weekly`.
+- Fazer agora: `bash infra/backup.sh`. Listar: `ls -1 /opt/vendzen/backups/daily /opt/vendzen/backups/weekly /opt/vendzen/backups/kept`.
 - O automático roda às 03:30; log em `/var/log/vendzen-backup.log`.
+- **Disco cheio ou "quero liberar espaço"**: a pessoa faz sozinha em **Admin → Backups**, dentro do
+  Vendzen. Lá ela vê o espaço, marca os backups e apaga. Também pode **Guardar** um backup, que sai da
+  rotação (`kept`) e fica até ela apagar. Conte isso a ela antes de apagar qualquer coisa pelo terminal.
+  O mais novo nunca sai. Diário e semanal do mesmo domingo são a mesma cópia: apagar só um não libera
+  espaço. Quem faz o pedido é o vigia (`bash infra/vigia.sh --status` mostra os últimos).
 - **Baixar para o computador** (o backup só existe na VPS): dê o comando para o sistema da pessoa,
   com o nome da pasta mais recente:
   `scp -r root@IP:/opt/vendzen/backups/daily/vendzen-AAAAMMDD-HHMMSS .`

@@ -56,6 +56,35 @@ export interface PlatformUpdateStateTable {
   updated_at: Generated<Timestamp>;
 }
 
+/** Fase 9b (ADR 0041): disco e backups da VPS, medidos pelo vigia. Uma linha. bigint chega como string. */
+export interface PlatformBackupStateTable {
+  id: Generated<boolean>;
+  disk_total_bytes: BigIntCol | null;
+  disk_used_bytes: BigIntCol | null;
+  disk_free_bytes: BigIntCol | null;
+  backups_bytes: BigIntCol | null;
+  backups: Generated<Json>;
+  signature: string | null;
+  scanned_at: Timestamp | null;
+  disk_checked_at: Timestamp | null;
+  scan_error: string | null;
+  updated_at: Generated<Timestamp>;
+}
+
+/** Fase 9b: pedido de apagar ou guardar um backup (o vigia confere o caminho e se ele existe). */
+export interface PlatformBackupRequestsTable {
+  id: Generated<string>;
+  kind: "apagar" | "guardar";
+  backup: string;
+  status: Generated<"pendente" | "rodando" | "ok" | "falhou" | "expirado">;
+  requested_by: string | null;
+  freed_bytes: BigIntCol | null;
+  error: string | null;
+  created_at: Generated<Timestamp>;
+  started_at: Timestamp | null;
+  finished_at: Timestamp | null;
+}
+
 /** Fase 8c (ADR 0039): app OAuth da instalação colado pela tela. Segredo cifrado, sem grant. */
 export interface PlatformIntegrationsTable {
   id: Generated<string>;
@@ -1380,6 +1409,8 @@ export interface Database {
   platform_update_state: PlatformUpdateStateTable;
   platform_integrations: PlatformIntegrationsTable;
   platform_update_requests: PlatformUpdateRequestsTable;
+  platform_backup_state: PlatformBackupStateTable;
+  platform_backup_requests: PlatformBackupRequestsTable;
   mfa_recovery_codes: MfaRecoveryCodesTable;
   trusted_devices: TrustedDevicesTable;
   organizations: OrganizationsTable;
