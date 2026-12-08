@@ -40,10 +40,19 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       source.addEventListener("ready", () => {
         if (!first) emit({ kind: "resync", id: null });
         first = false;
+        // O servidor só manda "ready" depois de se inscrever: daqui em diante nenhum sinal se perde
+        // (o E2E espera por esta marca antes de criar o que deve chegar ao vivo).
+        document.documentElement.dataset.realtime = "on";
+      });
+      source.addEventListener("error", () => {
+        delete document.documentElement.dataset.realtime;
       });
     };
     open();
-    return () => source?.close();
+    return () => {
+      source?.close();
+      delete document.documentElement.dataset.realtime;
+    };
   }, []);
 
   return <RealtimeContext.Provider value={value}>{children}</RealtimeContext.Provider>;

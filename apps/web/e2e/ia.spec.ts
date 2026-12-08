@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { closeTestDb, getTestDb } from "@vendzen/db/testing";
-import { expectAccessible, signIn, USERS } from "./helpers";
+import { expectAccessible, signIn, USERS, waitForRealtime } from "./helpers";
 import { postWebhook, prepareChannel, resetChannel, SEED_CHANNEL_A, startFakeWaha, workersListening } from "./waha";
 
 /**
@@ -54,9 +54,8 @@ test("a IA responde no WhatsApp, passa para a equipe, volta e é assumida", asyn
   const fake = await startFakeWaha();
   try {
     await signIn(page, USERS.managerA);
-    const sse = page.waitForResponse((r) => r.url().includes("/api/realtime"));
     await page.goto("/atendimento");
-    expect((await sse).status()).toBe(200);
+    await waitForRealtime(page);
 
     const name = `Cliente IA ${uid()}`;
     const chatId = `${randomDigits()}@c.us`;

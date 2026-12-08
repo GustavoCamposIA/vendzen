@@ -102,18 +102,25 @@ export function NotificationBell({ initialUnread, sound, browser }: { initialUnr
     [sound, browser, router],
   );
 
-  const refresh = useCallback(() => {
-    void fetchList().then((r) => r && apply(r));
-  }, [apply]);
+  // Só vale a resposta do pedido mais novo: uma lenta que chega depois não desfaz o número certo.
+  const lastRequest = useRef(0);
+  const load = useCallback(
+    (isAlive: () => boolean = () => true) => {
+      const n = ++lastRequest.current;
+      void fetchList().then((r) => r && isAlive() && n === lastRequest.current && apply(r));
+    },
+    [apply],
+  );
+  const refresh = useCallback(() => load(), [load]);
 
   // Carrega uma vez para saber o que já existia (o que chegar depois toca o som).
   useEffect(() => {
     let alive = true;
-    void fetchList().then((r) => alive && r && apply(r));
+    load(() => alive);
     return () => {
       alive = false;
     };
-  }, [apply]);
+  }, [load]);
 
   useRealtime(["notification"], refresh);
 

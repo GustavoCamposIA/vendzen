@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { closeTestDb } from "@vendzen/db/testing";
-import { expectAccessible, signIn, USERS } from "./helpers";
+import { expectAccessible, signIn, USERS, waitForRealtime } from "./helpers";
 import { postWebhook, prepareChannel, resetChannel, startFakeWaha, workersListening } from "./waha";
 
 /**
@@ -24,9 +24,8 @@ test("mensagem recebida aparece na inbox em menos de 2 s e a resposta chega ao W
   try {
     await signIn(page, USERS.agentA);
     // A conexão de tempo real precisa estar aberta antes de medir.
-    const sse = page.waitForResponse((r) => r.url().includes("/api/realtime"));
     await page.goto("/atendimento");
-    expect((await sse).status()).toBe(200);
+    await waitForRealtime(page);
     await expect(page.getByRole("heading", { name: "Atendimento" })).toBeVisible();
     await expectAccessible(page);
 

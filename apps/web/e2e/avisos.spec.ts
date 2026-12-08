@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { sql } from "@vendzen/db";
 import { closeTestDb, getTestDb } from "@vendzen/db/testing";
-import { expectAccessible, ORG_B, signIn, USERS } from "./helpers";
+import { expectAccessible, ORG_B, signIn, USERS, waitForRealtime } from "./helpers";
 
 /**
  * Fase 10a: avisos para a equipe (ADR 0035). Roda na empresa B (Horizonte): cria um aviso pelo
@@ -36,10 +36,10 @@ test.afterAll(async () => {
 
 test("aviso novo aparece no sino ao vivo e abre a conversa", async ({ page }) => {
   await signIn(page, USERS.adminB);
-  // A conexão de tempo real precisa estar aberta antes de criar o aviso (senão o sinal se perde).
-  const sse = page.waitForResponse((r) => r.url().includes("/api/realtime"));
+  // A conexão de tempo real precisa estar inscrita antes de criar o aviso (senão o sinal se perde):
+  // o 200 da rota sai antes da inscrição; a marca só aparece com o "ready" do servidor.
   await page.goto("/inicio");
-  expect((await sse).status()).toBe(200);
+  await waitForRealtime(page);
   const bell = page.getByRole("button", { name: /^Avisos/ });
   await expect(bell).toHaveAccessibleName("Avisos");
 

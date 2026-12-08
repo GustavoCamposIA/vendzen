@@ -25,6 +25,14 @@ export async function signIn(page: Page, email: string) {
   await page.waitForURL(/\/(inicio|criar-organizacao)/);
 }
 
+/**
+ * Espera a conexão de tempo real estar inscrita (o "ready" do servidor). O 200 de /api/realtime
+ * sai antes da inscrição: um sinal criado nesse intervalo se perde.
+ */
+export async function waitForRealtime(page: Page) {
+  await page.waitForFunction(() => document.documentElement.dataset.realtime === "on", null, { timeout: 15_000 });
+}
+
 /** Falha se a página tiver violações de acessibilidade sérias ou críticas. */
 export async function expectAccessible(page: Page) {
   // Com "reduzir movimento" o aviso (toast) não anima: ou não está na tela, ou está inteiro. Sem isso
