@@ -102,6 +102,7 @@ atual não é o da época do backup: veja `docs/operacao.md`, seção 6.
 | Sintoma | O que olhar | Correção |
 |---|---|---|
 | "o site não abre" | `vzn ps`; `vzn logs --tail 80 caddy web` | Serviço parado: `vzn up -d --no-build`. VPS reiniciou: os serviços voltam sozinhos em 1–2 min. |
+| o Caddy não sobe depois de instalar outro site na VPS | `vzn logs --tail 50 caddy`; `ls /opt/vendzen/caddy-sites` | Arquivo `.caddy` do outro projeto com erro (ADR 0042): tire-o e `vzn restart caddy`; o Vendzen volta. Avise a pessoa que o outro site saiu do ar. |
 | aviso de certificado | `vzn logs --tail 100 caddy` | DNS mudou ou proxy do Cloudflare ligado; o Caddy renova sozinho quando o DNS está certo. |
 | `worker` unhealthy / mensagens não saem | `vzn logs --tail 100 worker` | `vzn restart worker`. Se repetir, mostre o erro. |
 | WhatsApp desconectado | tela Canais → Conexões | Ler o QR de novo na tela. Se cair sempre, `vzn logs --tail 100 waha`. |

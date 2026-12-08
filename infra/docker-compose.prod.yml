@@ -235,12 +235,21 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ../supabase/templates:/srv/email:ro
       - ./caddy:/srv/vendzen:ro
+      # Sites extras na mesma VPS (ADR 0042): /opt/vendzen/caddy-sites (ao lado do app).
+      - ${VENDZEN_CADDY_SITES:-../../caddy-sites}:/etc/caddy/sites:ro
       - caddy-data:/data
       - caddy-config:/config
     networks:
       default:
         # Dentro da rede o domínio público cai no Caddy (o app chama o Auth/Storage por ele).
         aliases: ["${VENDZEN_DOMAIN}"]
+      # Rede só do Caddy com o Caddy de outro projeto da mesma VPS (ADR 0042). Nada mais entra nela.
+      edge: {}
+
+networks:
+  default: {}
+  edge:
+    name: vendzen_edge
 
 volumes:
   db-data:

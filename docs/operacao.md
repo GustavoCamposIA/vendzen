@@ -310,6 +310,20 @@ du -sh /opt/vendzen/backups
 - Atualizações do Ubuntu: `apt upgrade` de vez em quando e `reboot` se pedir (os serviços voltam
   sozinhos, `restart: unless-stopped`).
 
+### Outro site na mesma VPS (ADR 0042)
+
+O Caddy do Vendzen também atende domínios de outro projeto que more na mesma VPS: o projeto grava
+`/opt/vendzen/caddy-sites/<nome>.caddy` e liga o Caddy dele na rede `vendzen_edge`. Para ver ou tirar:
+
+```bash
+ls /opt/vendzen/caddy-sites                 # sites extras atendidos
+rm /opt/vendzen/caddy-sites/<nome>.caddy && vzn restart caddy   # deixa de atender aquele domínio
+```
+
+Se o Caddy não subir depois de mexer nessa pasta, o erro aparece em `vzn logs --tail 50 caddy`; tirar o
+arquivo e `vzn restart caddy` volta o Vendzen. Restaurar um backup do Vendzen também tira o site extra do
+ar enquanto roda.
+
 ## 9. Solicitações LGPD
 
 Em **Configurações → LGPD (titulares)** o gerente registra o pedido do titular (exportar, apagar,

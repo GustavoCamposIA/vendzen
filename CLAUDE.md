@@ -193,6 +193,7 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - Apagar = `app.erase_contact(org, contato)` no worker (Storage antes, recibo em `result`). Tabela nova com dado do contato **entra na cascata** e no teste que varre todas as colunas de texto/jsonb (`packages/db/test/lgpd.test.ts`). `audit_log` fica (em modo apagamento grava só "[apagado – LGPD]"); `opt_outs` fica.
 - Exportação: ZIP no bucket `lgpd-exports`, 7 dias, URL assinada de 5 min por clique, download auditado. `export_path` sem grant de SELECT: a tela usa `export_expires_at`.
 - Produção (ADR 0025): o compose não tem Kong nem CLI; `infra/db/migrate.sh` aplica `supabase/migrations` (seed nunca). **Migration compatível com o código anterior** (o `update.sh` volta imagens, não migrations). Grant novo vale igual em prod: o smoke test compara grants/RLS com o dev.
+- Sites extras (ADR 0042): o Caddy importa `/opt/vendzen/caddy-sites/*.caddy` e entra na rede `vendzen_edge`; outro projeto da VPS (ex.: Clientes no Zap) liga só o Caddy dele ali. Nunca editar o `Caddyfile` na VPS.
 - Grant por coluna: coluna nova que a tela **insere** precisa de `grant insert (col)` (o 3b esqueceu `default_sector_id`). Teste de banco insere com as mesmas colunas do serviço.
 
 ### Código aberto e instalação própria (Fase 5d)

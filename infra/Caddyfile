@@ -45,6 +45,10 @@
 	}
 }
 
+# Sites extras na mesma VPS (ADR 0042): outro projeto deixa um arquivo `<nome>.caddy` em
+# /opt/vendzen/caddy-sites e o seu Caddy na rede `vendzen_edge`. Pasta vazia = nada muda.
+import /etc/caddy/sites/*.caddy
+
 # Modelos de e-mail para o Auth, só na rede interna (a porta 8088 não é publicada).
 :8088 {
 	handle_path /email/* {
