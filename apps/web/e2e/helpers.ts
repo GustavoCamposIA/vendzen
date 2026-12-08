@@ -27,6 +27,9 @@ export async function signIn(page: Page, email: string) {
 
 /** Falha se a página tiver violações de acessibilidade sérias ou críticas. */
 export async function expectAccessible(page: Page) {
+  // Com "reduzir movimento" o aviso (toast) não anima: ou não está na tela, ou está inteiro. Sem isso
+  // um aviso que chega no meio da medição sai meio transparente e o axe mede um contraste que ninguém vê.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   // Aviso (toast) entrando, saindo ou indo para trás da pilha fica meio transparente (o cartão e o
   // conteúdo dele animam a opacidade em separado) e o axe mede um contraste que ninguém vê:
   // espera o cartão e cada filho ficarem parados (opacidade 0 ou 1) antes de medir.
