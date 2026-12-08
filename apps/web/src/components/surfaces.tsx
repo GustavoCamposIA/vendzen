@@ -89,7 +89,9 @@ const AVATAR_TONES = [
 
 function initialsOf(name: string) {
   const parts = name.replace(/@.*/, "").split(/[\s._-]+/).filter((p) => /\p{L}|\d/u.test(p));
-  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? (parts.at(-1)?.[0] ?? "") : "")).toUpperCase() || "?";
+  // Primeira letra ou dígito de cada parte ("(Sorriso)" vira "S", não "(").
+  const first = (p: string | undefined) => p?.match(/[\p{L}\d]/u)?.[0] ?? "";
+  return (first(parts[0]) + (parts.length > 1 ? first(parts.at(-1)) : "")).toUpperCase() || "?";
 }
 
 /** Bolinha com as iniciais (cor fixa por nome, dos tons da marca). Decorativa: o nome fica ao lado. */

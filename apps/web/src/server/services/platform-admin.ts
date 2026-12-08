@@ -9,16 +9,71 @@ import { auditEvent } from "./audit-events";
  * requirePlatformAdmin(); aqui tudo roda com papel de serviço e é auditado.
  */
 
-export async function platformStats() {
-  return withService("admin:stats", async (trx) => {
-    const r = await sql<{ orgs: number; active_orgs: number; users: number; members: number }>`
+/** Fuso da área da plataforma (não tem empresa): horário de Brasília. */
+const PLATFORM_TZ = "America/Sao_Paulo";
+
+/**
+ * Visão geral do console: totais da instalação, atividade dos últimos 30 dias (mensagens por dia,
+ * execuções e custo da IA) e as organizações mais novas. Execuções de teste não contam.
+ */
+export async function platformOverview() {
+  return withService("admin:overview", async (trx) => {
+    const totals = await sql<{
+      orgs: number;
+      active_orgs: number;
+      new_orgs: number;
+      users: number;
+      new_users: number;
+      members: number;
+      channels: number;
+      channels_on: number;
+      open_conversations: number;
+      messages_30d: number;
+      ai_runs_30d: number;
+      ai_cost_micros_30d: string;
+    }>`
       select (select count(*)::int from public.organizations) as orgs,
              (select count(*)::int from public.organizations where status = 'active') as active_orgs,
+             (select count(*)::int from public.organizations where created_at >= now() - interval '30 days') as new_orgs,
              (select count(*)::int from public.profiles) as users,
-             (select count(*)::int from public.organization_members where status = 'active') as members`.execute(trx);
-    return r.rows[0]!;
+             (select count(*)::int from public.profiles where created_at >= now() - interval '30 days') as new_users,
+             (select count(*)::int from public.organization_members where status = 'active') as members,
+             (select count(*)::int from public.channel_sessions) as channels,
+             (select count(*)::int from public.channel_sessions where status = 'working') as channels_on,
+             (select count(*)::int from public.conversations where status = 'open') as open_conversations,
+             (select count(*)::int from public.messages where created_at >= now() - interval '30 days') as messages_30d,
+             (select count(*)::int from public.ai_agent_runs where started_at >= now() - interval '30 days' and not is_test) as ai_runs_30d,
+             (select coalesce(sum(cost_usd_micros), 0)::text from public.llm_calls where created_at >= now() - interval '30 days') as ai_cost_micros_30d`.execute(trx);
+    const daily = await sql<{ day: string; messages: number }>`
+      with days as (
+        select generate_series((now() at time zone ${PLATFORM_TZ})::date - 29, (now() at time zone ${PLATFORM_TZ})::date, interval '1 day')::date as day
+      ), counts as (
+        select (created_at at time zone ${PLATFORM_TZ})::date as day, count(*)::int as n
+          from public.messages
+         where created_at >= now() - interval '31 days'
+         group by 1
+      )
+      select to_char(d.day, 'YYYY-MM-DD') as day, coalesce(c.n, 0) as messages
+        from days d left join counts c on c.day = d.day
+       order by d.day`.execute(trx);
+    const recent = await trx
+      .selectFrom("organizations as o")
+      .select([
+        "o.id",
+        "o.name",
+        "o.slug",
+        "o.status",
+        "o.created_at",
+        sql<number>`(select count(*)::int from public.organization_members m where m.organization_id = o.id and m.status = 'active')`.as("members"),
+      ])
+      .orderBy("o.created_at", "desc")
+      .limit(5)
+      .execute();
+    return { totals: totals.rows[0]!, daily: daily.rows, recent };
   });
 }
+
+export type PlatformOverview = Awaited<ReturnType<typeof platformOverview>>;
 
 export async function listOrganizations(search?: string) {
   return withService("admin:list-orgs", (trx) => {

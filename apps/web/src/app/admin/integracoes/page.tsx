@@ -66,6 +66,8 @@ export default async function AdminIntegrations() {
   return (
     <>
       <PageHeader
+        icon="plug"
+        eyebrow="Sistema"
         title="Integrações"
         description="Serviços externos que valem para a instalação toda. O que você salvar aqui vale na hora, sem mexer no servidor."
       />

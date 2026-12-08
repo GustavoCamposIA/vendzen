@@ -34,6 +34,8 @@ export default async function AdminUpdates() {
   return (
     <>
       <PageHeader
+        icon="updates"
+        eyebrow="Sistema"
         title="Atualizações"
         description="A versão do Vendzen nesta VPS. O vigia confere sozinho todo dia às 4h (depois do backup); atualizar é só quando você clicar."
       />

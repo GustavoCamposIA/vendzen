@@ -1,45 +1,40 @@
 import Link from "next/link";
+import { ArrowLeftIcon } from "lucide-react";
+import { signOutAction } from "@/app/(auth)/actions";
+import { AdminCrumbs } from "@/components/admin/admin-crumbs";
+import { AdminSidebar } from "@/components/admin/admin-sidebar";
 import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { requirePlatformAdmin } from "@/server/session";
-import { hasPendingUpdate } from "@/server/services/updates";
+import { getConsolePulse } from "@/server/services/updates";
 
 export const metadata = { title: { default: "Admin", template: "%s · Admin · Vendzen" } };
 
-const LINKS = [
-  { href: "/admin", label: "Visão geral" },
-  { href: "/admin/organizacoes", label: "Organizações" },
-  { href: "/admin/usuarios", label: "Usuários" },
-  { href: "/admin/configuracoes", label: "Configurações" },
-  { href: "/admin/integracoes", label: "Integrações" },
-  { href: "/admin/atualizacoes", label: "Atualizações" },
-  { href: "/admin/backups", label: "Backups" },
-];
-
-/** Área do platform admin (dono da instalação SaaS). */
+/** Console do platform admin (dono da instalação SaaS): barra lateral própria, mais funda que a do app. */
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  await requirePlatformAdmin();
-  const updateAvailable = await hasPendingUpdate();
+  const user = await requirePlatformAdmin();
+  const pulse = await getConsolePulse();
   return (
-    <div className="min-h-screen">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b px-6 py-3">
-        <span className="font-bold">Vendzen · Admin da plataforma</span>
-        <nav aria-label="Admin" className="flex flex-wrap gap-1">
-          {LINKS.map((l) => (
-            <Button key={l.href} asChild variant="ghost" size="sm">
-              <Link href={l.href}>
-                {l.label}
-                {l.href === "/admin/atualizacoes" && updateAvailable ? (
-                  <span className="bg-primary size-2 rounded-full" role="img" aria-label="versão nova disponível" />
-                ) : null}
-              </Link>
-            </Button>
-          ))}
-          <Button asChild variant="outline" size="sm">
-            <Link href="/inicio">Voltar ao app</Link>
-          </Button>
-        </nav>
-      </header>
-      <main className="mx-auto grid w-full max-w-6xl gap-6 p-6">{children}</main>
+    <div data-console className="contents">
+      <SidebarProvider>
+        <AdminSidebar user={{ email: user.email, fullName: user.fullName }} pulse={pulse} signOut={signOutAction} />
+        <SidebarInset>
+          <header className="bg-card/75 sticky top-0 z-10 flex h-13 items-center gap-2 border-b border-border/70 px-4 shadow-[0_1px_0_rgb(255_255_255/0.6)_inset] backdrop-blur-md">
+            <SidebarTrigger aria-label="Abrir/fechar menu" />
+            <Separator orientation="vertical" className="h-4" />
+            <AdminCrumbs />
+            <div className="ml-auto">
+              <Button asChild variant="outline" size="sm">
+                <Link href="/inicio">
+                  <ArrowLeftIcon aria-hidden /> Voltar ao app
+                </Link>
+              </Button>
+            </div>
+          </header>
+          <div className="mx-auto grid w-full max-w-6xl gap-6 p-6 pb-12 lg:px-8">{children}</div>
+        </SidebarInset>
+      </SidebarProvider>
     </div>
   );
 }

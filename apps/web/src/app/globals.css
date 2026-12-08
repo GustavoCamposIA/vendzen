@@ -176,3 +176,10 @@ html [data-sonner-toaster][data-sonner-theme="light"] {
   background-image: radial-gradient(color-mix(in oklab, var(--primary) 16%, transparent) 1px, transparent 1px);
   background-size: 14px 14px;
 }
+
+/* Console da plataforma (/admin, ADR 0037): barra lateral mais funda que a do app das empresas. */
+:root:not(.dark) [data-console] {
+  --sidebar: #062e25;
+  --sidebar-accent: #0e4638;
+  --sidebar-border: #164d3f;
+}

@@ -67,6 +67,8 @@ export default async function AdminBackups() {
   return (
     <>
       <PageHeader
+        icon="backups"
+        eyebrow="Sistema"
         title="Backups"
         description={`Cópias do banco, dos arquivos e das sessões do WhatsApp, feitas todo dia às 03:30 nesta VPS. Ficam os ${BACKUP_KEEP_DAILY} últimos diários e os ${BACKUP_KEEP_WEEKLY} últimos semanais; os guardados ficam até você apagar.`}
       />

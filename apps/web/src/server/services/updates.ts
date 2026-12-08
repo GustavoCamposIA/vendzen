@@ -1,5 +1,5 @@
 import "server-only";
-import { AppError, fromPgError, isOpenUpdateStatus, readUpdateChanges, updateStatus, type UpdateKind } from "@vendzen/core";
+import { AppError, diskLow, fromPgError, isOpenUpdateStatus, readUpdateChanges, updateStatus, type UpdateKind } from "@vendzen/core";
 import { withService } from "@vendzen/db";
 
 /**
@@ -73,5 +73,27 @@ export async function requestUpdate(adminId: string, kind: UpdateKind, requestId
     );
   } catch (e) {
     throw fromPgError(e) ?? e;
+  }
+}
+
+/**
+ * Pulso da VPS para a barra lateral do console (/admin): vigia, versão em uso, versão nova e
+ * disco quase cheio. Nunca derruba a tela (sem tabela ou banco piscando = tudo "sem dado").
+ */
+export async function getConsolePulse(now: Date = new Date()) {
+  try {
+    return await withService("admin:console-pulse", async (trx) => {
+      const u = await trx.selectFrom("platform_update_state").select(["current_sha", "latest_sha", "vigia_seen_at"]).executeTakeFirst();
+      const b = await trx.selectFrom("platform_backup_state").select(["disk_total_bytes", "disk_free_bytes"]).executeTakeFirst();
+      const status = updateStatus({ current_sha: u?.current_sha ?? null, latest_sha: u?.latest_sha ?? null, checked_at: null, vigia_seen_at: u?.vigia_seen_at ?? null }, null, now);
+      return {
+        vigia: status.vigia,
+        currentSha: u?.current_sha ?? null,
+        updateAvailable: status.hasUpdate,
+        diskLow: b ? diskLow(b) === true : false,
+      };
+    });
+  } catch {
+    return { vigia: "nunca" as const, currentSha: null, updateAvailable: false, diskLow: false };
   }
 }
