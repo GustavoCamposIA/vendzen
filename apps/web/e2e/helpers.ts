@@ -27,10 +27,14 @@ export async function signIn(page: Page, email: string) {
 
 /** Falha se a página tiver violações de acessibilidade sérias ou críticas. */
 export async function expectAccessible(page: Page) {
-  // Aviso (toast) entrando ou saindo fica meio transparente e o axe mede um contraste que ninguém vê:
-  // espera cada um ficar parado (opacidade 0 ou 1) antes de medir.
+  // Aviso (toast) entrando, saindo ou indo para trás da pilha fica meio transparente (o cartão e o
+  // conteúdo dele animam a opacidade em separado) e o axe mede um contraste que ninguém vê:
+  // espera o cartão e cada filho ficarem parados (opacidade 0 ou 1) antes de medir.
   await page.waitForFunction(
-    () => [...document.querySelectorAll("[data-sonner-toast]")].every((t) => ["0", "1"].includes(getComputedStyle(t).opacity)),
+    () =>
+      [...document.querySelectorAll("[data-sonner-toast], [data-sonner-toast] > *")].every((t) =>
+        ["0", "1"].includes(getComputedStyle(t).opacity),
+      ),
     null,
     { timeout: 5_000 },
   );
