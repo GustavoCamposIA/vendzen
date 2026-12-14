@@ -40,4 +40,5 @@ prompt, e não existe uma visão da agência sobre todos os clientes nem relató
 ## Entregas
 Plano técnico em [fase-12-tecnico.md](../fases/fase-12-tecnico.md) e roteiro em
 [fase-12-verificacao.md](../fases/fase-12-verificacao.md): 12a hub de modelos, 12b agenda que se recupera,
-12c console das clínicas e marca, 12d resultados e relatório do mês, 12e campanhas.
+12c console das clínicas e marca, 12d resultados e relatório do mês, 12e campanhas. Depois, no mesmo
+modelo de dados, o pacote Saúde/consultório (convênios, exames, receitas e atestados).

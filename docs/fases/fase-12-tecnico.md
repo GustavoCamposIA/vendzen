@@ -16,7 +16,9 @@ fica em [fase-12-verificacao.md](fase-12-verificacao.md).
   RLS: gerente lê e insere; nada de update/delete; trigger de auditoria; fixtures nos dois tenants.
 
 **Core** (`modelos-agentes.ts`)
-- `AGENT_PACKAGES`: pacotes Estética e Emagrecimento (versão 1). Cada um tem perguntas, agentes (chave,
+- `AGENT_PACKAGES`: pacotes Estética, Emagrecimento e Saúde/consultório (versão 1). O de saúde tem
+  pergunta própria de convênios (opcional: sem ela, "só particular"), tipos "Consulta" e "Retorno", agentes
+  que nunca leem resultado de exame nem garantem cobertura e passam receita/atestado/laudo para a equipe. Cada um tem perguntas, agentes (chave,
   nome, descrição para a triagem, instruções com lacunas `{{…}}`, ferramentas, agenda sim/não, equipe),
   triagem (membros, reserva, instruções), tipos de consulta e fluxos de follow-up (referenciam agentes pela
   chave).

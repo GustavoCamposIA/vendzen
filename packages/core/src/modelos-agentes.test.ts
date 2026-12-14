@@ -46,8 +46,8 @@ const ANSWERS = {
 };
 
 describe("catálogo de pacotes", () => {
-  it("tem estética e emagrecimento, cada um com 5 agentes e triagem coerente", () => {
-    expect(AGENT_PACKAGES.map((p) => p.key)).toEqual(["estetica", "emagrecimento"]);
+  it("tem estética, emagrecimento e saúde, cada um com 5 agentes e triagem coerente", () => {
+    expect(AGENT_PACKAGES.map((p) => p.key)).toEqual(["estetica", "emagrecimento", "saude"]);
     for (const p of AGENT_PACKAGES) {
       const keys = new Set(p.agents.map((a) => a.key));
       expect(keys.size).toBe(5);
@@ -65,6 +65,48 @@ describe("catálogo de pacotes", () => {
   it("acha pacote pela chave", () => {
     expect(packageByKey("estetica")?.name).toBe("Clínica de estética");
     expect(packageByKey("nada")).toBeNull();
+  });
+});
+
+describe("pacote de saúde", () => {
+  const pkg = packageByKey("saude")!;
+
+  it("pergunta convênios (opcional) e cai para particular sem eles", () => {
+    expect(pkg.questions.find((q) => q.key === "convenios")?.required).toBe(false);
+    const plan = buildInstallPlan(pkg, ANSWERS);
+    expect(plan.faq.items.find((i) => i.question.includes("convênios"))?.answer).toBe("No momento o atendimento é só particular.");
+    for (const a of plan.agents) {
+      expect(unfilledPlaceholders(a.system_prompt)).toEqual([]);
+      expect(a.system_prompt).not.toContain("- Convênios:");
+      expect(a.system_prompt).toContain("nunca garanta que o plano cobre");
+      expect(a.system_prompt).toContain("Resultado de exame: nunca leia");
+    }
+  });
+
+  it("lista os convênios quando a clínica informa", () => {
+    const plan = buildInstallPlan(pkg, { ...ANSWERS, convenios: "Unimed e Bradesco Saúde" });
+    expect(plan.agents[0]!.system_prompt).toContain("- Convênios: Unimed e Bradesco Saúde");
+    expect(plan.faq.items.find((i) => i.question.includes("convênios"))?.answer).toBe("Unimed e Bradesco Saúde");
+  });
+
+  it("fala de consulta, não de avaliação, nos tipos e nos follow-ups", () => {
+    expect(pkg.eventTypes.map((t) => [t.slug, t.name])).toEqual([
+      ["consulta", "Consulta"],
+      ["retorno", "Retorno"],
+    ]);
+    const silencio = pkg.followups.find((f) => f.key === "silencio")!;
+    expect(JSON.stringify(silencio.steps)).toContain("marcar a consulta");
+    expect(JSON.stringify(pkg.followups)).not.toContain("avaliação");
+    // os pacotes de clínica seguem com o texto deles
+    expect(JSON.stringify(packageByKey("estetica")!.followups)).toContain("marcar a avaliação");
+  });
+
+  it("reprova resultado de exame e garantia de cobertura", () => {
+    const plan = buildInstallPlan(pkg, ANSWERS);
+    const g = withHealthTerms({ ...guardrailsOf({}), blockedTerms: plan.agents[0]!.blocked_terms }, true);
+    expect(checkReply("Pode ficar tranquila, seu exame está normal!", g, { repliesLastHour: 0, maxRepliesPerHour: 60 }).ok).toBe(false);
+    expect(checkReply("O convênio cobre com certeza.", g, { repliesLastHour: 0, maxRepliesPerHour: 60 }).ok).toBe(false);
+    expect(checkReply("O profissional avalia o exame no retorno. Quer marcar?", g, { repliesLastHour: 0, maxRepliesPerHour: 60 }).ok).toBe(true);
   });
 });
 

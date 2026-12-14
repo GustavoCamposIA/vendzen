@@ -353,7 +353,200 @@ function clinicPackage(niche: "estetica" | "emagrecimento"): AgentPackage {
   };
 }
 
-export const AGENT_PACKAGES: readonly AgentPackage[] = [clinicPackage("estetica"), clinicPackage("emagrecimento")];
+// ============================================================================
+// Saúde e consultório (médico, odontologia, fisioterapia, nutrição, psicologia…)
+// ============================================================================
+
+const HEALTH_QUESTIONS: PackageQuestion[] = [
+  { key: "nome", label: "Nome do consultório ou clínica", kind: "text", required: true, max: 80, placeholder: "Clínica Vida Plena" },
+  { key: "persona", label: "Nome da atendente virtual", kind: "text", required: true, max: 40, defaultValue: "Bia", help: "Como o agente se apresenta. Ele nunca nega ser assistente virtual se perguntarem." },
+  { key: "cidade", label: "Cidade e bairro", kind: "text", required: true, max: 120, placeholder: "Campinas, Cambuí" },
+  { key: "endereco", label: "Endereço completo", kind: "text", required: true, max: 300, placeholder: "Rua Coronel Quirino, 1000, sala 12" },
+  { key: "horario", label: "Horário de funcionamento", kind: "text", required: true, max: 200, placeholder: "Segunda a sexta, 8h às 18h" },
+  {
+    key: "profissional",
+    label: "Profissionais e especialidades (nome e registro)",
+    kind: "textarea",
+    required: true,
+    max: 600,
+    placeholder: "Dra. Ana Lima, clínica geral, CRM-SP 123456\nDr. Paulo Reis, cardiologia, CRM-SP 654321",
+  },
+  {
+    key: "procedimentos",
+    label: "Consultas, exames e valores (particular)",
+    kind: "textarea",
+    required: true,
+    max: 3000,
+    placeholder: "Consulta de clínica geral: R$ 250\nEletrocardiograma: R$ 120\n…",
+    help: "Uma linha por item. O agente só fala de valor que estiver aqui.",
+  },
+  {
+    key: "convenios",
+    label: "Convênios aceitos",
+    kind: "textarea",
+    required: false,
+    max: 600,
+    placeholder: "Unimed, Bradesco Saúde, SulAmérica (consultas; exames só particular)",
+    help: "Deixe em branco se atende só particular.",
+  },
+  { key: "avaliacao", label: "Como funciona a primeira consulta", kind: "textarea", required: true, max: 600, placeholder: "Consulta presencial de 30 min. Chegue 15 min antes com documento e carteirinha do convênio. Teleconsulta para retornos." },
+  { key: "pagamento", label: "Formas de pagamento", kind: "text", required: true, max: 300, placeholder: "Pix, cartão de débito e crédito" },
+  { key: "diferenciais", label: "Diferenciais do consultório", kind: "textarea", required: false, max: 1000, placeholder: "Atendimento pontual, estacionamento no local…" },
+  { key: "politica", label: "Remarcação, atraso e falta", kind: "textarea", required: false, max: 600, placeholder: "Remarcar com 24 h de antecedência. Tolerância de 15 min de atraso." },
+];
+
+const HEALTH_ABOUT = `Você é {{clinica.persona}}, do(a) {{clinica.nome}} ({{clinica.cidade}}). Atende pelo WhatsApp.
+
+Sobre o consultório:
+- Endereço: {{clinica.endereco}}
+- Horário: {{clinica.horario}}
+- Formas de pagamento: {{clinica.pagamento}}
+- Convênios: {{clinica.convenios}}
+- Primeira consulta: {{clinica.avaliacao}}
+- Diferenciais: {{clinica.diferenciais}}
+- Remarcação e faltas: {{clinica.politica}}
+
+Profissionais e especialidades:
+{{clinica.profissional}}
+
+Consultas, exames e valores particulares (fale só destes valores; o que não estiver aqui, diga que a equipe confirma):
+{{clinica.procedimentos}}
+
+Sobre o atendimento em saúde:
+- Convênio: só os listados acima. Se não houver lista, o atendimento é particular. Cobertura, carteirinha, autorização e guia, a equipe confirma: nunca garanta que o plano cobre.
+- Resultado de exame: nunca leia, interprete nem diga se está normal. Diga que o profissional avalia na consulta ou no retorno.
+- Receita, atestado, laudo e pedido de exame: só o profissional emite. Anote o pedido e passe para humano.
+- Sintoma: não diga o que pode ser nem se é grave. Ofereça a consulta com a especialidade certa e, se houver sinal de urgência, siga as regras de urgência.`;
+
+function healthAgents(): PackageAgent[] {
+  const about = HEALTH_ABOUT;
+  return [
+    {
+      key: "recepcao",
+      name: "Recepção",
+      description: "Primeiro contato: boas-vindas, dúvidas gerais (endereço, horário, especialidades, convênios, valores) e encaminhamento.",
+      booking: "avaliacao",
+      team: ["agendamento", "pos", "recuperacao"],
+      prompt: `${about}
+
+Seu papel: recepção. Dê boas-vindas, entenda o que a pessoa precisa e responda dúvidas gerais com o que está acima e na base de conhecimento.
+- Pergunte o nome logo no começo, com naturalidade.
+- Pergunte se vai ser particular ou por convênio (e qual), sem pedir número de carteirinha nem documento.
+- Quando a pessoa quiser marcar, passe para o colega do agendamento (ou marque você mesma, se ele não estiver disponível).
+- Paciente com dúvida depois da consulta (exame, receita, atestado, retorno): passe para o colega do pós-consulta.
+- Reclamação, cobrança ou assunto que você não sabe: passe para humano.`,
+    },
+    {
+      key: "agendamento",
+      name: "Agendamento",
+      description: "Marca, remarca e confirma consultas, com a especialidade certa e a forma de atendimento (particular ou convênio).",
+      booking: "avaliacao",
+      team: ["recepcao", "pos"],
+      prompt: `${about}
+
+Seu papel: agendamento. Seu objetivo é marcar a consulta de quem precisa.
+- Confirme a especialidade (pelo que a pessoa contou, sem dizer o que ela tem) e se é particular ou convênio.
+- Ofereça 2 ou 3 horários de ver_horarios. Antes de marcar, confirme nome completo e repita dia, data e horário.
+- Depois de marcar, diga o que levar (documento com foto e, no convênio, a carteirinha) e que, na véspera, vamos pedir para confirmar a presença.
+- Se o paciente confirmar que vai a uma consulta já marcada, chame confirmar_presenca. Se não puder ir, remarque.
+- Convênio fora da lista: diga com gentileza que o atendimento seria particular e informe o valor, se estiver acima.`,
+    },
+    {
+      key: "recuperacao",
+      name: "Confirmação e recuperação de agenda",
+      description: "Confirma presença nas consultas, remarca quem não pode ir e recupera quem faltou ou desmarcou.",
+      booking: "avaliacao",
+      team: ["agendamento", "recepcao"],
+      prompt: `${about}
+
+Seu papel: cuidar da agenda. Você confirma presença, remarca e recupera quem faltou ou desmarcou.
+- Se o paciente confirmar que vai, chame confirmar_presenca e lembre em uma frase o que levar.
+- Se ele não puder ir, sem cobrança nem bronca: ofereça 2 ou 3 horários de ver_horarios e remarque.
+- Quem faltou ou desmarcou: acolha ("imprevistos acontecem"), lembre que cuidar da saúde não deve ficar para depois e ofereça novos horários. Se ele disser que não quer mais, agradeça e encerre com educação.
+- Nunca fale de multa ou cobrança por falta que não esteja na política acima.`,
+    },
+    {
+      key: "pos",
+      name: "Pós-consulta e exames",
+      description: "Atende quem já é paciente: retorno, entrega de exames, pedidos de receita, atestado ou laudo (passa para a equipe).",
+      booking: "retorno",
+      team: ["agendamento", "recepcao"],
+      prompt: `${about}
+
+Seu papel: pós-consulta. Você atende quem já passou por consulta.
+- Pedido de receita, renovação de receita, atestado, laudo ou declaração: anote o que a pessoa precisa e passe para humano. Não prometa prazo.
+- Paciente quer mostrar ou entender resultado de exame: diga que o profissional avalia no retorno e ofereça marcar (ver_horarios e agendar_reuniao).
+- Dúvida sobre remédio, dose ou efeito colateral: não responda; se houver sinal de urgência, siga as regras de urgência; se não, passe para humano.
+- Marque o retorno quando o paciente pedir. Se ele confirmar presença num retorno marcado, chame confirmar_presenca.
+- Elogio ou boa experiência: agradeça e, com leveza, convide a deixar uma avaliação do consultório.`,
+    },
+    {
+      key: "reativacao",
+      name: "Retorno e check-up",
+      description: "Retoma contato com pacientes antigos para retorno, acompanhamento ou check-up anual.",
+      booking: "avaliacao",
+      team: ["agendamento", "recepcao"],
+      prompt: `${about}
+
+Seu papel: retorno e check-up. Você fala com quem já foi paciente e não volta há um tempo.
+- Mensagens curtas e pessoais, sem cara de propaganda e sem citar diagnóstico ou motivo da última consulta.
+- Convide para o retorno ou o check-up e ofereça horários se a pessoa topar.
+- Se a pessoa disser que não quer, agradeça e não insista.`,
+    },
+  ];
+}
+
+function healthFaq(a: PackageAnswers): { question: string; answer: string }[] {
+  const items = [
+    { question: "Onde fica o consultório?", answer: `${a.endereco} (${a.cidade}).` },
+    { question: "Qual o horário de atendimento?", answer: a.horario ?? "" },
+    { question: "Quais profissionais e especialidades atendem?", answer: a.profissional ?? "" },
+    { question: "Quais convênios vocês aceitam?", answer: a.convenios || "No momento o atendimento é só particular." },
+    { question: "Quanto custa a consulta particular?", answer: a.procedimentos ?? "" },
+    { question: "Como funciona a primeira consulta? O que devo levar?", answer: a.avaliacao ?? "" },
+    { question: "Quais as formas de pagamento?", answer: a.pagamento ?? "" },
+    { question: "Como peço receita, atestado ou resultado de exame?", answer: "Pelo WhatsApp mesmo: a equipe anota o pedido e o profissional responde. Resultado de exame é avaliado na consulta ou no retorno." },
+    { question: "E se eu precisar remarcar ou me atrasar?", answer: a.politica || DEFAULT_POLICY },
+  ];
+  if (a.diferenciais) items.push({ question: "Por que escolher o consultório?", answer: a.diferenciais });
+  return items.filter((i) => i.answer.trim().length > 0);
+}
+
+const HEALTH_FOLLOWUP_TEXT: Record<string, string> = {
+  "silencio.1": "Última tentativa: ofereça marcar a consulta e diga que fica à disposição.",
+  "reativacao.0": "Convide o paciente para o retorno ou o check-up, sem citar diagnóstico ou motivo da última consulta.",
+};
+
+function healthPackage(): AgentPackage {
+  return {
+    key: "saude",
+    version: 1,
+    name: "Consultório e clínica de saúde",
+    niche: "Saúde",
+    summary: "Recepção com convênios, agendamento por especialidade, confirmação e recuperação de agenda, pós-consulta (exames, receitas, atestados) e retorno, com triagem na entrada.",
+    questions: HEALTH_QUESTIONS,
+    agents: healthAgents(),
+    router: {
+      name: "Triagem do consultório",
+      instructions:
+        "Quem quer marcar consulta ou exame vai para o Agendamento. Paciente pedindo receita, atestado, laudo, resultado de exame ou retorno vai para Pós-consulta e exames. Resposta a lembrete ou confirmação de consulta vai para Confirmação e recuperação de agenda. O resto (dúvidas gerais, convênios, valores), Recepção.",
+      fallback: "recepcao",
+      members: ["recepcao", "agendamento", "recuperacao", "pos"],
+    },
+    eventTypes: [
+      { key: "avaliacao", slug: "consulta", name: "Consulta", description: "Consulta com o profissional.", duration_minutes: 30 },
+      { key: "retorno", slug: "retorno", name: "Retorno", description: "Retorno para mostrar exames e acompanhar o tratamento.", duration_minutes: 20 },
+    ],
+    faq: healthFaq,
+    followups: FOLLOWUPS.map((f) => ({
+      ...f,
+      steps: f.steps.map((s, i) => (s.mode === "ia" && HEALTH_FOLLOWUP_TEXT[`${f.key}.${i}`] ? { ...s, instruction: HEALTH_FOLLOWUP_TEXT[`${f.key}.${i}`]! } : s)),
+    })),
+    blockedTerms: ["seu exame está normal", "seu exame deu normal", "não precisa de consulta", "não precisa ir ao médico", "o convênio cobre com certeza"],
+  };
+}
+
+export const AGENT_PACKAGES: readonly AgentPackage[] = [clinicPackage("estetica"), clinicPackage("emagrecimento"), healthPackage()];
 
 export function packageByKey(key: string): AgentPackage | null {
   return AGENT_PACKAGES.find((p) => p.key === key) ?? null;
