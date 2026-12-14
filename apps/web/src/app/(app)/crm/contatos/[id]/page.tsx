@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeftIcon, PlusIcon, XIcon } from "lucide-react";
+import { ArrowLeftIcon, BotIcon, PlusIcon, XIcon } from "lucide-react";
 import { BOOKING_SOURCE_LABELS, BOOKING_STATUS_LABELS, LGPD_KINDS, LGPD_STATUSES, can, formatPhone, isAppError, uuidSchema } from "@vendzen/core";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,8 @@ import { listContactConversations } from "@/server/services/conversations";
 import { startConversationAction } from "../../../atendimento/actions";
 import {
   addContactPhoneAction,
+  addMemoryAction,
+  deleteMemoryAction,
   createLeadAction,
   mergeContactsAction,
   removeContactPhoneAction,
@@ -33,6 +35,7 @@ import { createLgpdRequestAction } from "../../../configuracoes/lgpd/actions";
 import { LgpdRequestFields, STATUS_TONE } from "../../../configuracoes/lgpd/shared";
 import { StatusDot } from "@/components/automations/shared";
 import { listLgpdRequests } from "@/server/services/lgpd";
+import { listMemories } from "@/server/services/memories";
 
 export const metadata = { title: "Contato" };
 
@@ -45,7 +48,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
     throw e;
   });
   const canLgpd = can(ctx.role, "lgpd.manage");
-  const [members, prefs, tasks, pipelines, conversations, lgpdRequests, bookings] = await Promise.all([
+  const [members, prefs, tasks, pipelines, conversations, lgpdRequests, bookings, memories] = await Promise.all([
     listMemberOptions(ctx),
     orgPrefs(ctx),
     listTasks(ctx, { scope: "all", status: "all", contact_id: id, limit: 50 }),
@@ -53,6 +56,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
     can(ctx.role, "inbox.read") ? listContactConversations(ctx, id) : Promise.resolve([]),
     canLgpd ? listLgpdRequests(ctx, { status: "todas", contact_id: id, limit: 20 }) : Promise.resolve([]),
     can(ctx.role, "calendar.view") ? listContactBookings(ctx, id) : Promise.resolve([]),
+    listMemories(ctx, id),
   ]);
   const { contact, phones, companies, leads, defs, hasCpf } = data;
   const canWrite = can(ctx.role, "contacts.write") && !contact.anonymized_at;
@@ -206,6 +210,58 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
               </CardContent>
             </Card>
           ) : null}
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Memória</CardTitle>
+              <CardDescription>O que os agentes de IA sabem deste contato e usam nas próximas conversas.</CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-3">
+              {memories.length ? (
+                <ul className="grid gap-2" aria-label="Lembranças do contato">
+                  {memories.map((m) => (
+                    <li key={m.id} className="flex items-start justify-between gap-3 rounded-md border px-3 py-2 text-sm">
+                      <div className="grid gap-1">
+                        <span>{m.fact}</span>
+                        <span className="text-muted-foreground flex items-center gap-1 text-xs">
+                          {m.source === "ai_agent" ? (
+                            <>
+                              <BotIcon className="size-3" aria-hidden /> {m.agent_name ?? "Agente de IA"}
+                            </>
+                          ) : (
+                            (m.author_name ?? "Equipe")
+                          )}{" "}
+                          · {formatDateTime(m.created_at, prefs.timezone)}
+                        </span>
+                      </div>
+                      {canWrite && (isManager || m.created_by === user.id) ? (
+                        <ActionForm action={deleteMemoryAction} toastErrors>
+                          <input type="hidden" name="id" value={contact.id} />
+                          <input type="hidden" name="memory_id" value={m.id} />
+                          <ConfirmSubmit variant="ghost" size="icon" className="size-7" message="Apagar esta lembrança?" aria-label={`Apagar: ${m.fact}`}>
+                            <XIcon className="size-3.5" />
+                          </ConfirmSubmit>
+                        </ActionForm>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-muted-foreground text-sm">Nada guardado ainda. O agente guarda sozinho quando tem a ferramenta “Lembrar do contato”.</p>
+              )}
+              {canWrite ? (
+                <ActionForm action={addMemoryAction} resetOnSuccess toastErrors className="flex gap-2">
+                  <input type="hidden" name="id" value={contact.id} />
+                  <div className="flex-1">
+                    <Field label="Nova lembrança" name="fact" maxLength={300} placeholder="Ex.: prefere ser chamada de manhã" />
+                  </div>
+                  <SubmitButton size="sm" className="self-end">
+                    Guardar
+                  </SubmitButton>
+                </ActionForm>
+              ) : null}
+            </CardContent>
+          </Card>
 
           <Card>
             <CardHeader>

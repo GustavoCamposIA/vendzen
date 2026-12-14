@@ -44,6 +44,9 @@ import {
   type ModelPricing,
   type TeamMate,
   type TransferRecord,
+  MEMORY_AI_LIMIT,
+  MEMORY_CONTEXT_LIMIT,
+  sameMemory,
 } from "@vendzen/core";
 import { decryptPii } from "@vendzen/core/pii";
 import { loadAgentTeam, recentTransfers, sql, withOrg, type Job, type Tx } from "@vendzen/db";
@@ -378,6 +381,7 @@ async function prepare(trx: Tx, org: string, conversationId: string, routing: Ro
     enabledTools: tools,
     booking,
     arrival,
+    memories: await contactMemories(trx, org, contact.id),
   });
   // Contexto que muda a cada turno vai depois do prompt fixo (cache), logo após a última fala do cliente.
   const messages: AiMessage[] = withTurnContext(conversation, context);
@@ -595,6 +599,8 @@ async function runTool(state: TurnState, use: ToolUse): Promise<ToolExecution> {
           return saveLead(trx, org, state, parsed.data as ToolData<"salvar_lead">);
         case "criar_tarefa":
           return createTask(trx, org, state, parsed.data as ToolData<"criar_tarefa">);
+        case "lembrar":
+          return remember(trx, org, state, parsed.data as ToolData<"lembrar">);
         case "ver_horarios":
           return seeSlots(trx, org, state.booking!.typeId, state.timeZone, (parsed.data as ToolData<"ver_horarios">).a_partir_de);
         case "agendar_reuniao": {
@@ -765,6 +771,42 @@ async function saveLead(trx: Tx, org: string, state: TurnState, data: ToolData<"
     return { content: `Lead ${action} no funil ${pipeline.name}, etapa ${finalStage.name}. Esta etapa é com a equipe: despeça-se avisando que uma pessoa vai continuar.` };
   }
   return { content: `Lead ${action} no funil ${pipeline.name}, etapa ${finalStage.name}.` };
+}
+
+/** Memória do contato para o contexto (Fase 13): as mais novas primeiro. */
+export async function contactMemories(trx: Tx, org: string, contactId: string): Promise<string[]> {
+  const rows = await trx
+    .selectFrom("contact_memories")
+    .select("fact")
+    .where("organization_id", "=", org)
+    .where("contact_id", "=", contactId)
+    .orderBy("created_at", "desc")
+    .orderBy("id", "desc")
+    .limit(MEMORY_CONTEXT_LIMIT)
+    .execute();
+  return rows.map((r) => r.fact);
+}
+
+async function remember(trx: Tx, org: string, state: TurnState, data: ToolData<"lembrar">): Promise<ToolExecution> {
+  const existing = await trx
+    .selectFrom("contact_memories")
+    .select(["id", "fact", "source"])
+    .where("organization_id", "=", org)
+    .where("contact_id", "=", state.contactId)
+    .orderBy("created_at")
+    .orderBy("id")
+    .execute();
+  if (existing.some((m) => sameMemory(m.fact, data.fato))) return { content: "Isso já está na memória do contato." };
+  // Passou do limite: sai a lembrança mais antiga do agente (as da equipe ficam).
+  const fromAgent = existing.filter((m) => m.source === "ai_agent");
+  if (fromAgent.length >= MEMORY_AI_LIMIT) {
+    await trx.deleteFrom("contact_memories").where("organization_id", "=", org).where("id", "=", fromAgent[0]!.id).execute();
+  }
+  await trx
+    .insertInto("contact_memories")
+    .values({ organization_id: org, contact_id: state.contactId, fact: data.fato, source: "ai_agent", agent_id: state.agent.id, created_by: null })
+    .execute();
+  return { content: "Guardado na memória do contato." };
 }
 
 async function createTask(trx: Tx, org: string, state: TurnState, data: ToolData<"criar_tarefa">): Promise<ToolExecution> {

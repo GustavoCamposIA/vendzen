@@ -17,6 +17,9 @@ import { ProviderError, textOf, type AiBlock, type AiMessage, type ChatRequest, 
  * - "[horarios]" → `ver_horarios`; "[marcar] <ISO>" → `agendar_reuniao` nesse horário;
  *   "[remarcar] <ISO>" → `remarcar_reuniao` (Fase 8d);
  * - "[passar] Nome" → `transferir_para_agente` para esse colega (Fase 11a);
+ * - "[lembrar] fato" → `lembrar` com o fato (Fase 13);
+ * - leitura de sentimento (Fase 13): "[irritado]" / "[negativo]" no que o cliente disse → esse
+ *   sentimento; "[sentimento-quebrado]" → resposta fora do JSON; senão → neutro;
  * - pedido da triagem (Fase 11b): "[rota] Nome" → escolhe esse agente; "[rota-quebrada]" → resposta
  *   fora do JSON; "[triagem-falha]" → erro do provedor; senão → "ainda não dá para saber";
  * - contexto "Você acabou de receber esta conversa" → "Oi! Aqui é <agente>, continuo daqui.";
@@ -110,6 +113,13 @@ export function createFakeProvider(): LlmProvider {
         return respond([{ type: "text", text: JSON.stringify(verdict) }], "end_turn");
       }
 
+      // Sentimento (Fase 13): devolve o JSON da leitura, sem conversar.
+      if (req.system.join("\n").includes("diz como o CLIENTE está se sentindo")) {
+        if (said.includes("[sentimento-quebrado]")) return respond([{ type: "text", text: "Parece tranquilo." }], "end_turn");
+        const sentimento = said.includes("[irritado]") ? "irritado" : said.includes("[negativo]") ? "negativo" : "neutro";
+        return respond([{ type: "text", text: JSON.stringify({ sentimento, motivo: `Leitura de teste: ${sentimento}` }) }], "end_turn");
+      }
+
       if (said.includes("[falha]")) throw new ProviderError("overloaded", "Falha simulada do provedor de teste.", true, 529);
       if (said.includes("[auth]")) throw new ProviderError("auth", "Chave recusada (simulação).", false, 401);
       if (said.includes("[credito]")) throw new ProviderError("billing", "Sem crédito na conta (simulação).", false, 402);
@@ -122,6 +132,11 @@ export function createFakeProvider(): LlmProvider {
       if (sysText.includes("Você acabou de receber esta conversa")) {
         const me = /agente "([^"]+)"/.exec(req.system.join("\n"))?.[1] ?? "o colega";
         return respond([{ type: "text", text: `Oi! Aqui é ${me}, continuo daqui.` }], "end_turn");
+      }
+
+      const fact = /\[lembrar\]\s*(.+)/.exec(userText(req.messages));
+      if (fact && toolNames.has("lembrar")) {
+        return respond([{ type: "tool_use", id: id(), name: "lembrar", input: { fato: fact[1]!.trim() } }], "tool_use");
       }
 
       const pass = /\[passar\]\s*(.+)/.exec(userText(req.messages));

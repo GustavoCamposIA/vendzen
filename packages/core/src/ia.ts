@@ -423,6 +423,7 @@ export const AI_TOOL_NAMES = [
   "atualizar_contato",
   "salvar_lead",
   "criar_tarefa",
+  "lembrar",
   "buscar_conhecimento",
   "ver_horarios",
   "agendar_reuniao",
@@ -434,12 +435,13 @@ export const AI_TOOL_NAMES = [
 export type AiToolName = (typeof AI_TOOL_NAMES)[number];
 
 /** Ferramentas que o gerente liga/desliga na versão. `buscar_conhecimento` vem das fontes escolhidas. */
-export const AI_TOGGLE_TOOLS = ["atualizar_contato", "salvar_lead", "criar_tarefa", "transferir_para_humano"] as const satisfies readonly AiToolName[];
+export const AI_TOGGLE_TOOLS = ["atualizar_contato", "salvar_lead", "criar_tarefa", "lembrar", "transferir_para_humano"] as const satisfies readonly AiToolName[];
 
 export const AI_TOOL_LABELS: Record<AiToolName, { label: string; help: string }> = {
   atualizar_contato: { label: "Atualizar contato", help: "Nome, e-mail e campos personalizados. Nunca CPF." },
   salvar_lead: { label: "Salvar lead", help: "Cria ou atualiza o lead aberto da conversa (funil, etapa, valor, observação)." },
   criar_tarefa: { label: "Criar tarefa", help: "Tarefa para o dono da carteira do contato." },
+  lembrar: { label: "Lembrar do contato", help: "Guarda um fato curto sobre o cliente (preferência, objeção, contexto) para as próximas conversas. A equipe vê e apaga no contato." },
   buscar_conhecimento: { label: "Buscar na base", help: "Consulta a base de conhecimento (ligada quando a versão tem fontes)." },
   ver_horarios: { label: "Ver horários", help: "Horários livres do tipo de reunião do agente (ligada quando a versão tem um tipo de reunião)." },
   agendar_reuniao: { label: "Marcar reunião", help: "Marca o horário escolhido pelo cliente (ligada quando a versão tem um tipo de reunião)." },
@@ -509,6 +511,19 @@ export const AI_TOOL_DEFINITIONS: Record<AiToolName, { name: AiToolName; descrip
         titulo: { type: "string", description: "O que fazer.", maxLength: 200 },
         descricao: nullableString("Detalhes.", 2000),
         prazo: nullableString("Data e hora no formato ISO 8601 com fuso (ex.: 2026-12-04T14:00:00-03:00), ou null.", 40),
+      },
+    },
+  },
+  lembrar: {
+    name: "lembrar",
+    description:
+      "Guarda um fato curto e útil sobre o cliente para as próximas conversas (preferência de horário, objeção, quem decide, o que ele busca). Não guarde o que já está na memória do contexto, nem CPF, cartão, senha, endereço completo ou dado de saúde detalhado.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["fato"],
+      properties: {
+        fato: { type: "string", description: "Uma frase curta, em terceira pessoa (ex.: \"Prefere ser chamado de manhã.\").", maxLength: 300 },
       },
     },
   },
@@ -647,6 +662,7 @@ export const AI_TOOL_INPUT_SCHEMAS = {
       .nullable()
       .refine((v) => v == null || !Number.isNaN(Date.parse(v)), "Prazo inválido."),
   }),
+  lembrar: z.object({ fato: z.string().trim().min(3, "Fato muito curto.").max(300) }),
   buscar_conhecimento: z.object({ consulta: z.string().trim().min(1, "Consulta vazia.").max(300) }),
   ver_horarios: z.object({
     a_partir_de: z
@@ -870,7 +886,20 @@ export type TurnContextInput = {
   } | null;
   /** Passagem entre agentes (Fase 11a): este agente acabou de receber a conversa de um colega. */
   arrival?: TransferArrival | null;
+  /** Memória do contato (Fase 13): fatos guardados pela equipe e pelos agentes, mais novos primeiro. */
+  memories?: string[];
 };
+
+/** Quantas lembranças entram no contexto do turno (as mais novas). */
+export const MEMORY_CONTEXT_LIMIT = 20;
+/** Quantas lembranças do agente um contato guarda: passou disso, a mais antiga do agente sai. */
+export const MEMORY_AI_LIMIT = 30;
+
+/** Mesmo fato (sem diferença de maiúsculas, acentos de pontuação ou espaços). */
+export function sameMemory(a: string, b: string): boolean {
+  const norm = (t: string) => t.toLowerCase().replace(/[.!?;,]+$/g, "").replace(/\s+/g, " ").trim();
+  return norm(a) === norm(b);
+}
 
 function money(cents: number, currency: string): string {
   return (cents / 100).toLocaleString("pt-BR", { style: "currency", currency });
@@ -903,6 +932,14 @@ export function buildTurnContext(i: TurnContextInput): string {
         .join("; ");
       lines.push(`  - ${p.name}${p.isDefault ? " (padrão)" : ""}: ${stages}`);
     }
+  }
+  const memories = (i.memories ?? []).slice(0, MEMORY_CONTEXT_LIMIT);
+  if (memories.length) {
+    lines.push("- O que já se sabe deste contato (memória; use com naturalidade, sem dizer que \"está anotado\"):");
+    for (const m of memories) lines.push(`  - ${m}`);
+  }
+  if (i.enabledTools.includes("lembrar")) {
+    lines.push("- Quando o cliente contar algo útil para as próximas conversas e que não está na memória, chame lembrar com uma frase curta.");
   }
   if (i.booking) {
     const b = i.booking;

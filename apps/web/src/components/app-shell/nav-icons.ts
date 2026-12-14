@@ -37,6 +37,7 @@ import {
   UsersIcon,
   WebhookIcon,
   WorkflowIcon,
+  RadarIcon,
   ZapIcon,
 } from "lucide-react";
 
@@ -45,6 +46,7 @@ export const NAV_ICONS: Record<string, React.ComponentType<{ className?: string 
   home: HomeIcon,
   bell: BellIcon,
   inbox: InboxIcon,
+  radar: RadarIcon,
   kanban: KanbanSquareIcon,
   contacts: ContactIcon,
   companies: BriefcaseIcon,

@@ -12,6 +12,7 @@ import { cleanupLgpdExports, eraseContactJob, exportContactJob } from "./lgpd";
 import { distributeConversations } from "./distribute";
 import { cleanupMedia } from "./media-cleanup";
 import { cleanupNotifications, noticeUnclaimedHandoff, sweepNotifications } from "./notifications";
+import { analyzeConversation } from "./sentiment";
 import { fetchMedia, processChannelEvent, sendMessage } from "./whatsapp";
 
 export { PermanentError, RescheduleError, payloadOf } from "./shared";
@@ -47,4 +48,5 @@ export const HANDLERS: Record<string, JobHandler> = {
   "notification.cleanup": cleanupNotifications,
   "followup.step": runFollowupStep,
   "followup.sweep": sweepFollowups,
+  "conversation.analyze": analyzeConversation,
 };

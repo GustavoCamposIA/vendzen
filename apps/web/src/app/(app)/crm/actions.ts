@@ -27,6 +27,7 @@ import {
   updateCompany,
 } from "@/server/services/companies";
 import { orgPrefs } from "@/server/services/crm-common";
+import { addMemory, deleteMemory } from "@/server/services/memories";
 import {
   createCustomFieldDef,
   createTag,
@@ -691,5 +692,24 @@ export async function setCrmVisibilityAction(_prev: ActionState, form: FormData)
     await setCrmVisibility(ctx, form.get("agents_see_all") === "on");
     revalidatePath("/", "layout");
     return { ok: true, message: "Visibilidade da carteira atualizada." };
+  });
+}
+
+// Memória do contato (Fase 13, ADR 0044)
+export async function addMemoryAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const { ctx } = await requireOrg("contacts.write");
+    await addMemory(ctx, id(form), { fact: str(form, "fact") ?? "" });
+    revalidatePath(`/crm/contatos/${id(form)}`);
+    return { ok: true, message: "Lembrança guardada." };
+  });
+}
+
+export async function deleteMemoryAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const { ctx } = await requireOrg("contacts.write");
+    await deleteMemory(ctx, id(form, "memory_id"));
+    revalidatePath(`/crm/contatos/${id(form)}`);
+    return { ok: true, message: "Lembrança apagada." };
   });
 }

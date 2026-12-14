@@ -612,6 +612,14 @@ insert into public.ad_campaigns (id, organization_id, name, code, channel, utm_c
   ('00000000-0000-4000-fb00-0000000000b1', '00000000-0000-4000-b000-00000000000b', 'Avaliação gratuita', 'avaliacao', 'google', null, 80000, '2026-12-01', 'ativa', '00000000-0000-4000-a000-0000000000b2');
 
 -- =============================================================================
+-- Fase 13 · Memória do contato (ADR 0044). IDs fc00… Uma lembrança da equipe e uma do agente.
+-- =============================================================================
+insert into public.contact_memories (id, organization_id, contact_id, fact, source, agent_id, created_by) values
+  ('00000000-0000-4000-fc00-0000000000a1', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-c000-0000000000a1', 'Prefere atendimento de manhã, antes das 10h.', 'user', null, '00000000-0000-4000-a000-0000000000a3'),
+  ('00000000-0000-4000-fc00-0000000000a2', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-c000-0000000000a1', 'Tem medo de agulha: explicar a anestesia com calma.', 'ai_agent', '00000000-0000-4000-f500-0000000000a1', null),
+  ('00000000-0000-4000-fc00-0000000000b1', '00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-c000-0000000000b1', 'Procura apartamento de 3 quartos perto do metrô.', 'user', null, '00000000-0000-4000-a000-0000000000b3');
+
+-- =============================================================================
 -- Fim: avisos criados pelos triggers durante o próprio seed (atribuições, reuniões...).
 -- Num banco novo as migrations rodam antes do seed; só os avisos fixos acima ficam.
 -- =============================================================================

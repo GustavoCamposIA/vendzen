@@ -328,7 +328,8 @@ function clinicPackage(niche: "estetica" | "emagrecimento"): AgentPackage {
   const est = niche === "estetica";
   return {
     key: niche,
-    version: 1,
+    // v2 (Fase 13): agentes ganham a ferramenta `lembrar`.
+    version: 2,
     name: est ? "Clínica de estética" : "Clínica de emagrecimento",
     niche: est ? "Estética" : "Emagrecimento",
     summary: est
@@ -520,7 +521,8 @@ const HEALTH_FOLLOWUP_TEXT: Record<string, string> = {
 function healthPackage(): AgentPackage {
   return {
     key: "saude",
-    version: 1,
+    // v2 (Fase 13): agentes ganham a ferramenta `lembrar`.
+    version: 2,
     name: "Consultório e clínica de saúde",
     niche: "Saúde",
     summary: "Recepção com convênios, agendamento por especialidade, confirmação e recuperação de agenda, pós-consulta (exames, receitas, atestados) e retorno, com triagem na entrada.",

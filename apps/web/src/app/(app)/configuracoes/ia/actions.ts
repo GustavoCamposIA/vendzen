@@ -6,6 +6,7 @@ import { runAction, str } from "@/server/actions";
 import { providerLabelOf } from "@vendzen/core";
 import { requireOrg } from "@/server/session";
 import { deleteCredential, saveCredential, selectCredential } from "@/server/services/ai";
+import { setSentimentEnabled } from "@/server/services/radar";
 
 const PATH = "/configuracoes/ia";
 
@@ -50,5 +51,16 @@ export async function deleteCredentialAction(_prev: ActionState, form: FormData)
     await deleteCredential(ctx, str(form, "id") ?? "");
     revalidatePath(PATH);
     return { ok: true, message: "Chave removida." };
+  });
+}
+
+export async function setSentimentAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const { ctx } = await requireOrg("ai.credentials");
+    const on = form.get("enabled") === "true";
+    await setSentimentEnabled(ctx, on);
+    revalidatePath(PATH);
+    revalidatePath("/atendimento/radar");
+    return { ok: true, message: on ? "Leitura de sentimento ligada." : "Leitura de sentimento desligada." };
   });
 }

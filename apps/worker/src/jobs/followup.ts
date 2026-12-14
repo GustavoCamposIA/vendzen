@@ -39,6 +39,7 @@ import {
   recordFailedCall,
   step as traceStep,
   type RunState,
+  contactMemories,
 } from "./agent";
 import { loadContext, templateValues, topRank } from "./automation";
 import { membersFromRole, notifyUsers } from "./notifications";
@@ -462,6 +463,7 @@ async function prepareAi(trx: Tx, org: string, i: AiInput): Promise<Plan> {
     pipelines: await pipelinesForContext(trx, org),
     enabledTools: [],
     booking: null,
+    memories: await contactMemories(trx, org, contact.id),
   });
   const note = followupTurnNote(e.current_step + 1, i.steps.length, s.instruction, context);
   const last = conversation.at(-1);

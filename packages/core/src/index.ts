@@ -30,3 +30,4 @@ export * from "./integracoes";
 export * from "./modelos-agentes";
 export * from "./resultados";
 export * from "./campanhas";
+export * from "./radar";

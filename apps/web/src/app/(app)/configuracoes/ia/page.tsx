@@ -11,7 +11,8 @@ import { formatDateTime } from "@/lib/datetime";
 import { requireOrg } from "@/server/session";
 import { listCredentials } from "@/server/services/ai";
 import { orgPrefs } from "@/server/services/crm-common";
-import { deleteCredentialAction, saveCredentialAction, selectCredentialAction } from "./actions";
+import { deleteCredentialAction, saveCredentialAction, selectCredentialAction, setSentimentAction } from "./actions";
+import { sentimentEnabled } from "@/server/services/radar";
 
 export const metadata = { title: "IA: chave e modelo" };
 
@@ -24,7 +25,7 @@ const PURPOSE_LABELS: Record<string, string> = {
 
 export default async function AiProviderPage() {
   const { ctx } = await requireOrg("ai.credentials");
-  const [credentials, prefs] = await Promise.all([listCredentials(ctx), orgPrefs(ctx)]);
+  const [credentials, prefs, sentimentOn] = await Promise.all([listCredentials(ctx), orgPrefs(ctx), sentimentEnabled(ctx)]);
   const inUse = credentials.find((c) => c.purposes.includes("conversa")) ?? null;
   const openai = credentials.find((c) => c.provider === "openai" && c.in_use) ?? null;
   const checking = credentials.some((c) => c.status === "unchecked");
@@ -140,6 +141,29 @@ export default async function AiProviderPage() {
             .
           </CardDescription>
         </CardHeader>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Leitura de sentimento</CardTitle>
+          <CardDescription>
+            {sentimentOn ? "Ligada. " : "Desligada. "}
+            Dez minutos depois da última mensagem do cliente, a IA lê a conversa e marca o tom (positivo, neutro, negativo ou irritado). Conversas
+            com tom negativo aparecem no{" "}
+            <Link className="text-primary underline underline-offset-4" href="/atendimento/radar">
+              Radar
+            </Link>
+            . Cada leitura é uma chamada curta pela chave de conversa, com o modelo mais barato do provedor, e entra no orçamento do mês.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ActionForm action={setSentimentAction} toastErrors>
+            <input type="hidden" name="enabled" value={sentimentOn ? "false" : "true"} />
+            <SubmitButton size="sm" variant={sentimentOn ? "outline" : "default"} disabled={!inUse && !sentimentOn}>
+              {sentimentOn ? "Desligar leitura de sentimento" : "Ligar leitura de sentimento"}
+            </SubmitButton>
+          </ActionForm>
+        </CardContent>
       </Card>
 
       <Card>

@@ -9,7 +9,7 @@ Fonte da verdade: [docs/00-especificacao.md](docs/00-especificacao.md) · plano:
 Idioma do produto, dos commits e da documentação: **pt-BR**.
 
 ## Como trabalhar aqui
-- Entregas em **fases** (spec §8). Cada fase: migrations + testes + roteiro manual em `docs/fases/`. Não comece uma fase sem aprovação do dono.
+- Entregas em **fases** (spec §8). Cada fase: migrations + testes + roteiro manual em `docs/fases/`. Não comece uma fase sem aprovação do dono — exceto as do [roteiro aprovado](docs/02-roteiro.md) (13 a 17), feitas em sequência com commit e push a cada fase verde.
 - Mudança de escopo ou de decisão = **ADR nova** em `docs/adr/` (curta: contexto, decisão, consequências).
 - Ambíguo? **Pergunte** antes de assumir.
 - `apps/web` usa **Next.js 16** (proxy.ts no lugar de middleware, params assíncronos, `forbidden()`). Leia `apps/web/node_modules/next/dist/docs/` antes de usar uma API que não conhece.
@@ -18,8 +18,8 @@ Idioma do produto, dos commits e da documentação: **pt-BR**.
 ```
 apps/web            Next.js: telas, /api/v1, server actions, proxy.ts
   src/server/       DAL: session.ts (requireOrg/requireUser), context.ts, api.ts (wrapper REST + rate limit), services/*
-apps/worker         processo contínuo da fila `jobs` (importação, CNPJ, WhatsApp: channel.event, message.send, message.fetch_media; rodízio conversation.distribute; media.cleanup; IA: agent.turn, ai.credential_check, ai.trace_cleanup; conhecimento: knowledge.index, media.derive; captação: capture.process; automações: automation.dispatch, automation.run, automation.sweep, automation.cleanup; agenda: booking.sync, booking.remind; LGPD: lgpd.erase, lgpd.export, lgpd.cleanup; avisos: notification.handoff, notification.sweep, notification.cleanup; follow-up: followup.step, followup.sweep; triagem no começo do agent.turn) — ADR 0003/0008/0014/0017/0018/0022/0023/0024/0032/0033/0035/0036/0038
-packages/core       domínio puro: RBAC (can/PERMISSIONS), erros, envelope, crypto, dinheiro, schemas Zod, estado do escritório (officeState), pacotes de agentes, resultados e campanhas (Fase 12)
+apps/worker         processo contínuo da fila `jobs` (importação, CNPJ, WhatsApp: channel.event, message.send, message.fetch_media; rodízio conversation.distribute; media.cleanup; IA: agent.turn, ai.credential_check, ai.trace_cleanup; conhecimento: knowledge.index, media.derive; captação: capture.process; automações: automation.dispatch, automation.run, automation.sweep, automation.cleanup; agenda: booking.sync, booking.remind; LGPD: lgpd.erase, lgpd.export, lgpd.cleanup; avisos: notification.handoff, notification.sweep, notification.cleanup; follow-up: followup.step, followup.sweep; triagem no começo do agent.turn; sentimento: conversation.analyze) — ADR 0003/0008/0014/0017/0018/0022/0023/0024/0032/0033/0035/0036/0038/0044
+packages/core       domínio puro: RBAC (can/PERMISSIONS), erros, envelope, crypto, dinheiro, schemas Zod, estado do escritório (officeState), pacotes de agentes, resultados e campanhas (Fase 12), radar e sentimento (Fase 13)
 packages/db         Kysely: withUser / withOrg / withService, tipos (schema.ts), testes de RLS (test/)
 packages/channels   adaptadores de canal: WAHA (cliente HTTP, normalização dos eventos, HMAC do webhook) — ADR 0012; Google Agenda (OAuth, freebusy, evento com Meet) — ADR 0032
 packages/ai         camada própria de LLM: protocolos Messages (SDK da Anthropic) e Chat Completions (SDK da OpenAI), presets/capacidades, guarda de rede do personalizado, provedor falso, loop de ferramentas; embeddings e transcrição só OpenAI — ADR 0016/0017/0028
@@ -177,6 +177,12 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - Resultados (`/analise/resultados`, `reports.view`): somas em `server/services/results.ts` com `organization_id` explícito; contas **só** em `resultados.ts` do core. Link do cliente `/relatorio/{org}/{mes}?e=&t=` (`reportShareToken`, `safeEqual`, 30 dias, em `PUBLIC_PREFIXES`): sem nome de contato e sem custo da IA.
 - Console (`/admin/clientes`, `server/services/agency.ts`, `withService`, só números). "Entrar como suporte" = virar membro admin, auditado; a Equipe mostra o selo "Agência". Marca da instalação **só** por `getBrand()`/`brandName()` (`server/services/branding.ts`): nada de "Vendzen" fixo em tela nova.
 - Campanhas (`/analise/campanhas`, `campaigns.manage`): `contacts.campaign_id` **só por trigger** (primeiro toque, nunca sobrescreve): UTM da captação/lead ou `#codigo` na mensagem que abre o contato (sem outra dele nas 12 h). Contas em `campanhas.ts` do core.
+
+### Memória, sentimento e radar (Fase 13)
+- ADR 0044. Memória = fatos curtos em `contact_memories` (RLS pela visibilidade do contato; apaga quem escreveu ou gerente). O agente grava **só** pela ferramenta `lembrar` (`remember` no worker: `sameMemory` não repete, passou de `MEMORY_AI_LIMIT` sai a mais antiga do agente); as `MEMORY_CONTEXT_LIMIT` mais novas entram no contexto do turno e do follow-up por `contactMemories`.
+- Sentimento é opcional (`organizations.sentiment_enabled`, só admin). Trigger `message_sentiment` → job `conversation.analyze` 10 min depois da última do cliente; chamada curta como a triagem (`sentimentPrompt`/`parseSentiment`), custo em `llm_calls`. `conversations.sentiment*` **só o worker** grava.
+- Radar (`/atendimento/radar`, `inbox.read`): regras **só** em `radar.ts` do core (`radarSignals`, `radarScore`); o serviço lê com `withUser`.
+- LGPD: `app.erase_contact` embrulha `erase_contact_triagem` (memória e motivo do sentimento).
 
 ### Conhecimento e mídia (Fase 4b)
 - Fontes em `ai_knowledge_sources` (texto/arquivo/url/faq), trechos em `ai_chunks` (`vector(1536)` + `tsv` português). Só o worker grava trechos e status; a tela muda conteúdo e o trigger sobe a `revision` e enfileira `knowledge.index` (ADR 0017).

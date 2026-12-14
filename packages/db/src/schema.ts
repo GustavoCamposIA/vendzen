@@ -151,6 +151,8 @@ export interface OrganizationsTable {
   onboarding: Generated<Json>;
   /** Fase 12a: piso de saúde no prompt dos agentes (ADR 0043). */
   health_rules: Generated<boolean>;
+  /** Fase 13 (ADR 0044): lê o sentimento das conversas (custa chamadas de IA). */
+  sentiment_enabled: Generated<boolean>;
   status: Generated<"active" | "suspended">;
   created_by: string | null;
   created_at: Generated<CreatedAt>;
@@ -620,6 +622,10 @@ export interface ConversationsTable {
   awaiting_since: Timestamp | null;
   last_handoff_at: Timestamp | null;
   last_handoff_reason: string | null;
+  /** Fase 13: só o worker grava (job conversation.analyze). */
+  sentiment: Generated<"positivo" | "neutro" | "negativo" | "irritado" | null>;
+  sentiment_reason: Generated<string | null>;
+  sentiment_at: Generated<Timestamp | null>;
   created_at: Generated<CreatedAt>;
   updated_at: Generated<Timestamp>;
 }
@@ -992,6 +998,19 @@ export interface AiRouterMembersTable {
 }
 
 /** Fase 12e: campanhas de anúncio da clínica (ADR 0043). */
+/** Memória do contato (Fase 13, ADR 0044): fatos curtos da equipe e dos agentes. */
+export interface ContactMemoriesTable {
+  id: Generated<string>;
+  organization_id: string;
+  contact_id: string;
+  fact: string;
+  source: Generated<"user" | "ai_agent">;
+  agent_id: string | null;
+  created_by: Generated<string | null>;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
 export interface AdCampaignsTable {
   id: Generated<string>;
   organization_id: string;
@@ -1507,6 +1526,7 @@ export interface Database {
   ai_routers: AiRoutersTable;
   agent_package_installs: AgentPackageInstallsTable;
   ad_campaigns: AdCampaignsTable;
+  contact_memories: ContactMemoriesTable;
   ai_router_members: AiRouterMembersTable;
   ai_router_decisions: AiRouterDecisionsTable;
   ai_knowledge_sources: AiKnowledgeSourcesTable;
