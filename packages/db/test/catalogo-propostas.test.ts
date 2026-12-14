@@ -135,4 +135,21 @@ describe("propostas", () => {
       expect(Number((await trx.deleteFrom("proposals").where("id", "=", SENT_A).executeTakeFirst()).numDeletedRows)).toBe(0);
     });
   });
+
+  it("apagar o lead ou o item do catálogo só tira o vínculo da proposta enviada", async () => {
+    await inRollback(async (trx) => {
+      await actAs(trx, { userId: SEED.a.manager });
+      const before = await totals(trx, SENT_A);
+      expect(Number((await trx.deleteFrom("catalog_items").where("id", "=", ITEM_A).executeTakeFirst()).numDeletedRows)).toBe(1);
+      expect(Number((await trx.deleteFrom("leads").where("id", "=", LEAD_A).executeTakeFirst()).numDeletedRows)).toBe(1);
+      const after = await trx.selectFrom("proposals").select(["lead_id", "status", "total_cents"]).where("id", "=", SENT_A).executeTakeFirstOrThrow();
+      expect(after).toMatchObject({ lead_id: null, status: "enviada", total_cents: before.total_cents });
+      const items = await trx.selectFrom("proposal_items").select(["catalog_item_id", "description"]).where("proposal_id", "=", SENT_A).execute();
+      expect(items.length).toBe(2);
+      expect(items.every((i) => i.catalog_item_id === null || i.catalog_item_id !== ITEM_A)).toBe(true);
+      // Trocar por outro lead continua só no rascunho.
+      const relink = await attempt(trx, () => trx.updateTable("proposals").set({ lead_id: LEAD_A }).where("id", "=", SENT_A).execute());
+      expect(relink.ok).toBe(false);
+    });
+  });
 });
