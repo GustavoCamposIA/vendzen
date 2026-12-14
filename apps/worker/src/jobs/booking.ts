@@ -65,6 +65,7 @@ async function loadBooking(trx: Tx, org: string, id: string) {
       "b.invitee_email",
       "b.invitee_phone",
       "b.invitee_timezone",
+      "b.confirmed_at",
       "b.answers",
       "b.title",
       "b.location_kind",
@@ -214,6 +215,7 @@ function mailData(b: Loaded): BookingMailData {
     rescheduleByChat: !b.public_page,
     note: b.email_note,
     cancelReason: b.cancel_reason,
+    confirmed: !!b.confirmed_at,
   };
 }
 

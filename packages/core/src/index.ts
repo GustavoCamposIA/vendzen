@@ -27,3 +27,6 @@ export * from "./follow-up";
 export * from "./equipe";
 export * from "./triagem";
 export * from "./integracoes";
+export * from "./modelos-agentes";
+export * from "./resultados";
+export * from "./campanhas";

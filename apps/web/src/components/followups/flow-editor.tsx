@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useState } from "react";
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
-import { FOLLOWUP_END_ACTIONS, FOLLOWUP_ENTRY_KINDS, FOLLOWUP_MAX_STEPS, type FollowupEntryKind } from "@vendzen/core";
+import { FOLLOWUP_AGENDA_EVENTS, FOLLOWUP_END_ACTIONS, FOLLOWUP_ENTRY_KINDS, FOLLOWUP_MAX_STEPS, type FollowupEntryKind } from "@vendzen/core";
 import { Check, Select, TemplateText, TextInput } from "@/components/automations/rule-editor";
 import { FormError, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ export type FlowEditorOptions = {
   pipelines: { id: string; name: string; stages: Stage[] }[];
   lossReasons: { id: string; name: string }[];
   agents: { id: string; name: string }[];
+  eventTypes: { id: string; name: string }[];
 };
 
 type Step = { mode: "texto"; wait_hours: number; text: string } | { mode: "ia"; wait_hours: number; agent_id: string; instruction: string };
@@ -49,6 +50,7 @@ const DEFAULT_PARAMS: Record<FollowupEntryKind, Record<string, unknown>> = {
   silencio: { hours: 48 },
   etapa: { stage_id: "", stop_on_leave: true },
   manual: {},
+  agenda: { events: ["nao_compareceu", "cancelada"] },
 };
 
 /** Tira ids vazios (o esquema recusa "" em uuid). */
@@ -168,6 +170,31 @@ export function FlowEditor({
                 <div className="grid content-end">
                   <Check label="Parar se o lead sair da etapa" checked={p.stop_on_leave !== false} onChange={(v) => setParam("stop_on_leave", v)} />
                 </div>
+              </>
+            ) : null}
+            {flow.entry_kind === "agenda" ? (
+              <>
+                <div className="grid gap-2">
+                  {Object.entries(FOLLOWUP_AGENDA_EVENTS).map(([value, label]) => {
+                    const events = Array.isArray(p.events) ? (p.events as string[]) : [];
+                    return (
+                      <Check
+                        key={value}
+                        label={label}
+                        checked={events.includes(value)}
+                        onChange={(v) => setParam("events", v ? [...events.filter((e) => e !== value), value] : events.filter((e) => e !== value))}
+                      />
+                    );
+                  })}
+                </div>
+                <Select
+                  label="Só do tipo de reunião"
+                  value={str(p.event_type_id)}
+                  onChange={(v) => setParam("event_type_id", v)}
+                  options={options.eventTypes.map((t) => ({ value: t.id, label: t.name }))}
+                  placeholder="Qualquer tipo"
+                />
+                <p className="text-muted-foreground text-sm sm:col-span-2">Para sozinho quando o cliente marca um novo horário. Ideal para recuperar quem faltou ou desmarcou.</p>
               </>
             ) : null}
             {flow.entry_kind === "manual" ? (

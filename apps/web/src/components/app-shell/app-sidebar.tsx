@@ -78,13 +78,15 @@ type Props = {
   isPlatformAdmin: boolean;
   /** Versão nova do Vendzen esperando o clique (só platform admin; ADR 0034). */
   updateAvailable?: boolean;
+  /** Fase 12c: nome da marca da instalação (agência). */
+  brand?: string;
   /** Grupos que a pessoa deixou fechados (cookie lido no servidor). */
   closedGroups?: string[];
   switchOrg: (form: FormData) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
-export function AppSidebar({ org, orgs, user, isPlatformAdmin, updateAvailable = false, closedGroups = [], switchOrg, signOut }: Props) {
+export function AppSidebar({ org, orgs, user, isPlatformAdmin, updateAvailable = false, brand = "Vendzen", closedGroups = [], switchOrg, signOut }: Props) {
   const t = useTranslations("nav");
   const pathname = usePathname();
 
@@ -128,7 +130,7 @@ export function AppSidebar({ org, orgs, user, isPlatformAdmin, updateAvailable =
           className="text-sidebar-primary focus-visible:ring-sidebar-ring flex items-center gap-2 rounded-md px-2 pt-2 pb-1 text-xl font-bold tracking-tight outline-none focus-visible:ring-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
         >
           <SproutIcon className="size-6 shrink-0" aria-hidden />
-          <span className="group-data-[collapsible=icon]:hidden">Vendzen</span>
+          <span className="truncate group-data-[collapsible=icon]:hidden">{brand}</span>
         </Link>
         <SidebarMenu>
           <SidebarMenuItem>

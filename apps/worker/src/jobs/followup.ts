@@ -5,7 +5,8 @@ import {
   FOLLOWUP_MAX_FAILURES,
   FOLLOWUP_STOP_TOOL,
   FOLLOWUP_TURN_RULES,
-  PLATFORM_RULES,
+  agentSystemPrompt,
+  withHealthTerms,
   buildTurnContext,
   checkReply,
   followupDueAt,
@@ -147,7 +148,7 @@ async function prepareStep(trx: Tx, org: string, id: string, step: number): Prom
     await countFailure(trx, org, flow, "O fluxo tem um passo inválido.");
     return DONE;
   }
-  const orgRow = await trx.selectFrom("organizations").select(["timezone", "currency"]).where("id", "=", org).executeTakeFirstOrThrow();
+  const orgRow = await trx.selectFrom("organizations").select(["timezone", "currency", "health_rules"]).where("id", "=", org).executeTakeFirstOrThrow();
   const now = new Date();
   const from = new Date(e.last_sent_at ?? e.started_at);
 
@@ -214,7 +215,7 @@ async function prepareStep(trx: Tx, org: string, id: string, step: number): Prom
     return DONE;
   }
 
-  return prepareAi(trx, org, { e, flow, steps, s, contact, channelSessionId: conv.channel_session_id, timeZone: orgRow.timezone, currency: orgRow.currency, now });
+  return prepareAi(trx, org, { e, flow, steps, s, contact, channelSessionId: conv.channel_session_id, timeZone: orgRow.timezone, currency: orgRow.currency, healthRules: orgRow.health_rules, now });
 }
 
 /** Mensagens do contato nos últimos 90 dias (para o horário inteligente). */
@@ -379,6 +380,7 @@ type AiInput = {
   channelSessionId: string;
   timeZone: string;
   currency: string;
+  healthRules: boolean;
   now: Date;
 };
 
@@ -493,11 +495,11 @@ async function prepareAi(trx: Tx, org: string, i: AiInput): Promise<Plan> {
       provider: credential.provider,
       providerConfig,
       apiKeyEnc: credential.api_key_enc,
-      guardrails: guardrailsOf(agentRow.guardrails),
+      guardrails: withHealthTerms(guardrailsOf(agentRow.guardrails), i.healthRules),
       state,
       request: {
         model: credential.provider === "fake" ? "fake" : model,
-        system: [PLATFORM_RULES, `Instruções da empresa para o agente "${agentRow.name}":\n\n${agentRow.system_prompt}`, FOLLOWUP_TURN_RULES],
+        system: agentSystemPrompt({ agentName: agentRow.name, prompt: agentRow.system_prompt ?? "", healthRules: i.healthRules }, [FOLLOWUP_TURN_RULES]),
         messages,
         tools: [{ ...FOLLOWUP_STOP_TOOL, inputSchema: { ...FOLLOWUP_STOP_TOOL.inputSchema } }],
         effort: (agentRow.effort ?? "low") as ChatRequest["effort"],

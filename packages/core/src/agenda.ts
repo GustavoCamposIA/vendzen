@@ -316,6 +316,8 @@ export type BookingMailData = {
   rescheduleByChat?: boolean;
   note?: string;
   cancelReason?: string | null;
+  /** Fase 12b: presença já confirmada (o lembrete de véspera só pede confirmação se não estiver). */
+  confirmed?: boolean;
 };
 
 export function bookingLocationLine(d: Pick<BookingMailData, "locationKind" | "locationValue" | "meetUrl">): string {
@@ -561,7 +563,7 @@ export function bookingWhatsappText(kind: BookingNoticeKind, d: BookingMailData)
     case "cancelamento":
       return `${hi} Sua reunião "${d.title}" de ${when} foi cancelada.${d.cancelReason ? ` Motivo: ${d.cancelReason}` : ""} Se quiser, é só marcar outro horário.`;
     case "dia_antes":
-      return `${hi} Passando para lembrar da sua reunião "${d.title}" com ${d.hostName} amanhã, ${when}.\n\n${where}${manage}`;
+      return `${hi} Passando para lembrar da sua reunião "${d.title}" com ${d.hostName} amanhã, ${when}.\n\n${where}${manage}${d.confirmed ? "" : "\n\nPode confirmar sua presença? É só responder esta mensagem."}`;
     case "hora_antes":
       return `${hi} Sua reunião "${d.title}" com ${d.hostName} começa daqui a pouco, ${when}.\n\n${where}`;
   }

@@ -1,7 +1,7 @@
 import type { ToolExecution } from "@vendzen/ai";
 import { computeSlots, formatBookingWhen, formatSlotsForAgent, isSlotFree, localDateTimeToUtc, type BusyInterval } from "@vendzen/core";
 import { decryptPii } from "@vendzen/core/pii";
-import { eventTypeSlotInputs, loadEventType, lockAgenda, type LoadedEventType, type Tx } from "@vendzen/db";
+import { eventTypeSlotInputs, loadEventType, lockAgenda, sql, type LoadedEventType, type Tx } from "@vendzen/db";
 import { googleClient, integrationSecretKeys } from "../integrations";
 import { logger } from "../logger";
 import { manageUrlFor } from "./booking";
@@ -27,7 +27,7 @@ export type AgentBooking = {
   hostName: string;
   /** Link da página pública; null quando o tipo só aceita o agente (Fase 8d). */
   pageUrl: string | null;
-  upcoming: { title: string; when: string; manageUrl: string | null }[];
+  upcoming: { title: string; when: string; manageUrl: string | null; confirmed: boolean }[];
 };
 
 /** Tipo de reunião da versão, se ainda ativo, e as reuniões futuras do contato (para o contexto). */
@@ -38,7 +38,7 @@ export async function agentBookingSetup(trx: Tx, org: string, typeId: string | n
   const orgRow = await trx.selectFrom("organizations").select(["slug", "name"]).where("id", "=", org).executeTakeFirstOrThrow();
   const upcoming = await trx
     .selectFrom("bookings")
-    .select(["id", "title", "starts_at"])
+    .select(["id", "title", "starts_at", "confirmed_at"])
     .where("organization_id", "=", org)
     .where("contact_id", "=", contactId)
     .where("status", "=", "agendada")
@@ -52,7 +52,7 @@ export async function agentBookingSetup(trx: Tx, org: string, typeId: string | n
     durationMinutes: t.duration_minutes,
     hostName: t.host_name || orgRow.name,
     pageUrl: t.public_page ? `${appUrl()}/agendar/${orgRow.slug}/${t.slug}` : null,
-    upcoming: upcoming.map((b) => ({ title: b.title, when: formatBookingWhen(new Date(b.starts_at), timeZone), manageUrl: manageUrlFor(b.id) })),
+    upcoming: upcoming.map((b) => ({ title: b.title, when: formatBookingWhen(new Date(b.starts_at), timeZone), manageUrl: manageUrlFor(b.id), confirmed: !!b.confirmed_at })),
   };
 }
 
@@ -217,4 +217,36 @@ export async function rescheduleForContact(
   return {
     content: `Reunião remarcada: "${t.name}" de ${formatBookingWhen(new Date(current.starts_at), input.timeZone)} para ${formatBookingWhen(start, input.timeZone)}. O cliente recebe a nova confirmação em instantes. Confirme o novo dia e horário em uma frase, sem inventar link.`,
   };
+}
+
+/**
+ * confirmar_presenca (Fase 12b, ADR 0043): marca a próxima reunião futura do contato como
+ * confirmada. A observação do cliente vai na linha do tempo do lead (trigger `booking_confirmed_activity`).
+ */
+export async function confirmForContact(
+  trx: Tx,
+  org: string,
+  input: { contactId: string; timeZone: string; note: string | null },
+): Promise<ToolExecution> {
+  const next = await trx
+    .selectFrom("bookings")
+    .select(["id", "title", "starts_at", "confirmed_at"])
+    .where("organization_id", "=", org)
+    .where("contact_id", "=", input.contactId)
+    .where("status", "=", "agendada")
+    .where("starts_at", ">", new Date())
+    .orderBy("starts_at")
+    .executeTakeFirst();
+  if (!next) return { content: "O cliente não tem reunião marcada para confirmar. Se ele quer marcar, use ver_horarios.", isError: true };
+  const when = formatBookingWhen(new Date(next.starts_at), input.timeZone);
+  if (next.confirmed_at) return { content: `A presença em "${next.title}" (${when}) já estava confirmada.` };
+  if (input.note) await sql`select set_config('app.booking_note', ${input.note.slice(0, 300)}, true)`.execute(trx);
+  await trx
+    .updateTable("bookings")
+    .set({ confirmed_at: new Date() })
+    .where("organization_id", "=", org)
+    .where("id", "=", next.id)
+    .where("status", "=", "agendada")
+    .execute();
+  return { content: `Presença confirmada em "${next.title}" (${when}). Agradeça em uma frase curta.` };
 }

@@ -1,5 +1,8 @@
 import {
   ActivityIcon,
+  BlocksIcon,
+  MegaphoneIcon,
+  TrendingUpIcon,
   BellIcon,
   BookOpenIcon,
   BotIcon,
@@ -60,6 +63,9 @@ export const NAV_ICONS: Record<string, React.ComponentType<{ className?: string 
   aiOffice: LampDeskIcon,
   followups: RepeatIcon,
   routers: SplitIcon,
+  agentHub: BlocksIcon,
+  results: TrendingUpIcon,
+  campaigns: MegaphoneIcon,
   aiRuns: ActivityIcon,
   aiUsage: GaugeIcon,
   aiProvider: SparklesIcon,

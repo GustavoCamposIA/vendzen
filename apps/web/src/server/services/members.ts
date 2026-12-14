@@ -1,10 +1,11 @@
 import "server-only";
 import { AppError, fromPgError, roleRank, updateMemberSchema, uuidSchema } from "@vendzen/core";
+import { withService } from "@vendzen/db";
 import { assertCan, db, type RequestCtx } from "../context";
 
 export async function listMembers(ctx: RequestCtx) {
   assertCan(ctx, "members.read");
-  return db(ctx, (trx) =>
+  const rows = await db(ctx, (trx) =>
     trx
       .selectFrom("organization_members as m")
       .leftJoin("profiles as p", "p.id", "m.user_id")
@@ -14,6 +15,17 @@ export async function listMembers(ctx: RequestCtx) {
       .orderBy("p.full_name")
       .execute(),
   );
+  // Fase 12c (ADR 0043): quem é da agência (platform admin) aparece com selo na equipe da clínica.
+  // Dado da plataforma: lido por service role, só para os membros desta empresa.
+  const ids = rows.map((r) => r.user_id);
+  const agency = ids.length
+    ? new Set(
+        (await withService("equipe:selo-agencia", (trx) => trx.selectFrom("platform_admins").select("user_id").where("user_id", "in", ids).execute())).map(
+          (r) => r.user_id,
+        ),
+      )
+    : new Set<string>();
+  return rows.map((r) => ({ ...r, agency: agency.has(r.user_id) }));
 }
 
 export async function updateMember(ctx: RequestCtx, memberId: string, input: unknown) {

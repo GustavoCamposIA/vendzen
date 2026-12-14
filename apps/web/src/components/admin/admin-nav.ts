@@ -11,6 +11,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     key: "clientes",
     label: "Clientes",
     items: [
+      { href: "/admin/clientes", label: "Clínicas", icon: "agentHub" },
       { href: "/admin/organizacoes", label: "Organizações", icon: "building" },
       { href: "/admin/usuarios", label: "Usuários", icon: "users" },
     ],

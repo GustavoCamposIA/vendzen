@@ -9,6 +9,7 @@ import type { OrgSession } from "@/server/session";
 import { signOutAction } from "@/app/(auth)/actions";
 import { switchOrganizationAction } from "@/app/(account)/actions";
 import { hasPendingUpdate } from "@/server/services/updates";
+import { brandName } from "@/server/services/branding";
 import { HeaderCrumbs } from "@/components/app-shell/page-header";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { getNotificationPreferences, unreadNotificationCount } from "@/server/services/notifications";
@@ -22,7 +23,7 @@ export async function AppFrame({ session, children }: { session: OrgSession; chi
     .split(".")
     .filter((k) => /^[a-z]{1,20}$/.test(k));
   // Sino de avisos (ADR 0035): o número inicial e as preferências de som e do navegador.
-  const [unread, prefs] = await Promise.all([unreadNotificationCount(session.ctx), getNotificationPreferences(session.ctx)]);
+  const [unread, prefs, brand] = await Promise.all([unreadNotificationCount(session.ctx), getNotificationPreferences(session.ctx), brandName()]);
   return (
     <RealtimeProvider key={session.membership.orgId}>
       <SidebarProvider>
@@ -36,6 +37,7 @@ export async function AppFrame({ session, children }: { session: OrgSession; chi
           user={{ email: session.user.email, fullName: session.user.fullName }}
           isPlatformAdmin={session.isPlatformAdmin}
           updateAvailable={updateAvailable}
+          brand={brand}
           closedGroups={closedGroups}
           switchOrg={switchOrganizationAction}
           signOut={signOutAction}

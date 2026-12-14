@@ -131,6 +131,7 @@ export async function getBooking(ctx: RequestCtx, id: string) {
         "b.cancelled_by",
         "b.cancelled_at",
         "b.reschedule_count",
+        "b.confirmed_at",
         "b.created_at",
         "b.host_user_id",
         "b.contact_id",
@@ -182,6 +183,11 @@ export async function cancelBooking(ctx: RequestCtx, id: string, reason: string)
 
 export async function setBookingOutcome(ctx: RequestCtx, id: string, outcome: "realizada" | "nao_compareceu") {
   await updateOpenBooking(ctx, id, { status: outcome });
+}
+
+/** Fase 12b: a equipe confirma a presença (o cliente confirmou por telefone, por exemplo). */
+export async function confirmBooking(ctx: RequestCtx, id: string, confirmed: boolean) {
+  await updateOpenBooking(ctx, id, { confirmed_at: confirmed ? new Date() : null });
 }
 
 /** Remarcar pela equipe: data e hora no fuso escolhido; mantém a duração. O banco recusa horário dobrado. */

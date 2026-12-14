@@ -37,6 +37,9 @@ export interface PlatformSettingsTable {
   mfa_required_for_admins: Generated<boolean>;
   max_orgs_per_user: Generated<number>;
   org_creation_open: Generated<boolean>;
+  /** Fase 12c: marca da agência (ADR 0043). */
+  brand_name: Generated<string>;
+  brand_tagline: Generated<string>;
   updated_at: Generated<Timestamp>;
 }
 
@@ -146,6 +149,8 @@ export interface OrganizationsTable {
   media_retention_days: Generated<number>;
   branding: Generated<Json>;
   onboarding: Generated<Json>;
+  /** Fase 12a: piso de saúde no prompt dos agentes (ADR 0043). */
+  health_rules: Generated<boolean>;
   status: Generated<"active" | "suspended">;
   created_by: string | null;
   created_at: Generated<CreatedAt>;
@@ -263,6 +268,8 @@ export interface CustomFieldDefsTable {
 export interface ContactsTable {
   id: Generated<string>;
   organization_id: string;
+  /** Fase 12e: campanha do primeiro toque (só os triggers gravam). */
+  campaign_id: ColumnType<string | null, never, never>;
   name: string;
   phone_e164: string | null;
   email: string | null;
@@ -811,6 +818,9 @@ export interface AiAgentsTable {
   silence_hours: Generated<number>;
   reply_delay_seconds: Generated<number>;
   max_replies_per_hour: Generated<number>;
+  /** Fase 12a: de qual modelo do hub o agente veio (só na criação). */
+  template_key: string | null;
+  template_version: number | null;
   created_by: string | null;
   created_at: Generated<CreatedAt>;
   updated_at: Generated<Timestamp>;
@@ -978,6 +988,36 @@ export interface AiRouterMembersTable {
   organization_id: string;
   router_id: string;
   agent_id: string;
+  created_at: Generated<CreatedAt>;
+}
+
+/** Fase 12e: campanhas de anúncio da clínica (ADR 0043). */
+export interface AdCampaignsTable {
+  id: Generated<string>;
+  organization_id: string;
+  name: string;
+  code: string;
+  channel: Generated<"meta" | "google" | "tiktok" | "instagram" | "indicacao" | "outro">;
+  utm_campaign: string | null;
+  spend_cents: ColumnType<string, number | undefined, number>;
+  currency: Generated<string>;
+  starts_on: ColumnType<string | null, string | null | undefined, string | null>;
+  ends_on: ColumnType<string | null, string | null | undefined, string | null>;
+  status: Generated<"ativa" | "encerrada">;
+  created_by: Generated<string | null>;
+  created_at: Generated<Timestamp>;
+  updated_at: Generated<Timestamp>;
+}
+
+/** Fase 12a: pacotes do hub instalados na empresa (ADR 0043). */
+export interface AgentPackageInstallsTable {
+  id: Generated<string>;
+  organization_id: string;
+  package_key: string;
+  package_version: number;
+  answers: Generated<Json>;
+  result: Generated<Json>;
+  installed_by: string | null;
   created_at: Generated<CreatedAt>;
 }
 
@@ -1317,6 +1357,8 @@ export interface BookingsTable {
   cancelled_by: "convidado" | "equipe" | "sistema" | null;
   cancelled_at: Timestamp | null;
   reschedule_count: Generated<number>;
+  /** Fase 12b: presença confirmada (equipe ou agente); remarcar limpa. */
+  confirmed_at: Timestamp | null;
   created_by: string | null;
   created_at: Generated<CreatedAt>;
   updated_at: Generated<Timestamp>;
@@ -1463,6 +1505,8 @@ export interface Database {
   agent_cases: AgentCasesTable;
   agent_transfers: AgentTransfersTable;
   ai_routers: AiRoutersTable;
+  agent_package_installs: AgentPackageInstallsTable;
+  ad_campaigns: AdCampaignsTable;
   ai_router_members: AiRouterMembersTable;
   ai_router_decisions: AiRouterDecisionsTable;
   ai_knowledge_sources: AiKnowledgeSourcesTable;

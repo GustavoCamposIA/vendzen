@@ -1,15 +1,18 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { ActionState } from "@/lib/action-state";
-import { formToObject, runAction } from "@/server/actions";
+import { formToObject, runAction, str } from "@/server/actions";
 import { getRequestId } from "@/server/request";
 import { requirePlatformAdmin } from "@/server/session";
-import { setOrganizationStatus, updatePlatformSettings } from "@/server/services/platform-admin";
+import { setOrganizationStatus, updateBrand, updatePlatformSettings } from "@/server/services/platform-admin";
 import { recheckGoogleIntegration, removeGoogleIntegration, saveGoogleIntegration } from "@/server/services/platform-integrations";
 import { requestUpdate } from "@/server/services/updates";
 import { requestBackups } from "@/server/services/backups";
+import { joinClinic, setClinicHealthRules } from "@/server/services/agency";
+import { createOrganization, setActiveOrgCookie } from "@/server/services/organizations";
 
 /** Pedido para o vigia da VPS (ADR 0034): só o tipo. Quem roda o update.sh é o vigia. */
 export async function requestUpdateAction(_prev: ActionState, form: FormData): Promise<ActionState> {
@@ -67,6 +70,47 @@ export async function updatePlatformSettingsAction(_prev: ActionState, form: For
     );
     revalidatePath("/admin/configuracoes");
     return { ok: true, message: "Configurações salvas." };
+  });
+}
+
+export async function createClinicAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const result = await runAction(async () => {
+    const admin = await requirePlatformAdmin();
+    await createOrganization(admin.id, await getRequestId(), { name: str(form, "name") ?? "" });
+    return { ok: true };
+  });
+  if (!result.ok) return result;
+  redirect("/ia/hub");
+}
+
+export async function joinClinicAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const result = await runAction(async () => {
+    const admin = await requirePlatformAdmin();
+    const orgId = str(form, "org_id") ?? "";
+    await joinClinic(admin.id, orgId, await getRequestId());
+    await setActiveOrgCookie(orgId);
+    return { ok: true };
+  });
+  if (!result.ok) return result;
+  redirect(str(form, "next") === "resultados" ? "/analise/resultados" : "/ia/hub");
+}
+
+export async function setClinicHealthRulesAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const admin = await requirePlatformAdmin();
+    const on = str(form, "on") === "1";
+    await setClinicHealthRules(admin.id, str(form, "org_id") ?? "", on, await getRequestId());
+    revalidatePath("/admin/clientes");
+    return { ok: true, message: on ? "Regras de saúde ligadas." : "Regras de saúde desligadas." };
+  });
+}
+
+export async function updateBrandAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const admin = await requirePlatformAdmin();
+    await updateBrand(admin.id, { brand_name: str(form, "brand_name") ?? "", brand_tagline: str(form, "brand_tagline") ?? "" }, await getRequestId());
+    revalidatePath("/", "layout");
+    return { ok: true, message: "Marca salva." };
   });
 }
 

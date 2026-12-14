@@ -92,6 +92,9 @@ export const PERMISSIONS = {
   // Follow-up (Fase 10b, ADR 0036): fluxos são do gerente; inscrever e parar, de quem vê a conversa.
   "followups.manage": "manager",
   "followups.enroll": "agent",
+  // Modo agência (Fase 12, ADR 0043): resultados da clínica e campanhas de tráfego.
+  "reports.view": "manager",
+  "campaigns.manage": "manager",
 } as const satisfies Record<string, OrgRole>;
 
 export type Permission = keyof typeof PERMISSIONS;

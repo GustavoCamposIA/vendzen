@@ -21,7 +21,7 @@ import { formatDateTime } from "@/lib/datetime";
 import { requireOrg } from "@/server/session";
 import { getBooking } from "@/server/services/agenda";
 import { orgPrefs } from "@/server/services/crm-common";
-import { bookingOutcomeAction, cancelBookingAction, rescheduleBookingAction } from "../../actions";
+import { bookingOutcomeAction, cancelBookingAction, confirmBookingAction, rescheduleBookingAction } from "../../actions";
 
 export const metadata = { title: "Reunião" };
 
@@ -88,6 +88,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               Reunião <Badge variant={bookingStatusVariant(b.status)}>{BOOKING_STATUS_LABELS[b.status as BookingStatus]}</Badge>
+              {open && b.confirmed_at ? <Badge variant="success">Presença confirmada</Badge> : null}
             </CardTitle>
           </CardHeader>
           <CardContent className="grid gap-2 text-sm">
@@ -117,6 +118,21 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
                 <span className="text-muted-foreground">Cancelada {b.cancelled_by === "convidado" ? "pela pessoa" : "pela equipe"}: </span>
                 {b.cancel_reason || "sem motivo"}
               </p>
+            ) : null}
+            {open && !b.ended ? (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <span className="text-muted-foreground">Presença: </span>
+                {b.confirmed_at ? `confirmada em ${formatDateTime(b.confirmed_at, tz)}` : "ainda não confirmada"}
+                {b.canEdit ? (
+                  <ActionForm action={confirmBookingAction} toastErrors>
+                    <input type="hidden" name="id" value={b.id} />
+                    <input type="hidden" name="confirmed" value={b.confirmed_at ? "0" : "1"} />
+                    <Button type="submit" size="sm" variant={b.confirmed_at ? "ghost" : "outline"}>
+                      {b.confirmed_at ? "Desfazer confirmação" : "Confirmar presença"}
+                    </Button>
+                  </ActionForm>
+                ) : null}
+              </div>
             ) : null}
             {open && b.canEdit && b.ended ? (
               <div className="flex flex-wrap gap-2 pt-2">

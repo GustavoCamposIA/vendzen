@@ -7,6 +7,7 @@ import { runAction, str } from "@/server/actions";
 import { requireOrg } from "@/server/session";
 import {
   cancelBooking,
+  confirmBooking,
   createEventType,
   deleteEventType,
   disconnectGoogle,
@@ -40,6 +41,16 @@ export async function bookingOutcomeAction(_prev: ActionState, form: FormData): 
     await setBookingOutcome(ctx, str(form, "id") ?? "", outcome);
     revalidateAgenda();
     return { ok: true, message: outcome === "realizada" ? "Marcada como realizada." : "Marcada como não compareceu." };
+  });
+}
+
+export async function confirmBookingAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const { ctx } = await requireOrg("calendar.own");
+    const confirmed = str(form, "confirmed") !== "0";
+    await confirmBooking(ctx, str(form, "id") ?? "", confirmed);
+    revalidateAgenda();
+    return { ok: true, message: confirmed ? "Presença confirmada." : "Confirmação desfeita." };
   });
 }
 

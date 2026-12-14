@@ -136,6 +136,24 @@ export const platformSettingsSchema = z.object({
   max_orgs_per_user: z.number().int().min(1).max(100),
 });
 
+export const brandSchema = z.object({
+  brand_name: z.string().trim().min(1, "Dê um nome à marca.").max(40, "No máximo 40 caracteres."),
+  brand_tagline: z.string().trim().max(120, "No máximo 120 caracteres.").default(""),
+});
+
+/** Marca da agência (Fase 12c): nome na barra lateral, na aba, no login e no relatório do cliente. */
+export async function updateBrand(adminId: string, input: unknown, requestId: string) {
+  const data = brandSchema.parse(input);
+  await withService(
+    "admin:update-brand",
+    async (trx) => {
+      await trx.updateTable("platform_settings").set(data).execute();
+      await auditEvent(trx, { action: "platform.brand_updated", entity: "platform_settings", actorId: adminId, diff: data, requestId });
+    },
+    { actorKind: "user", actorId: adminId, requestId },
+  );
+}
+
 export async function updatePlatformSettings(adminId: string, input: unknown, requestId: string) {
   const data = platformSettingsSchema.parse(input);
   await withService(

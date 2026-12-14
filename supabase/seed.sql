@@ -594,6 +594,24 @@ insert into public.followup_steps_sent (id, organization_id, enrollment_id, step
   ('00000000-0000-4000-ff20-0000000000b1', '00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-ff10-0000000000b1', 0, 'enviado');
 
 -- =============================================================================
+-- Fase 12a · Hub de modelos (ADR 0043). IDs fa00… = instalações de pacote (registro só:
+-- os agentes do seed são os da Fase 4a; instale um pacote pela tela para ver o hub cheio).
+-- =============================================================================
+insert into public.agent_package_installs (id, organization_id, package_key, package_version, answers, result, installed_by) values
+  ('00000000-0000-4000-fa00-0000000000a1', '00000000-0000-4000-b000-00000000000a', 'estetica', 1,
+   '{"nome": "Clínica Sorriso", "persona": "Bia", "cidade": "Campinas, Cambuí"}', '{}', '00000000-0000-4000-a000-0000000000a2'),
+  ('00000000-0000-4000-fa00-0000000000b1', '00000000-0000-4000-b000-00000000000b', 'emagrecimento', 1,
+   '{"nome": "Imobiliária Horizonte", "persona": "Léo", "cidade": "Curitiba, Batel"}', '{}', '00000000-0000-4000-a000-0000000000b2');
+
+-- =============================================================================
+-- Fase 12e · Campanhas (ADR 0043). IDs fb00… O contato 1 de cada empresa veio da campanha
+-- (o trigger só preenche no primeiro toque; aqui o seed grava direto).
+-- =============================================================================
+insert into public.ad_campaigns (id, organization_id, name, code, channel, utm_campaign, spend_cents, starts_on, status, created_by) values
+  ('00000000-0000-4000-fb00-0000000000a1', '00000000-0000-4000-b000-00000000000a', 'Clareamento dezembro', 'clareamento', 'meta', 'clareamento-dez', 150000, '2026-12-01', 'ativa', '00000000-0000-4000-a000-0000000000a2'),
+  ('00000000-0000-4000-fb00-0000000000b1', '00000000-0000-4000-b000-00000000000b', 'Avaliação gratuita', 'avaliacao', 'google', null, 80000, '2026-12-01', 'ativa', '00000000-0000-4000-a000-0000000000b2');
+
+-- =============================================================================
 -- Fim: avisos criados pelos triggers durante o próprio seed (atribuições, reuniões...).
 -- Num banco novo as migrations rodam antes do seed; só os avisos fixos acima ficam.
 -- =============================================================================

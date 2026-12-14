@@ -183,7 +183,7 @@ describe("ferramentas", () => {
 
   it("agenda (Fase 8b): ver_horarios e agendar_reuniao só com tipo de reunião na versão", () => {
     expect(enabledTools(["salvar_lead"])).not.toContain("ver_horarios");
-    expect(enabledTools(["salvar_lead"], { booking: true })).toEqual(["salvar_lead", "ver_horarios", "agendar_reuniao", "remarcar_reuniao", "transferir_para_humano"]);
+    expect(enabledTools(["salvar_lead"], { booking: true })).toEqual(["salvar_lead", "ver_horarios", "agendar_reuniao", "remarcar_reuniao", "confirmar_presenca", "transferir_para_humano"]);
     expect(parseToolInput("remarcar_reuniao", { horario: "2026-12-10T13:00:00.000Z" }).ok).toBe(true);
     expect(parseToolInput("remarcar_reuniao", { horario: "quinta às 10" }).ok).toBe(false);
     expect(parseToolInput("agendar_reuniao", { horario: "2026-12-10T13:00:00.000Z", nome: "Maria", email: "Maria@X.com" })).toMatchObject({

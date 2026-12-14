@@ -109,7 +109,11 @@ async function assertReferences(ctx: RequestCtx, flow: FollowupFlow) {
   };
   await db(ctx, async (trx) => {
     const stage = (id: string) => trx.selectFrom("stages").select(["id", "pipeline_id", "is_won", "is_lost"]).where("organization_id", "=", ctx.orgId).where("id", "=", id).executeTakeFirst();
-    const p = flow.entry_params as { stage_id?: string | null; pipeline_id?: string | null; agent_id?: string | null };
+    const p = flow.entry_params as { stage_id?: string | null; pipeline_id?: string | null; agent_id?: string | null; event_type_id?: string | null };
+    if (p.event_type_id) {
+      const t = await trx.selectFrom("booking_event_types").select("id").where("organization_id", "=", ctx.orgId).where("id", "=", p.event_type_id).executeTakeFirst();
+      if (!t) bad("Tipo de reunião da entrada não encontrado.", "entry_params");
+    }
     if (p.stage_id) {
       const st = await stage(p.stage_id);
       if (!st) bad("Etapa da entrada não encontrada.", "entry_params");
@@ -254,6 +258,8 @@ export async function simulateFollowupFlow(ctx: RequestCtx, input: unknown): Pro
     startLabel = `Entra ${p.hours} h depois da última mensagem do cliente sem resposta dele (contando de agora: ${fmt.format(start)}).`;
   } else if (flow.entry_kind === "etapa") {
     startLabel = "Começa quando o lead entra na etapa (contando de agora).";
+  } else if (flow.entry_kind === "agenda") {
+    startLabel = "Começa quando a reunião é marcada como falta ou o cliente cancela (contando de agora). Para sozinho se ele marcar outro horário.";
   }
   if (window) notes.push(`Respeita a janela de envio do número “${channel!.name}”.`);
   if (flow.smart_time) notes.push("Com horário inteligente, cada passo pode sair até 24 h depois, na hora em que o contato costuma responder.");
@@ -361,16 +367,18 @@ export async function stopFollowup(ctx: RequestCtx, enrollmentId: string) {
 export async function followupEditorOptions(ctx: RequestCtx) {
   assertCan(ctx, "followups.manage");
   return db(ctx, async (trx) => {
-    const [pipelines, stages, lossReasons, agents] = await Promise.all([
+    const [pipelines, stages, lossReasons, agents, eventTypes] = await Promise.all([
       trx.selectFrom("pipelines").select(["id", "name"]).where("organization_id", "=", ctx.orgId).where("archived_at", "is", null).orderBy("position").execute(),
       trx.selectFrom("stages").select(["id", "name", "pipeline_id", "is_won", "is_lost"]).where("organization_id", "=", ctx.orgId).orderBy("position").execute(),
       trx.selectFrom("loss_reasons").select(["id", "name"]).where("organization_id", "=", ctx.orgId).where("archived_at", "is", null).orderBy("position").execute(),
       trx.selectFrom("ai_agents").select(["id", "name"]).where("organization_id", "=", ctx.orgId).where("status", "<>", "archived").orderBy("name").execute(),
+      trx.selectFrom("booking_event_types").select(["id", "name"]).where("organization_id", "=", ctx.orgId).orderBy("name").execute(),
     ]);
     return {
       pipelines: pipelines.map((p) => ({ ...p, stages: stages.filter((s) => s.pipeline_id === p.id).map((s) => ({ id: s.id, name: s.name, is_won: s.is_won, is_lost: s.is_lost })) })),
       lossReasons,
       agents,
+      eventTypes,
     };
   });
 }

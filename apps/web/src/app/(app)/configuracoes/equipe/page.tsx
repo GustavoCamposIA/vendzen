@@ -69,7 +69,12 @@ export default async function TeamPage() {
               {members.map((m) => (
                 <TableRow key={m.id}>
                   <TableCell className="font-medium">
-                    {m.full_name || "—"} {m.user_id === ctx.userId ? <Badge variant="outline">você</Badge> : null}
+                    {m.full_name || "—"} {m.user_id === ctx.userId ? <Badge variant="outline">você</Badge> : null}{" "}
+                    {m.agency ? (
+                      <Badge variant="info" title="Pessoa da agência que cuida do sistema">
+                        Agência
+                      </Badge>
+                    ) : null}
                   </TableCell>
                   <TableCell>{m.email}</TableCell>
                   <TableCell>{ROLE_LABELS[m.role]}</TableCell>

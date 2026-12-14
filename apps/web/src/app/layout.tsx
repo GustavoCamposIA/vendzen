@@ -4,16 +4,21 @@ import { NextIntlClientProvider } from "next-intl";
 import { getLocale } from "next-intl/server";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { brandName } from "@/server/services/branding";
 import "./globals.css";
 
 const inter = Inter({ variable: "--font-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
-export const metadata: Metadata = {
-  title: { default: "Vendzen", template: "%s · Vendzen" },
-  description: "CRM de vendas com agentes de IA, nativo em WhatsApp.",
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  // Fase 12c: a marca da agência no título da aba (padrão "Vendzen").
+  const brand = await brandName();
+  return {
+    title: { default: brand, template: `%s · ${brand}` },
+    description: "CRM de vendas com agentes de IA, nativo em WhatsApp.",
+    robots: { index: false, follow: false },
+  };
+}
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const locale = await getLocale();

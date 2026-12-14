@@ -51,10 +51,13 @@ function initials(name: string) {
 export function AdminSidebar({
   user,
   pulse,
+  brand = "Vendzen",
   signOut,
 }: {
   user: { email: string; fullName: string };
   pulse: ConsolePulse;
+  /** Fase 12c: nome da marca da instalação. */
+  brand?: string;
   signOut: () => Promise<void>;
 }) {
   const pathname = usePathname();
@@ -78,7 +81,7 @@ export function AdminSidebar({
             <SproutIcon className="size-5" />
           </span>
           <span className="grid leading-tight group-data-[collapsible=icon]:hidden">
-            <span className="text-sidebar-accent-foreground text-base font-bold tracking-tight">Vendzen</span>
+            <span className="text-sidebar-accent-foreground truncate text-base font-bold tracking-tight">{brand}</span>
             <span className="text-sidebar-primary text-[10px] font-semibold tracking-[0.16em] uppercase">Console da plataforma</span>
           </span>
         </Link>

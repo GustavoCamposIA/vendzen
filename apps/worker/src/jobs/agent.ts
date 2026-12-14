@@ -17,7 +17,8 @@ import {
   AppError,
   type AiCredentialConfig,
   KNOWLEDGE_AUTO_TOP_K,
-  PLATFORM_RULES,
+  agentSystemPrompt,
+  withHealthTerms,
   buildTurnContext,
   checkReply,
   costMicros,
@@ -48,7 +49,7 @@ import { decryptPii } from "@vendzen/core/pii";
 import { loadAgentTeam, recentTransfers, sql, withOrg, type Job, type Tx } from "@vendzen/db";
 import { integrationSecretKeys } from "../integrations";
 import { logger } from "../logger";
-import { agentBookingSetup, bookForContact, rescheduleForContact, seeSlots, type AgentBooking } from "./agent-agenda";
+import { agentBookingSetup, bookForContact, rescheduleForContact, confirmForContact, seeSlots, type AgentBooking } from "./agent-agenda";
 import { linkRouting, routeIfPending, type RoutingResult } from "./agent-routing";
 import { readySources, searchKnowledge } from "./knowledge";
 import { payloadOf, PermanentError, RescheduleError } from "./shared";
@@ -326,7 +327,7 @@ async function prepare(trx: Tx, org: string, conversationId: string, routing: Ro
     return stopWith("handoff", "A chave de IA foi recusada pelo provedor.", true);
   }
 
-  const orgRow = await trx.selectFrom("organizations").select(["timezone", "currency"]).where("id", "=", org).executeTakeFirstOrThrow();
+  const orgRow = await trx.selectFrom("organizations").select(["timezone", "currency", "health_rules"]).where("id", "=", org).executeTakeFirstOrThrow();
   const budget = await budgetState(trx, org, orgRow.timezone, now);
   if (budget.state.blocked) {
     await raiseAlert(trx, org, "budget_exceeded", budget.period, budgetMessage("exceeded", budget.state.spentMicros, budget.state.limitMicros));
@@ -394,7 +395,7 @@ async function prepare(trx: Tx, org: string, conversationId: string, routing: Ro
     booking,
     team,
     recentTransfers: team.length ? await recentTransfers(trx, org, conv.id) : [],
-    guardrails: withAgendaLinks(guardrailsOf(agentRow.guardrails), booking !== null),
+    guardrails: withHealthTerms(withAgendaLinks(guardrailsOf(agentRow.guardrails), booking !== null), orgRow.health_rules),
     provider: credential.provider,
     providerConfig: { provider: credential.provider, preset: credential.preset, base_url: credential.base_url, api_protocol: credential.api_protocol },
     apiKeyEnc: credential.api_key_enc,
@@ -410,7 +411,7 @@ async function prepare(trx: Tx, org: string, conversationId: string, routing: Ro
   };
   const request: ChatRequest = {
     model: credential.provider === "fake" ? "fake" : model,
-    system: [PLATFORM_RULES, `Instruções da empresa para o agente "${agent.name}":\n\n${agentRow.system_prompt}`],
+    system: agentSystemPrompt({ agentName: agent.name, prompt: agentRow.system_prompt ?? "", healthRules: orgRow.health_rules }),
     messages,
     tools: tools.map((t) => (t === "transferir_para_agente" ? teamToolDefinition(team) : AI_TOOL_DEFINITIONS[t])),
     effort: (agentRow.effort ?? "low") as ChatRequest["effort"],
@@ -604,6 +605,8 @@ async function runTool(state: TurnState, use: ToolUse): Promise<ToolExecution> {
           const d = parsed.data as ToolData<"remarcar_reuniao">;
           return rescheduleForContact(trx, org, { typeId: state.booking!.typeId, contactId: state.contactId, timeZone: state.timeZone, start: d.horario });
         }
+        case "confirmar_presenca":
+          return confirmForContact(trx, org, { contactId: state.contactId, timeZone: state.timeZone, note: (parsed.data as ToolData<"confirmar_presenca">).observacao });
       }
     });
   } catch (e) {

@@ -1,20 +1,24 @@
 import { CheckIcon, SproutIcon } from "lucide-react";
 import { getTranslations } from "next-intl/server";
+import { getBrand } from "@/server/services/branding";
 
 /** Telas públicas de autenticação: painel da marca à esquerda (telas largas) e o cartão à direita. */
 export default async function AuthLayout({ children }: { children: React.ReactNode }) {
-  const t = await getTranslations("app");
+  const [t, brand] = await Promise.all([getTranslations("app"), getBrand()]);
+  // Fase 12c: com marca própria, o nome e a frase são da agência (sem frase, a padrão).
+  const name = brand.name;
+  const tagline = brand.tagline || t("tagline");
   const benefits = [t("benefits.inbox"), t("benefits.pipeline"), t("benefits.ai")];
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
       <aside className="bg-sidebar text-sidebar-foreground relative hidden overflow-hidden p-12 lg:flex lg:flex-col">
         <p className="text-sidebar-primary flex items-center gap-2 text-2xl font-bold tracking-tight">
           <SproutIcon className="size-7" aria-hidden />
-          {t("name")}
+          {name}
         </p>
         <div className="relative z-10 my-auto max-w-md">
           <p className="text-5xl leading-tight font-bold tracking-tight text-white">{t("headline")}</p>
-          <p className="mt-4 text-lg">{t("tagline")}</p>
+          <p className="mt-4 text-lg">{tagline}</p>
           <ul className="mt-8 grid gap-3 text-base">
             {benefits.map((b) => (
               <li key={b} className="flex items-center gap-3">
@@ -30,9 +34,9 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
         <div className="text-center lg:hidden">
           <p className="text-primary flex items-center justify-center gap-2 text-2xl font-bold tracking-tight">
             <SproutIcon className="size-6" aria-hidden />
-            {t("name")}
+            {name}
           </p>
-          <p className="text-muted-foreground text-sm">{t("tagline")}</p>
+          <p className="text-muted-foreground text-sm">{tagline}</p>
         </div>
         <div className="w-full max-w-sm">{children}</div>
       </main>

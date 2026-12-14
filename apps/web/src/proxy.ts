@@ -20,6 +20,8 @@ const PUBLIC_PREFIXES = [
   // Agenda pública (Fase 8a): página de agendamento e link de remarcar/cancelar do e-mail.
   "/agendar/",
   "/reuniao/",
+  // Relatório do mês para o cliente (Fase 12d): vale pelo HMAC do link.
+  "/relatorio/",
 ];
 
 export async function proxy(request: NextRequest) {

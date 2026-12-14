@@ -5,7 +5,8 @@ import {
   AI_TOOL_LABELS,
   AppError,
   KNOWLEDGE_AUTO_TOP_K,
-  PLATFORM_RULES,
+  agentSystemPrompt,
+  withHealthTerms,
   agentBookingTypeSchema,
   agentTeamSchema,
   aiAgentSchema,
@@ -668,10 +669,10 @@ export async function runTestTurn(ctx: RequestCtx, agentId: string, versionId: s
       .limit(1)
       .executeTakeFirst();
     if (!version) notFound("Versão");
-    const org = await trx.selectFrom("organizations").select(["timezone"]).where("id", "=", ctx.orgId).executeTakeFirstOrThrow();
+    const org = await trx.selectFrom("organizations").select(["timezone", "health_rules"]).where("id", "=", ctx.orgId).executeTakeFirstOrThrow();
     const pipelines = await pipelinesForTest(trx, ctx.orgId);
     const team = await loadAgentTeam(trx, ctx.orgId, aid, version.transfer_agent_ids ?? []);
-    return { agent, version, timezone: org.timezone, pipelines, team };
+    return { agent, version, timezone: org.timezone, healthRules: org.health_rules, pipelines, team };
   });
 
   // Chave, preço e orçamento: só o serviço lê a chave cifrada.
@@ -720,7 +721,7 @@ export async function runTestTurn(ctx: RequestCtx, agentId: string, versionId: s
   const messages: AiMessage[] = withTurnContext(toConversation([...data.history, { role: "user", text: data.message }]), context);
   const request: ChatRequest = {
     model: runtime.provider === "fake" ? "fake" : setup.version.model,
-    system: [PLATFORM_RULES, `Instruções da empresa para o agente "${setup.agent.name}":\n\n${setup.version.system_prompt}`],
+    system: agentSystemPrompt({ agentName: setup.agent.name, prompt: setup.version.system_prompt, healthRules: setup.healthRules }),
     messages,
     tools: tools.map((t) => (t === "transferir_para_agente" ? teamToolDefinition(setup.team) : AI_TOOL_DEFINITIONS[t])),
     effort: setup.version.effort,
@@ -820,7 +821,7 @@ export async function runTestTurn(ctx: RequestCtx, agentId: string, versionId: s
         await record({ latency_ms: ms, error: (e instanceof Error ? e.message : String(e)).slice(0, 500) });
       },
     });
-    const verdict = checkReply(loop.finalText, withAgendaHost(guardrailsOf(setup.version.guardrails), agenda ? env().APP_URL : null), { repliesLastHour: 0, maxRepliesPerHour: 1_000 });
+    const verdict = checkReply(loop.finalText, withHealthTerms(withAgendaHost(guardrailsOf(setup.version.guardrails), agenda ? env().APP_URL : null), setup.healthRules), { repliesLastHour: 0, maxRepliesPerHour: 1_000 });
     const blocked =
       loop.stopReason === "refusal"
         ? "O modelo se recusou a responder (na conversa real, vai para humano)."

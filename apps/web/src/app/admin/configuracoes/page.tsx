@@ -1,6 +1,7 @@
 import { PageHeader } from "@/components/app-shell/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getPlatformSettings, requirePlatformAdmin } from "@/server/session";
+import { BrandForm } from "./brand-form";
 import { PlatformSettingsForm } from "./settings-form";
 
 export const metadata = { title: "Configurações" };
@@ -28,7 +29,16 @@ export default async function AdminSettings() {
             />
           </CardContent>
         </Card>
-        <Card className="from-accent/60 to-card h-fit bg-linear-to-b">
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle>Marca da agência</CardTitle>
+            <CardDescription>Uma marca para toda a instalação: as clínicas veem este nome no lugar de “Vendzen”.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <BrandForm name={s.brand_name} tagline={s.brand_tagline} />
+          </CardContent>
+        </Card>
+        <Card className="from-accent/60 to-card h-fit bg-linear-to-b lg:col-start-3 lg:row-start-1">
           <CardHeader>
             <CardTitle>Instalação própria</CardTitle>
             <CardDescription>

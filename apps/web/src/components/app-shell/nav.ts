@@ -4,7 +4,7 @@ import type { Permission } from "@vendzen/core";
  * Navegação lateral. TODA tela do app precisa de uma entrada aqui (spec §4: nenhuma
  * tela só acessível por URL). Itens com `phase` maior que a atual ficam ocultos.
  */
-export const CURRENT_PHASE = 11;
+export const CURRENT_PHASE = 12;
 
 /** Cookie com os grupos da barra lateral que a pessoa fechou (chaves separadas por ponto). */
 export const NAV_CLOSED_COOKIE = "vzn_nav_closed";
@@ -50,6 +50,7 @@ export const NAV: NavGroup[] = [
   {
     key: "ai",
     items: [
+      { key: "agentHub", href: "/ia/hub", icon: "agentHub", permission: "ai.manage", phase: 12 },
       { key: "agents", href: "/ia/agentes", icon: "bot", permission: "ai.manage", phase: 4 },
       { key: "routers", href: "/ia/triagem", icon: "routers", permission: "ai.manage", phase: 11 },
       { key: "followups", href: "/ia/follow-ups", icon: "followups", permission: "followups.manage", phase: 10 },
@@ -66,7 +67,14 @@ export const NAV: NavGroup[] = [
       { key: "automations", href: "/canais/automacoes", icon: "automations", permission: "automations.manage", phase: 5 },
     ],
   },
-  { key: "analytics", items: [{ key: "audit", href: "/analise/auditoria", icon: "audit", permission: "audit.read", phase: 1 }] },
+  {
+    key: "analytics",
+    items: [
+      { key: "results", href: "/analise/resultados", icon: "results", permission: "reports.view", phase: 12 },
+      { key: "campaigns", href: "/analise/campanhas", icon: "campaigns", permission: "campaigns.manage", phase: 12 },
+      { key: "audit", href: "/analise/auditoria", icon: "audit", permission: "audit.read", phase: 1 },
+    ],
+  },
   {
     key: "organization",
     items: [

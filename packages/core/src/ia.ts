@@ -427,6 +427,7 @@ export const AI_TOOL_NAMES = [
   "ver_horarios",
   "agendar_reuniao",
   "remarcar_reuniao",
+  "confirmar_presenca",
   "transferir_para_agente",
   "transferir_para_humano",
 ] as const;
@@ -443,6 +444,7 @@ export const AI_TOOL_LABELS: Record<AiToolName, { label: string; help: string }>
   ver_horarios: { label: "Ver horários", help: "Horários livres do tipo de reunião do agente (ligada quando a versão tem um tipo de reunião)." },
   agendar_reuniao: { label: "Marcar reunião", help: "Marca o horário escolhido pelo cliente (ligada quando a versão tem um tipo de reunião)." },
   remarcar_reuniao: { label: "Remarcar reunião", help: "Muda o horário da reunião já marcada do cliente (ligada quando a versão tem um tipo de reunião)." },
+  confirmar_presenca: { label: "Confirmar presença", help: "Marca como confirmada a próxima reunião do cliente quando ele diz que vai (ligada quando a versão tem um tipo de reunião)." },
   transferir_para_agente: { label: "Passar para colega", help: "Passa a conversa para outro agente da equipe (ligada quando a versão tem colegas)." },
   transferir_para_humano: { label: "Passar para humano", help: "Manda a conversa para a fila do setor, com motivo e resumo." },
 };
@@ -562,6 +564,19 @@ export const AI_TOOL_DEFINITIONS: Record<AiToolName, { name: AiToolName; descrip
       },
     },
   },
+  confirmar_presenca: {
+    name: "confirmar_presenca",
+    description:
+      "Marca como confirmada a próxima reunião do cliente (a do contexto). Chame quando o cliente disser com clareza que vai comparecer. Se ele disser que não pode ir, não chame: ofereça outro horário com ver_horarios e remarcar_reuniao.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["observacao"],
+      properties: {
+        observacao: nullableString("Algo que o cliente disse ao confirmar e que a equipe precisa saber (ex.: vai chegar 10 min atrasado), ou null.", 300),
+      },
+    },
+  },
   // Genérica: o turno troca pela versão com os nomes dos colegas (`teamToolDefinition`).
   transferir_para_agente: {
     name: "transferir_para_agente",
@@ -655,6 +670,9 @@ export const AI_TOOL_INPUT_SCHEMAS = {
   remarcar_reuniao: z.object({
     horario: z.iso.datetime({ offset: true, message: "Use o código do horário exatamente como veio em ver_horarios." }),
   }),
+  confirmar_presenca: z.object({
+    observacao: z.string().trim().max(300).nullable().default(null),
+  }),
   transferir_para_agente: z.object({
     agente: z.string().trim().min(1, "Diga para qual colega.").max(80),
     motivo: z.string().trim().min(1, "Motivo vazio.").max(300),
@@ -685,7 +703,7 @@ export function isAiToolName(v: string): v is AiToolName {
 /**
  * Ferramentas ligadas na versão, na ordem estável de AI_TOOL_NAMES. `transferir_para_humano`
  * sempre vai; `buscar_conhecimento` só quando a versão tem fontes (`knowledge`); `ver_horarios`,
- * `agendar_reuniao` e `remarcar_reuniao` (8d) só quando a versão tem um tipo de reunião ativo
+ * `agendar_reuniao`, `remarcar_reuniao` (8d) e `confirmar_presenca` (12b) só quando a versão tem um tipo de reunião ativo
  * (`booking`, Fase 8b);
  * `transferir_para_agente` só quando a versão tem colegas que podem receber (`team`, Fase 11a).
  */
@@ -693,7 +711,7 @@ export function enabledTools(tools: readonly string[], opts: { knowledge?: boole
   return AI_TOOL_NAMES.filter((t) => {
     if (t === "transferir_para_humano") return true;
     if (t === "buscar_conhecimento") return !!opts.knowledge;
-    if (t === "ver_horarios" || t === "agendar_reuniao" || t === "remarcar_reuniao") return !!opts.booking;
+    if (t === "ver_horarios" || t === "agendar_reuniao" || t === "remarcar_reuniao" || t === "confirmar_presenca") return !!opts.booking;
     if (t === "transferir_para_agente") return !!opts.team;
     return tools.includes(t);
   });
@@ -848,7 +866,7 @@ export type TurnContextInput = {
     durationMinutes: number;
     hostName: string;
     pageUrl: string | null;
-    upcoming: { title: string; when: string; manageUrl: string | null }[];
+    upcoming: { title: string; when: string; manageUrl: string | null; confirmed?: boolean }[];
   } | null;
   /** Passagem entre agentes (Fase 11a): este agente acabou de receber a conversa de um colega. */
   arrival?: TransferArrival | null;
@@ -896,7 +914,10 @@ export function buildTurnContext(i: TurnContextInput): string {
     else lines.push("- Quem marca é você: não existe página para o cliente agendar sozinho, então nunca mande link de agenda.");
     for (const u of b.upcoming.slice(0, 3)) {
       const cancel = u.manageUrl ? (b.pageUrl ? ` Para remarcar ou cancelar sozinho, o cliente usa: ${u.manageUrl}` : ` Para cancelar, o cliente usa: ${u.manageUrl}`) : "";
-      lines.push(`- Reunião já marcada: "${u.title}", ${u.when}. Se ele quiser outro horário, use ver_horarios e remarcar_reuniao.${cancel}`);
+      const presence = u.confirmed
+        ? " Presença já confirmada."
+        : " Presença ainda não confirmada: se o cliente disser que vai, chame confirmar_presenca; se disser que não pode, ofereça outro horário.";
+      lines.push(`- Reunião já marcada: "${u.title}", ${u.when}.${presence} Se ele quiser outro horário, use ver_horarios e remarcar_reuniao.${cancel}`);
     }
   }
   if (i.arrival) lines.push(arrivalContext(i.arrival));

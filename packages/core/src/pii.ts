@@ -63,6 +63,14 @@ export function bookingManageToken(secretKeys: PiiKeys, bookingId: string): stri
   return blindIndex(secretKeys, "booking:manage", bookingId.toLowerCase()).slice(0, 40);
 }
 
+/**
+ * Link de leitura do relatório do mês (Fase 12d): HMAC da empresa, do mês e do dia em que
+ * expira (dias desde 1970). Sem coluna no banco; quem tem o link lê só aquele relatório.
+ */
+export function reportShareToken(secretKeys: PiiKeys, orgId: string, period: string, expiresDay: number): string {
+  return blindIndex(secretKeys, "report:share", `${orgId.toLowerCase()}:${period}:${expiresDay}`).slice(0, 40);
+}
+
 /** Gera uma chave nova (scripts/env-local.mjs usa a mesma receita). */
 export function generatePiiMasterKey(): string {
   return randomBytes(32).toString("base64");

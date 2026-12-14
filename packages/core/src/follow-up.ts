@@ -31,6 +31,7 @@ export const FOLLOWUP_ENTRY_KINDS = {
   silencio: "Silêncio do cliente",
   etapa: "Etapa do funil",
   manual: "Manual (pela conversa ou por automação)",
+  agenda: "Agenda (faltou ou cancelou)",
 } as const;
 export type FollowupEntryKind = keyof typeof FOLLOWUP_ENTRY_KINDS;
 
@@ -66,6 +67,14 @@ export const FOLLOWUP_ENTRY_SCHEMAS = {
   }),
   etapa: z.object({ stage_id: uuidSchema, stop_on_leave: z.boolean().default(true) }),
   manual: z.object({}),
+  // Fase 12b (ADR 0043): falta ou cancelamento pelo cliente inscreve; reunião nova para.
+  agenda: z.object({
+    events: z.preprocess(
+      (v) => [...new Set(v == null || v === "" ? [] : Array.isArray(v) ? v : [v])],
+      z.array(z.enum(["nao_compareceu", "cancelada"])).min(1, "Escolha ao menos um evento da agenda."),
+    ),
+    event_type_id: optionalId,
+  }),
 } satisfies Record<FollowupEntryKind, z.ZodType>;
 
 const waitHours = z.coerce.number().int().min(0).max(FOLLOWUP_MAX_WAIT_HOURS, "A espera vai até 30 dias.");
@@ -111,6 +120,11 @@ export const followupFlowSchema = flowBase.transform((flow, ctx) => {
 });
 export type FollowupFlowInput = z.input<typeof followupFlowSchema>;
 export type FollowupFlow = z.output<typeof followupFlowSchema>;
+
+export const FOLLOWUP_AGENDA_EVENTS = {
+  nao_compareceu: "Não compareceu",
+  cancelada: "Cancelou (pelo link ou pela conversa)",
+} as const;
 
 export const followupEnrollSchema = z.object({ conversation_id: uuidSchema });
 

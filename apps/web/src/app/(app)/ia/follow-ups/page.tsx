@@ -19,6 +19,7 @@ function entryLabel(kind: keyof typeof FOLLOWUP_ENTRY_KINDS, params: unknown) {
   const p = (params ?? {}) as { hours?: number };
   if (kind === "silencio") return `${p.hours ?? "?"} h sem resposta`;
   if (kind === "etapa") return "Entrou na etapa";
+  if (kind === "agenda") return "Faltou ou cancelou";
   return "Manual";
 }
 
