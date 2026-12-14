@@ -1,4 +1,4 @@
-import { AlertTriangleIcon, BotIcon, CalendarIcon, CheckSquareIcon, MessageSquareIcon, RepeatIcon, WorkflowIcon, ZapOffIcon } from "lucide-react";
+import { AlertTriangleIcon, BotIcon, CalendarIcon, CheckSquareIcon, FileTextIcon, MessageSquareIcon, RepeatIcon, WorkflowIcon, ZapOffIcon } from "lucide-react";
 import type { NotificationKind } from "@vendzen/core";
 
 const ICONS: Record<NotificationKind, typeof MessageSquareIcon> = {
@@ -10,6 +10,7 @@ const ICONS: Record<NotificationKind, typeof MessageSquareIcon> = {
   alerta_ia: AlertTriangleIcon,
   automacao_pausada: ZapOffIcon,
   automacao: WorkflowIcon,
+  proposta: FileTextIcon,
 };
 
 /** Ícone de cada tipo de aviso (decorativo: o texto do aviso diz o que é). */

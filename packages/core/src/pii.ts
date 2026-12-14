@@ -71,6 +71,14 @@ export function reportShareToken(secretKeys: PiiKeys, orgId: string, period: str
   return blindIndex(secretKeys, "report:share", `${orgId.toLowerCase()}:${period}:${expiresDay}`).slice(0, 40);
 }
 
+/**
+ * Link da proposta para o cliente (Fase 14): HMAC do id, sem coluna e sem prazo próprio (a
+ * validade é a da proposta). Quem tem o link vê só aquela proposta e pode aceitar ou recusar.
+ */
+export function proposalViewToken(secretKeys: PiiKeys, proposalId: string): string {
+  return blindIndex(secretKeys, "proposal:view", proposalId.toLowerCase()).slice(0, 40);
+}
+
 /** Gera uma chave nova (scripts/env-local.mjs usa a mesma receita). */
 export function generatePiiMasterKey(): string {
   return randomBytes(32).toString("base64");

@@ -1,5 +1,6 @@
 /**
- * Memória do contato e sentimento da conversa (Fase 13, ADR 0044), contra o banco local com o
+ * Memória do contato e sentimento da conversa (Fase 13, ADR 0044) e consulta ao catálogo (Fase 14,
+ * ADR 0045), contra o banco local com o
  * provedor falso. Os handlers rodam direto (sem drenar a fila): o banco de desenvolvimento pode
  * ter jobs de verdade de outras empresas na fila e eles não podem rodar aqui.
  */
@@ -45,7 +46,7 @@ beforeEach(async () => {
       agent_id: agentId,
       version: 1,
       system_prompt: "Você atende a clínica de teste.",
-      tools: ["atualizar_contato", "lembrar", "transferir_para_humano"],
+      tools: ["atualizar_contato", "lembrar", "ver_catalogo", "transferir_para_humano"],
     })
     .returning("id")
     .executeTakeFirstOrThrow();
@@ -122,6 +123,26 @@ describe("memória do contato", () => {
       .where("organization_id", "=", orgId)
       .executeTakeFirstOrThrow();
     expect(JSON.stringify(trace.steps)).toContain("Tem medo de agulha.");
+  });
+});
+
+describe("catálogo (Fase 14)", () => {
+  it("ver_catalogo devolve só itens ativos da empresa que casam com a busca, sem acento", async () => {
+    await db()
+      .insertInto("catalog_items")
+      .values([
+        { organization_id: orgId, name: "Clareamento a laser", description: "Duas sessões.", unit: "sessão", price_cents: 120000 },
+        { organization_id: orgId, name: "Clareamento caseiro antigo", price_cents: 50000, active: false },
+        { organization_id: orgId, name: "Limpeza", price_cents: 20000 },
+      ])
+      .execute();
+    await customerSays("[catalogo] clareamênto");
+    await runAgentTurn(jobFor("agent.turn"));
+    const trace = await db().selectFrom("agent_turn_traces").select("steps").where("organization_id", "=", orgId).executeTakeFirstOrThrow();
+    const steps = JSON.stringify(trace.steps);
+    expect(steps).toMatch(/Clareamento a laser: R\$.1\.200,00 por sessão/);
+    expect(steps).not.toContain("antigo");
+    expect(steps).not.toContain("Limpeza");
   });
 });
 

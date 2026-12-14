@@ -36,6 +36,8 @@ import { LgpdRequestFields, STATUS_TONE } from "../../../configuracoes/lgpd/shar
 import { StatusDot } from "@/components/automations/shared";
 import { listLgpdRequests } from "@/server/services/lgpd";
 import { listMemories } from "@/server/services/memories";
+import { listProposals } from "@/server/services/proposals";
+import { ProposalsCard } from "@/components/crm/proposals-card";
 
 export const metadata = { title: "Contato" };
 
@@ -48,7 +50,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
     throw e;
   });
   const canLgpd = can(ctx.role, "lgpd.manage");
-  const [members, prefs, tasks, pipelines, conversations, lgpdRequests, bookings, memories] = await Promise.all([
+  const [members, prefs, tasks, pipelines, conversations, lgpdRequests, bookings, memories, proposals] = await Promise.all([
     listMemberOptions(ctx),
     orgPrefs(ctx),
     listTasks(ctx, { scope: "all", status: "all", contact_id: id, limit: 50 }),
@@ -57,6 +59,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
     canLgpd ? listLgpdRequests(ctx, { status: "todas", contact_id: id, limit: 20 }) : Promise.resolve([]),
     can(ctx.role, "calendar.view") ? listContactBookings(ctx, id) : Promise.resolve([]),
     listMemories(ctx, id),
+    listProposals(ctx, { contactId: id }),
   ]);
   const { contact, phones, companies, leads, defs, hasCpf } = data;
   const canWrite = can(ctx.role, "contacts.write") && !contact.anonymized_at;
@@ -262,6 +265,8 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
               ) : null}
             </CardContent>
           </Card>
+
+          <ProposalsCard proposals={proposals} contactId={contact.id} canCreate={can(ctx.role, "proposals.write") && !contact.anonymized_at} />
 
           <Card>
             <CardHeader>

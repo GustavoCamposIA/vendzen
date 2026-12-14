@@ -11,7 +11,7 @@ import { requireOrg } from "@/server/session";
 import { listCampaigns } from "@/server/services/campaigns";
 import { createCampaignAction, setCampaignStatusAction, updateCampaignAction } from "./actions";
 import { CampaignFields } from "./campaign-fields";
-import { CopyText } from "./copy-text";
+import { CopyText } from "@/components/copy-text";
 
 export const metadata = { title: "Campanhas" };
 

@@ -72,6 +72,7 @@ const PG_HINTS: Record<string, { code: ErrorCode; message: string }> = {
 /** Violações de unicidade/FK com mensagem própria, pelo nome da constraint/índice. */
 const PG_CONSTRAINTS: Record<string, string> = {
   contacts_phone_unique: "Já existe um contato com este telefone.",
+  catalog_items_sku: "Já existe um item do catálogo com este código.",
   contacts_cpf_unique: "Já existe um contato com este CPF.",
   companies_cnpj_unique: "Já existe uma empresa com este CNPJ.",
   pipelines_organization_id_slug_key: "Já existe um funil com este nome.",
@@ -99,6 +100,9 @@ export function fromPgError(e: unknown): AppError | null {
   const message = (e as { message?: string }).message;
   if (err.code === "P0001" && err.hint === "validation" && message) return new AppError("validation_failed", message);
   if (err.code === "P0001" && err.hint === "followup_blocked" && message) return new AppError("conflict", message);
+  // Proposta (Fase 14): rascunho travado, status fora da ordem ou sem itens.
+  if (err.code === "P0001" && (err.hint === "proposal_locked" || err.hint === "proposal_status" || err.hint === "proposal_empty") && message)
+    return new AppError("conflict", message);
   if (err.code === "P0002") return new AppError("not_found", message || undefined);
   const byConstraint = err.constraint ? PG_CONSTRAINTS[err.constraint] : undefined;
   if (byConstraint && (err.code === "23505" || err.code === "23503")) return new AppError("conflict", byConstraint);

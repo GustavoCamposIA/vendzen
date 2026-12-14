@@ -4,7 +4,7 @@ import type { Permission } from "@vendzen/core";
  * Navegação lateral. TODA tela do app precisa de uma entrada aqui (spec §4: nenhuma
  * tela só acessível por URL). Itens com `phase` maior que a atual ficam ocultos.
  */
-export const CURRENT_PHASE = 13;
+export const CURRENT_PHASE = 14;
 
 /** Cookie com os grupos da barra lateral que a pessoa fechou (chaves separadas por ponto). */
 export const NAV_CLOSED_COOKIE = "vzn_nav_closed";
@@ -51,6 +51,8 @@ export const NAV: NavGroup[] = [
       { key: "tasks", href: "/crm/tarefas", icon: "tasks", permission: "tasks.read", phase: 2 },
       { key: "contacts", href: "/crm/contatos", icon: "contacts", permission: "contacts.read", phase: 2 },
       { key: "companies", href: "/crm/empresas", icon: "companies", permission: "companies.read", phase: 2 },
+      { key: "proposals", href: "/crm/propostas", icon: "proposals", permission: "leads.read", phase: 14 },
+      { key: "catalog", href: "/crm/catalogo", icon: "catalog", permission: "leads.read", phase: 14 },
     ],
   },
   {

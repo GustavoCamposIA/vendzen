@@ -620,6 +620,27 @@ insert into public.contact_memories (id, organization_id, contact_id, fact, sour
   ('00000000-0000-4000-fc00-0000000000b1', '00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-c000-0000000000b1', 'Procura apartamento de 3 quartos perto do metrô.', 'user', null, '00000000-0000-4000-a000-0000000000b3');
 
 -- =============================================================================
+-- Fase 14 · Catálogo e propostas (ADR 0045). IDs fd00… (itens), fe00… (propostas), ff00… (linhas).
+-- A proposta nasce em rascunho; a da empresa A já foi enviada (o update passa pela máquina de status).
+-- =============================================================================
+insert into public.catalog_items (id, organization_id, name, description, kind, unit, sku, price_cents, created_by) values
+  ('00000000-0000-4000-fd00-0000000000a1', '00000000-0000-4000-b000-00000000000a', 'Clareamento a laser', 'Duas sessões de 40 minutos.', 'servico', 'sessão', 'CLR-01', 120000, '00000000-0000-4000-a000-0000000000a2'),
+  ('00000000-0000-4000-fd00-0000000000a2', '00000000-0000-4000-b000-00000000000a', 'Implante unitário', 'Pino de titânio e coroa de porcelana.', 'servico', 'un', 'IMP-01', 450000, '00000000-0000-4000-a000-0000000000a2'),
+  ('00000000-0000-4000-fd00-0000000000a3', '00000000-0000-4000-b000-00000000000a', 'Kit de escovação', 'Escova macia, fio e creme dental.', 'produto', 'kit', null, 8900, '00000000-0000-4000-a000-0000000000a2'),
+  ('00000000-0000-4000-fd00-0000000000b1', '00000000-0000-4000-b000-00000000000b', 'Avaliação de imóvel', 'Laudo de avaliação para venda.', 'servico', 'un', 'AVL-01', 90000, '00000000-0000-4000-a000-0000000000b2');
+
+insert into public.proposals (id, organization_id, contact_id, lead_id, title, valid_until, notes, discount_cents, created_by) values
+  ('00000000-0000-4000-fe00-0000000000a1', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-c000-0000000000a1', '00000000-0000-4000-d000-0000000000a1', 'Implante e clareamento', current_date + 15, 'Parcelamos em até 10x no cartão.', 20000, '00000000-0000-4000-a000-0000000000a3'),
+  ('00000000-0000-4000-fe00-0000000000b1', '00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-c000-0000000000b1', '00000000-0000-4000-d000-0000000000b1', 'Avaliação do apartamento', current_date + 10, '', 0, '00000000-0000-4000-a000-0000000000b3');
+
+insert into public.proposal_items (id, organization_id, proposal_id, catalog_item_id, description, quantity, unit_price_cents, position) values
+  ('00000000-0000-4000-ff00-0000000000a1', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-fe00-0000000000a1', '00000000-0000-4000-fd00-0000000000a2', 'Implante unitário', 1, 450000, 0),
+  ('00000000-0000-4000-ff00-0000000000a2', '00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-fe00-0000000000a1', '00000000-0000-4000-fd00-0000000000a1', 'Clareamento a laser', 2, 120000, 1),
+  ('00000000-0000-4000-ff00-0000000000b1', '00000000-0000-4000-b000-00000000000b', '00000000-0000-4000-fe00-0000000000b1', '00000000-0000-4000-fd00-0000000000b1', 'Avaliação de imóvel', 1, 90000, 0);
+
+update public.proposals set status = 'enviada' where id = '00000000-0000-4000-fe00-0000000000a1';
+
+-- =============================================================================
 -- Fim: avisos criados pelos triggers durante o próprio seed (atribuições, reuniões...).
 -- Num banco novo as migrations rodam antes do seed; só os avisos fixos acima ficam.
 -- =============================================================================

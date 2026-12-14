@@ -1011,6 +1011,61 @@ export interface ContactMemoriesTable {
   updated_at: Generated<Timestamp>;
 }
 
+/** Fase 14 (ADR 0045): catálogo de produtos e serviços. */
+export interface CatalogItemsTable {
+  id: Generated<string>;
+  organization_id: string;
+  name: string;
+  description: Generated<string>;
+  kind: Generated<"produto" | "servico">;
+  unit: Generated<string>;
+  sku: string | null;
+  price_cents: ColumnType<string, number | string | undefined, number | string>;
+  currency: Generated<string>;
+  active: Generated<boolean>;
+  created_by: Generated<string | null>;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
+export type ProposalStatus = "rascunho" | "enviada" | "aceita" | "recusada" | "expirada";
+
+export interface ProposalsTable {
+  id: Generated<string>;
+  organization_id: string;
+  number: Generated<number>;
+  contact_id: string;
+  lead_id: string | null;
+  title: string;
+  status: Generated<ProposalStatus>;
+  valid_until: ColumnType<string | null, string | null | undefined, string | null>;
+  notes: Generated<string>;
+  discount_cents: ColumnType<string, number | string | undefined, number | string>;
+  subtotal_cents: ColumnType<string, never, never>;
+  total_cents: ColumnType<string, never, never>;
+  currency: Generated<string>;
+  created_by: Generated<string | null>;
+  sent_at: Generated<Timestamp | null>;
+  viewed_at: Generated<Timestamp | null>;
+  decided_at: Generated<Timestamp | null>;
+  decision_note: Generated<string | null>;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface ProposalItemsTable {
+  id: Generated<string>;
+  organization_id: string;
+  proposal_id: string;
+  catalog_item_id: string | null;
+  description: string;
+  quantity: Generated<number>;
+  unit_price_cents: ColumnType<string, number | string | undefined, number | string>;
+  total_cents: ColumnType<string, never, never>;
+  position: Generated<number>;
+  created_at: Generated<CreatedAt>;
+}
+
 export interface AdCampaignsTable {
   id: Generated<string>;
   organization_id: string;
@@ -1527,6 +1582,9 @@ export interface Database {
   agent_package_installs: AgentPackageInstallsTable;
   ad_campaigns: AdCampaignsTable;
   contact_memories: ContactMemoriesTable;
+  catalog_items: CatalogItemsTable;
+  proposals: ProposalsTable;
+  proposal_items: ProposalItemsTable;
   ai_router_members: AiRouterMembersTable;
   ai_router_decisions: AiRouterDecisionsTable;
   ai_knowledge_sources: AiKnowledgeSourcesTable;

@@ -31,3 +31,4 @@ export * from "./modelos-agentes";
 export * from "./resultados";
 export * from "./campanhas";
 export * from "./radar";
+export * from "./propostas";

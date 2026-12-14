@@ -22,6 +22,8 @@ const PUBLIC_PREFIXES = [
   "/reuniao/",
   // Relatório do mês para o cliente (Fase 12d): vale pelo HMAC do link.
   "/relatorio/",
+  // Proposta para o cliente (Fase 14): vale pelo HMAC do link.
+  "/proposta/",
 ];
 
 export async function proxy(request: NextRequest) {

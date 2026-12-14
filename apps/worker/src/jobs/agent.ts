@@ -47,6 +47,8 @@ import {
   MEMORY_AI_LIMIT,
   MEMORY_CONTEXT_LIMIT,
   sameMemory,
+  catalogSearchTerms,
+  catalogToolText,
 } from "@vendzen/core";
 import { decryptPii } from "@vendzen/core/pii";
 import { loadAgentTeam, recentTransfers, sql, withOrg, type Job, type Tx } from "@vendzen/db";
@@ -601,6 +603,8 @@ async function runTool(state: TurnState, use: ToolUse): Promise<ToolExecution> {
           return createTask(trx, org, state, parsed.data as ToolData<"criar_tarefa">);
         case "lembrar":
           return remember(trx, org, state, parsed.data as ToolData<"lembrar">);
+        case "ver_catalogo":
+          return seeCatalog(trx, org, (parsed.data as ToolData<"ver_catalogo">).busca);
         case "ver_horarios":
           return seeSlots(trx, org, state.booking!.typeId, state.timeZone, (parsed.data as ToolData<"ver_horarios">).a_partir_de);
         case "agendar_reuniao": {
@@ -807,6 +811,21 @@ async function remember(trx: Tx, org: string, state: TurnState, data: ToolData<"
     .values({ organization_id: org, contact_id: state.contactId, fact: data.fato, source: "ai_agent", agent_id: state.agent.id, created_by: null })
     .execute();
   return { content: "Guardado na memória do contato." };
+}
+
+/** Catálogo (Fase 14): itens ativos cujo nome, descrição ou código têm todas as palavras da busca (sem acento). */
+async function seeCatalog(trx: Tx, org: string, query: string | null): Promise<ToolExecution> {
+  const terms = catalogSearchTerms(query);
+  let q = trx
+    .selectFrom("catalog_items")
+    .select(["name", "description", "unit", "price_cents", "currency"])
+    .where("organization_id", "=", org)
+    .where("active", "=", true);
+  for (const t of terms) {
+    q = q.where(sql<boolean>`app.search_norm(name || ' ' || description || ' ' || coalesce(sku, '')) like ${"%" + t + "%"}`);
+  }
+  const rows = await q.orderBy("name").limit(15).execute();
+  return { content: catalogToolText(rows.map((r) => ({ ...r, price_cents: Number(r.price_cents) })), query) };
 }
 
 async function createTask(trx: Tx, org: string, state: TurnState, data: ToolData<"criar_tarefa">): Promise<ToolExecution> {

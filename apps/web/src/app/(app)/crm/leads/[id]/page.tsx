@@ -22,6 +22,8 @@ import { formatDateOnly, formatDateTime } from "@/lib/datetime";
 import { requireOrg } from "@/server/session";
 import { listMemberOptions, orgPrefs } from "@/server/services/crm-common";
 import { getLead } from "@/server/services/leads";
+import { listProposals } from "@/server/services/proposals";
+import { ProposalsCard } from "@/components/crm/proposals-card";
 import {
   addNoteAction,
   claimLeadAction,
@@ -87,6 +89,13 @@ function describeActivity(
       return `Follow-up “${p.flow ?? ""}” terminou sem resposta`;
     case "followup_stopped":
       return `Follow-up “${p.flow ?? ""}” parado${p.note ? `: ${p.note}` : ""}`;
+    case "proposal_sent":
+    case "proposal_accepted":
+    case "proposal_declined":
+    case "proposal_expired": {
+      const what = { proposal_sent: "Proposta enviada", proposal_accepted: "Proposta aceita", proposal_declined: "Proposta recusada", proposal_expired: "Proposta vencida" }[a.kind];
+      return `${what}: #${p.number ?? "?"}${p.total_cents !== undefined ? ` (${money(p.total_cents, p.currency ?? currency)})` : ""}`;
+    }
     default:
       return a.kind;
   }
@@ -105,7 +114,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
     if (isAppError(e) && e.code === "not_found") notFound();
     throw e;
   });
-  const [members, prefs] = await Promise.all([listMemberOptions(ctx), orgPrefs(ctx)]);
+  const [members, prefs, proposals] = await Promise.all([listMemberOptions(ctx), orgPrefs(ctx), listProposals(ctx, { leadId: id })]);
   const { lead, contact, company, stages, lossReasons, activities, notes, attachments, tasks, defs } = data;
   const v = lead.vocabulary;
   const canWrite = can(ctx.role, "leads.write");
@@ -278,6 +287,8 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               ) : null}
             </CardContent>
           </Card>
+
+          {contact ? <ProposalsCard proposals={proposals} contactId={contact.id} leadId={lead.id} canCreate={can(ctx.role, "proposals.write")} /> : null}
 
           <Card>
             <CardHeader>

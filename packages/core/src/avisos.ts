@@ -5,7 +5,7 @@ import { z } from "zod";
  * aqui ficam os tipos, os rótulos, o link de cada aviso e as preferências.
  */
 
-export const NOTIFICATION_KINDS = ["conversa", "ia_passou", "followup", "tarefa", "reuniao", "alerta_ia", "automacao_pausada", "automacao"] as const;
+export const NOTIFICATION_KINDS = ["conversa", "ia_passou", "followup", "tarefa", "reuniao", "alerta_ia", "automacao_pausada", "automacao", "proposta"] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 /** Rótulos dos tipos (preferências e filtro da tela Avisos). */
@@ -18,6 +18,7 @@ export const NOTIFICATION_KIND_LABELS: Record<NotificationKind, string> = {
   alerta_ia: "Alertas da IA (orçamento e chave)",
   automacao_pausada: "Automação pausada por erros",
   automacao: "Avisos das automações",
+  proposta: "Cliente aceitou ou recusou uma proposta",
 };
 
 /** Tipos que a pessoa pode desligar. Os avisos de automação foram configurados pelo gerente para chegar. */
@@ -26,7 +27,7 @@ export const MUTABLE_NOTIFICATION_KINDS = NOTIFICATION_KINDS.filter((k) => k !==
 /** Tipos que só fazem sentido para gerente e admin (a tela de preferências esconde dos outros). */
 export const MANAGER_NOTIFICATION_KINDS: NotificationKind[] = ["ia_passou", "alerta_ia", "automacao_pausada"];
 
-export const NOTIFICATION_LINK_KINDS = ["conversation", "lead", "task", "booking", "contact", "ai_usage", "automation", "followup"] as const;
+export const NOTIFICATION_LINK_KINDS = ["conversation", "lead", "task", "booking", "contact", "ai_usage", "automation", "followup", "proposal"] as const;
 export type NotificationLinkKind = (typeof NOTIFICATION_LINK_KINDS)[number];
 
 /** Para onde o aviso leva. Null = aviso sem link. */
@@ -49,6 +50,8 @@ export function notificationHref(linkKind: string | null, linkId: string | null)
       return `/canais/automacoes/${linkId}`;
     case "followup":
       return `/ia/follow-ups/${linkId}`;
+    case "proposal":
+      return `/crm/propostas/${linkId}`;
     default:
       return null;
   }

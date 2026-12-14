@@ -198,6 +198,9 @@ describe("apagamento", () => {
         .execute();
       // Memória do contato e motivo do sentimento (Fase 13) com o nome.
       await trx.insertInto("contact_memories").values({ organization_id: SEED.orgA, contact_id: MARINA, fact: "Marina prefere ser chamada de Mari", source: "ai_agent" }).execute();
+      // Proposta (Fase 14) com o nome no título e nas observações, já enviada (fora do rascunho).
+      await trx.updateTable("proposals").set({ status: "aceita", decision_note: "Marina topou" }).where("id", "=", "00000000-0000-4000-fe00-0000000000a1").execute();
+      await trx.insertInto("proposals").values({ organization_id: SEED.orgA, contact_id: MARINA, title: "Proposta da Marina", notes: "Ligar para Marina" }).execute();
       await trx.updateTable("conversations").set({ sentiment: "negativo", sentiment_reason: "Marina reclama da demora", sentiment_at: new Date() }).where("id", "=", conv.id).execute();
       await sql`insert into public.opt_outs (organization_id, address_hash, contact_id, source, reason)
                  values (${SEED.orgA}::uuid, md5(random()::text) || md5(random()::text), ${MARINA}::uuid, 'stop', 'STOP')`.execute(trx);
@@ -208,7 +211,7 @@ describe("apagamento", () => {
         (await trx.selectFrom("audit_log").select("id").where("organization_id", "=", SEED.orgA).where("occurred_at", "=", sql<Date>`now()`).execute()).map((a) => a.id),
       );
       const receipt = await sql<{ r: Record<string, number> }>`select app.erase_contact(${SEED.orgA}::uuid, ${MARINA}::uuid) as r`.execute(trx);
-      expect(receipt.rows[0]!.r).toMatchObject({ contatos: 1, conversas: 1, leads: 1, tarefas: 1, eventos_crus: 1, memorias: 3, sentimentos: 1 });
+      expect(receipt.rows[0]!.r).toMatchObject({ contatos: 1, conversas: 1, leads: 1, tarefas: 1, eventos_crus: 1, memorias: 3, sentimentos: 1, propostas: 2 });
       expect(await leftovers(trx, ["Marina", "987650001", "marina@exemplo"])).toEqual([]);
 
       const c = await trx.selectFrom("contacts").select(["name", "phone_e164", "erased_at", "force_human"]).where("id", "=", MARINA).executeTakeFirstOrThrow();

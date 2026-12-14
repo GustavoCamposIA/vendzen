@@ -95,6 +95,9 @@ export const PERMISSIONS = {
   // Modo agência (Fase 12, ADR 0043): resultados da clínica e campanhas de tráfego.
   "reports.view": "manager",
   "campaigns.manage": "manager",
+  // Catálogo e propostas (Fase 14, ADR 0045): todos leem; atendente monta proposta; gerente cuida do catálogo.
+  "catalog.manage": "manager",
+  "proposals.write": "agent",
 } as const satisfies Record<string, OrgRole>;
 
 export type Permission = keyof typeof PERMISSIONS;

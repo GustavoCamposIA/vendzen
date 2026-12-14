@@ -18,6 +18,7 @@ import { ProviderError, textOf, type AiBlock, type AiMessage, type ChatRequest, 
  *   "[remarcar] <ISO>" → `remarcar_reuniao` (Fase 8d);
  * - "[passar] Nome" → `transferir_para_agente` para esse colega (Fase 11a);
  * - "[lembrar] fato" → `lembrar` com o fato (Fase 13);
+ * - "[catalogo] busca" → `ver_catalogo` com a busca (Fase 14);
  * - leitura de sentimento (Fase 13): "[irritado]" / "[negativo]" no que o cliente disse → esse
  *   sentimento; "[sentimento-quebrado]" → resposta fora do JSON; senão → neutro;
  * - pedido da triagem (Fase 11b): "[rota] Nome" → escolhe esse agente; "[rota-quebrada]" → resposta
@@ -137,6 +138,11 @@ export function createFakeProvider(): LlmProvider {
       const fact = /\[lembrar\]\s*(.+)/.exec(userText(req.messages));
       if (fact && toolNames.has("lembrar")) {
         return respond([{ type: "tool_use", id: id(), name: "lembrar", input: { fato: fact[1]!.trim() } }], "tool_use");
+      }
+
+      const catalog = /\[catalogo\]\s*(.*)/.exec(userText(req.messages));
+      if (catalog && toolNames.has("ver_catalogo")) {
+        return respond([{ type: "tool_use", id: id(), name: "ver_catalogo", input: { busca: catalog[1]!.trim() || null } }], "tool_use");
       }
 
       const pass = /\[passar\]\s*(.+)/.exec(userText(req.messages));

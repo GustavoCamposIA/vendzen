@@ -424,6 +424,7 @@ export const AI_TOOL_NAMES = [
   "salvar_lead",
   "criar_tarefa",
   "lembrar",
+  "ver_catalogo",
   "buscar_conhecimento",
   "ver_horarios",
   "agendar_reuniao",
@@ -435,13 +436,14 @@ export const AI_TOOL_NAMES = [
 export type AiToolName = (typeof AI_TOOL_NAMES)[number];
 
 /** Ferramentas que o gerente liga/desliga na versão. `buscar_conhecimento` vem das fontes escolhidas. */
-export const AI_TOGGLE_TOOLS = ["atualizar_contato", "salvar_lead", "criar_tarefa", "lembrar", "transferir_para_humano"] as const satisfies readonly AiToolName[];
+export const AI_TOGGLE_TOOLS = ["atualizar_contato", "salvar_lead", "criar_tarefa", "lembrar", "ver_catalogo", "transferir_para_humano"] as const satisfies readonly AiToolName[];
 
 export const AI_TOOL_LABELS: Record<AiToolName, { label: string; help: string }> = {
   atualizar_contato: { label: "Atualizar contato", help: "Nome, e-mail e campos personalizados. Nunca CPF." },
   salvar_lead: { label: "Salvar lead", help: "Cria ou atualiza o lead aberto da conversa (funil, etapa, valor, observação)." },
   criar_tarefa: { label: "Criar tarefa", help: "Tarefa para o dono da carteira do contato." },
   lembrar: { label: "Lembrar do contato", help: "Guarda um fato curto sobre o cliente (preferência, objeção, contexto) para as próximas conversas. A equipe vê e apaga no contato." },
+  ver_catalogo: { label: "Consultar catálogo", help: "Procura produtos e serviços ativos do catálogo com o preço cadastrado (CRM → Catálogo)." },
   buscar_conhecimento: { label: "Buscar na base", help: "Consulta a base de conhecimento (ligada quando a versão tem fontes)." },
   ver_horarios: { label: "Ver horários", help: "Horários livres do tipo de reunião do agente (ligada quando a versão tem um tipo de reunião)." },
   agendar_reuniao: { label: "Marcar reunião", help: "Marca o horário escolhido pelo cliente (ligada quando a versão tem um tipo de reunião)." },
@@ -524,6 +526,19 @@ export const AI_TOOL_DEFINITIONS: Record<AiToolName, { name: AiToolName; descrip
       required: ["fato"],
       properties: {
         fato: { type: "string", description: "Uma frase curta, em terceira pessoa (ex.: \"Prefere ser chamado de manhã.\").", maxLength: 300 },
+      },
+    },
+  },
+  ver_catalogo: {
+    name: "ver_catalogo",
+    description:
+      "Procura no catálogo da empresa os produtos e serviços ativos, com descrição e preço. Use quando o cliente perguntar o que a empresa oferece ou quanto custa algo. Informe só o preço que vier daqui.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["busca"],
+      properties: {
+        busca: nullableString("Palavras do produto ou serviço (ex.: \"clareamento\"), ou null para ver os primeiros itens.", 100),
       },
     },
   },
@@ -663,6 +678,7 @@ export const AI_TOOL_INPUT_SCHEMAS = {
       .refine((v) => v == null || !Number.isNaN(Date.parse(v)), "Prazo inválido."),
   }),
   lembrar: z.object({ fato: z.string().trim().min(3, "Fato muito curto.").max(300) }),
+  ver_catalogo: z.object({ busca: z.string().trim().max(100).nullable() }),
   buscar_conhecimento: z.object({ consulta: z.string().trim().min(1, "Consulta vazia.").max(300) }),
   ver_horarios: z.object({
     a_partir_de: z
