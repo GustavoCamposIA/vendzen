@@ -1,4 +1,5 @@
-import { ROLE_LABELS, assignableRoles } from "@vendzen/core";
+import { MCP_TOOLS, ROLE_LABELS, assignableRoles } from "@vendzen/core";
+import { env } from "@/lib/env";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,12 +17,13 @@ const fmt = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "s
 export default async function ApiTokensPage() {
   const { ctx } = await requireOrg("api_tokens.manage");
   const tokens = await listApiTokens(ctx);
+  const mcpUrl = new URL("/api/mcp", env().APP_URL).toString();
 
   return (
     <>
       <PageHeader
         title="API tokens"
-        description="Para integrar n8n, Zapier ou agentes externos à API /api/v1. O token age como você, limitado ao papel escolhido."
+        description="Para integrar n8n, Zapier ou agentes externos à API /api/v1 e ao servidor MCP. O token age como você, limitado ao papel escolhido."
       />
       <Card>
         <CardHeader>
@@ -32,6 +34,29 @@ export default async function ApiTokensPage() {
         </CardHeader>
         <CardContent>
           <CreateTokenForm roles={assignableRoles(ctx.role).map((r) => ({ value: r, label: ROLE_LABELS[r] }))} />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Conectar o Claude e outros agentes (MCP)</CardTitle>
+          <CardDescription>
+            O servidor MCP dá ao agente {MCP_TOOLS.length} ferramentas (buscar contatos, ver e mover leads, ler conversas, criar
+            tarefas, ver a agenda, os resultados…), com as mesmas permissões do token.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm">
+          <p>
+            Endereço: <code className="bg-muted rounded px-1.5 py-0.5">{mcpUrl}</code> · transporte HTTP, cabeçalho{" "}
+            <code>Authorization: Bearer tok_…</code>.
+          </p>
+          <p className="text-muted-foreground">No Claude Code, rode no terminal (troque pelo seu token):</p>
+          <pre className="bg-muted overflow-x-auto rounded-md p-3 text-xs" tabIndex={0}>
+            {`claude mcp add --transport http vendzen ${mcpUrl} --header "Authorization: Bearer tok_…"`}
+          </pre>
+          <p className="text-muted-foreground">
+            Dica: crie um token só para o agente, com o menor papel que resolve (Leitor só consulta) e com validade. Enviar
+            mensagem no WhatsApp pelo MCP passa pela mesma fila, anti-ban e STOP da tela.
+          </p>
         </CardContent>
       </Card>
       <Card>

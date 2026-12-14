@@ -19,7 +19,7 @@ Idioma do produto, dos commits e da documentação: **pt-BR**.
 apps/web            Next.js: telas, /api/v1, server actions, proxy.ts
   src/server/       DAL: session.ts (requireOrg/requireUser), context.ts, api.ts (wrapper REST + rate limit), services/*
 apps/worker         processo contínuo da fila `jobs` (importação, CNPJ, WhatsApp: channel.event, message.send, message.fetch_media; rodízio conversation.distribute; media.cleanup; IA: agent.turn, ai.credential_check, ai.trace_cleanup; conhecimento: knowledge.index, media.derive; captação: capture.process; automações: automation.dispatch, automation.run, automation.sweep, automation.cleanup; agenda: booking.sync, booking.remind; LGPD: lgpd.erase, lgpd.export, lgpd.cleanup; avisos: notification.handoff, notification.sweep, notification.cleanup; follow-up: followup.step, followup.sweep; triagem no começo do agent.turn; sentimento: conversation.analyze) — ADR 0003/0008/0014/0017/0018/0022/0023/0024/0032/0033/0035/0036/0038/0044
-packages/core       domínio puro: RBAC (can/PERMISSIONS), erros, envelope, crypto, dinheiro, schemas Zod, estado do escritório (officeState), pacotes de agentes, resultados e campanhas (Fase 12), radar e sentimento (Fase 13), catálogo e propostas (Fase 14), metas (Fase 15), habilidades e diferença de versões (Fase 16)
+packages/core       domínio puro: RBAC (can/PERMISSIONS), erros, envelope, crypto, dinheiro, schemas Zod, estado do escritório (officeState), pacotes de agentes, resultados e campanhas (Fase 12), radar e sentimento (Fase 13), catálogo e propostas (Fase 14), metas (Fase 15), habilidades e diferença de versões (Fase 16), protocolo e catálogo do MCP (Fase 17)
 packages/db         Kysely: withUser / withOrg / withService, tipos (schema.ts), testes de RLS (test/)
 packages/channels   adaptadores de canal: WAHA (cliente HTTP, normalização dos eventos, HMAC do webhook) — ADR 0012; Google Agenda (OAuth, freebusy, evento com Meet) — ADR 0032
 packages/ai         camada própria de LLM: protocolos Messages (SDK da Anthropic) e Chat Completions (SDK da OpenAI), presets/capacidades, guarda de rede do personalizado, provedor falso, loop de ferramentas; embeddings e transcrição só OpenAI — ADR 0016/0017/0028
@@ -200,6 +200,11 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - ADR 0047. Publicar/voltar = `update ai_agents set published_version_id` (serviço `publishVersion`, motivo no GUC `app.publish_reason`); o histórico `ai_agent_publications` nasce **só por trigger** (append-only). "Copiar para o rascunho" = `copyVersionToDraft`.
 - Habilidades em `ai_skills` (gerente); a versão guarda `skill_ids` (imutável publicada, ordem = prompt). **Quem cria rascunho copia fontes, agenda, equipe e habilidades.** Texto vivo (editar muda todos); em uso não se apaga (hint `skill_in_use`).
 - Prompt **só** por `agentSystemPrompt({ …, skills })` com `loadAgentSkills` (`@vendzen/db`) no turno, no follow-up e no teste. Diferença entre versões **só** por `versionChanges`/`lineDiff` do core (`habilidades.ts`).
+
+### Servidor MCP (Fase 17)
+- ADR 0048. `POST /api/mcp`: JSON-RPC sem sessão e sem SSE (`initialize`, `ping`, `tools/list`, `tools/call`). **Só** `Bearer tok_…` (`authenticateToken`; cookie não vale), `Origin` de outro site = 403, mesmo rate limit da API.
+- Ferramenta nova = linha em `MCP_TOOLS` (`@vendzen/core`, `mcp.ts`, com a permissão da rota REST equivalente) + argumentos e execução em `server/mcp/tools.ts` chamando **o serviço existente** (nunca SQL próprio, nunca `withOrg`). Nome em português, snake_case.
+- Erro de argumento/regra volta como resultado `isError: true`; método desconhecido ou sem permissão = erro JSON-RPC.
 
 ### Conhecimento e mídia (Fase 4b)
 - Fontes em `ai_knowledge_sources` (texto/arquivo/url/faq), trechos em `ai_chunks` (`vector(1536)` + `tsv` português). Só o worker grava trechos e status; a tela muda conteúdo e o trigger sobe a `revision` e enfileira `knowledge.index` (ADR 0017).

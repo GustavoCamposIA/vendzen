@@ -66,6 +66,16 @@ function json(body: unknown, status: number, requestId: string): NextResponse {
   return NextResponse.json(body, { status, headers: { "X-Request-Id": requestId, "Cache-Control": "no-store" } });
 }
 
+/**
+ * Só por Bearer tok_… (servidor MCP, Fase 17): sem cookie de sessão, para uma página aberta no
+ * navegador não conseguir chamar o MCP em nome de quem está logado.
+ */
+export async function authenticateToken(req: NextRequest, requestId: string): Promise<RequestCtx & { dailyLimit: number | null }> {
+  const auth = req.headers.get("authorization");
+  if (!auth?.startsWith("Bearer ")) throw new AppError("unauthenticated", "Use um API token: Authorization: Bearer tok_…");
+  return authenticate(req, requestId);
+}
+
 /** Autentica por Bearer tok_… ou pelo cookie de sessão (+ organização ativa). */
 async function authenticate(req: NextRequest, requestId: string): Promise<RequestCtx & { dailyLimit: number | null }> {
   const auth = req.headers.get("authorization");
