@@ -74,6 +74,7 @@ const PG_CONSTRAINTS: Record<string, string> = {
   contacts_phone_unique: "Já existe um contato com este telefone.",
   catalog_items_sku: "Já existe um item do catálogo com este código.",
   team_goals_unique: "Já existe meta desta métrica para esta pessoa neste mês.",
+  ai_skills_name: "Já existe uma habilidade com este nome.",
   contacts_cpf_unique: "Já existe um contato com este CPF.",
   companies_cnpj_unique: "Já existe uma empresa com este CNPJ.",
   pipelines_organization_id_slug_key: "Já existe um funil com este nome.",
@@ -104,6 +105,8 @@ export function fromPgError(e: unknown): AppError | null {
   // Proposta (Fase 14): rascunho travado, status fora da ordem ou sem itens.
   if (err.code === "P0001" && (err.hint === "proposal_locked" || err.hint === "proposal_status" || err.hint === "proposal_empty") && message)
     return new AppError("conflict", message);
+  // Habilidade em uso (Fase 16): desativar em vez de apagar.
+  if (err.code === "P0001" && err.hint === "skill_in_use" && message) return new AppError("conflict", message);
   if (err.code === "P0002") return new AppError("not_found", message || undefined);
   const byConstraint = err.constraint ? PG_CONSTRAINTS[err.constraint] : undefined;
   if (byConstraint && (err.code === "23505" || err.code === "23503")) return new AppError("conflict", byConstraint);

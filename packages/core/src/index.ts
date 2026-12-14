@@ -33,3 +33,4 @@ export * from "./campanhas";
 export * from "./radar";
 export * from "./propostas";
 export * from "./metas";
+export * from "./habilidades";

@@ -19,7 +19,7 @@ Idioma do produto, dos commits e da documentação: **pt-BR**.
 apps/web            Next.js: telas, /api/v1, server actions, proxy.ts
   src/server/       DAL: session.ts (requireOrg/requireUser), context.ts, api.ts (wrapper REST + rate limit), services/*
 apps/worker         processo contínuo da fila `jobs` (importação, CNPJ, WhatsApp: channel.event, message.send, message.fetch_media; rodízio conversation.distribute; media.cleanup; IA: agent.turn, ai.credential_check, ai.trace_cleanup; conhecimento: knowledge.index, media.derive; captação: capture.process; automações: automation.dispatch, automation.run, automation.sweep, automation.cleanup; agenda: booking.sync, booking.remind; LGPD: lgpd.erase, lgpd.export, lgpd.cleanup; avisos: notification.handoff, notification.sweep, notification.cleanup; follow-up: followup.step, followup.sweep; triagem no começo do agent.turn; sentimento: conversation.analyze) — ADR 0003/0008/0014/0017/0018/0022/0023/0024/0032/0033/0035/0036/0038/0044
-packages/core       domínio puro: RBAC (can/PERMISSIONS), erros, envelope, crypto, dinheiro, schemas Zod, estado do escritório (officeState), pacotes de agentes, resultados e campanhas (Fase 12), radar e sentimento (Fase 13), catálogo e propostas (Fase 14), metas (Fase 15)
+packages/core       domínio puro: RBAC (can/PERMISSIONS), erros, envelope, crypto, dinheiro, schemas Zod, estado do escritório (officeState), pacotes de agentes, resultados e campanhas (Fase 12), radar e sentimento (Fase 13), catálogo e propostas (Fase 14), metas (Fase 15), habilidades e diferença de versões (Fase 16)
 packages/db         Kysely: withUser / withOrg / withService, tipos (schema.ts), testes de RLS (test/)
 packages/channels   adaptadores de canal: WAHA (cliente HTTP, normalização dos eventos, HMAC do webhook) — ADR 0012; Google Agenda (OAuth, freebusy, evento com Meet) — ADR 0032
 packages/ai         camada própria de LLM: protocolos Messages (SDK da Anthropic) e Chat Completions (SDK da OpenAI), presets/capacidades, guarda de rede do personalizado, provedor falso, loop de ferramentas; embeddings e transcrição só OpenAI — ADR 0016/0017/0028
@@ -160,7 +160,7 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - LGPD: `app.erase_contact` embrulha `erase_contact_avisos` (padrão do 10a); motivo nas atividades do lead vai na chave `note`.
 
 ### Agentes em equipe (Fase 11)
-- ADR 0038. Equipe em `ai_agent_versions.transfer_agent_ids` (imutável publicada; trigger recusa o próprio agente, repetido e outra empresa). Quem cria rascunho copia equipe **e** fontes **e** tipo de reunião. O que os colegas leem é o `description` ("O que este agente atende").
+- ADR 0038. Equipe em `ai_agent_versions.transfer_agent_ids` (imutável publicada; trigger recusa o próprio agente, repetido e outra empresa). Quem cria rascunho copia equipe **e** fontes **e** tipo de reunião **e** habilidades (Fase 16). O que os colegas leem é o `description` ("O que este agente atende").
 - Ferramenta `transferir_para_agente` só com colega ativo e publicado (`loadAgentTeam` de `@vendzen/db`, `enabledTools(..., { team })`, definição por `teamToolDefinition`). Passagem invisível: o texto de quem passou fica no trace (`texto_descartado`), a execução termina `transferred`.
 - Trocar de agente **só** por `app.transfer_to_agent` (service role; confere o dono, colega ativo, `force_human`) e grava `agent_transfers`. Nunca `update conversations set assignee_agent_id` no worker. O colega responde no mesmo job (`RescheduleError(agora)`), às mesmas mensagens pendentes, com `arrivalContext` no contexto.
 - Laço **só** por `transferGuard` (`@vendzen/core`, `equipe.ts`): 3 em 24 h e nada de devolver em 30 min → humano com `TRANSFER_LOOP_REASON`. O `complete()` reconfere com o banco.
@@ -195,6 +195,11 @@ supabase/           migrations SQL, seed.sql (2 tenants × 4 papéis), templates
 - ADR 0046. `team_goals` (mês `AAAA-MM`, métrica, alvo; equipe = `user_id` nulo). Só gerente grava (`goals.manage`); RLS: todos leem as da equipe, cada um as próprias, gerente todas. Uma por métrica/pessoa/mês; leitor não tem meta.
 - Números **só** por `server/services/performance.ts` (somas das tabelas existentes, `asOrg` + `organization_id` explícito, só números). Quem recebe o crédito de cada métrica está no ADR; mudou a regra, muda o ADR e o `help` de `GOAL_METRIC_INFO`.
 - Ritmo, validação e CSV **só** em `metas.ts` do core (`monthElapsed`, `goalProgress`, `goalInputSchema`, `performanceCsv`). Início mostra a meta da pessoa e as da equipe, nunca as dos colegas.
+
+### Versões e habilidades (Fase 16)
+- ADR 0047. Publicar/voltar = `update ai_agents set published_version_id` (serviço `publishVersion`, motivo no GUC `app.publish_reason`); o histórico `ai_agent_publications` nasce **só por trigger** (append-only). "Copiar para o rascunho" = `copyVersionToDraft`.
+- Habilidades em `ai_skills` (gerente); a versão guarda `skill_ids` (imutável publicada, ordem = prompt). **Quem cria rascunho copia fontes, agenda, equipe e habilidades.** Texto vivo (editar muda todos); em uso não se apaga (hint `skill_in_use`).
+- Prompt **só** por `agentSystemPrompt({ …, skills })` com `loadAgentSkills` (`@vendzen/db`) no turno, no follow-up e no teste. Diferença entre versões **só** por `versionChanges`/`lineDiff` do core (`habilidades.ts`).
 
 ### Conhecimento e mídia (Fase 4b)
 - Fontes em `ai_knowledge_sources` (texto/arquivo/url/faq), trechos em `ai_chunks` (`vector(1536)` + `tsv` português). Só o worker grava trechos e status; a tela muda conteúdo e o trigger sobe a `revision` e enfileira `knowledge.index` (ADR 0017).

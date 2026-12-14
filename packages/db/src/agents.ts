@@ -1,4 +1,4 @@
-import type { TeamMate, TransferRecord } from "@vendzen/core";
+import { versionSkills, type SkillForPrompt, type TeamMate, type TransferRecord } from "@vendzen/core";
 import type { Tx } from "./client";
 
 /**
@@ -19,6 +19,21 @@ export async function loadAgentTeam(trx: Tx, org: string, agentId: string, ids: 
     .where("published_version_id", "is not", null)
     .orderBy("name")
     .execute();
+}
+
+/**
+ * Habilidades da versão (Fase 16, ADR 0047), na ordem da versão, só as ativas. Igual no turno, no
+ * follow-up e no teste da tela; o bloco do prompt sai de `skillsPromptBlock`.
+ */
+export async function loadAgentSkills(trx: Tx, org: string, ids: readonly string[]): Promise<SkillForPrompt[]> {
+  if (!ids.length) return [];
+  const rows = await trx
+    .selectFrom("ai_skills")
+    .select(["id", "name", "instructions", "active"])
+    .where("organization_id", "=", org)
+    .where("id", "in", [...ids])
+    .execute();
+  return versionSkills(ids, rows).map((s) => ({ name: s.name, instructions: s.instructions }));
 }
 
 /** Passagens entre agentes da conversa nas últimas 24 h (o que o `transferGuard` confere). */

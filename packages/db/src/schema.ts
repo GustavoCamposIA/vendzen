@@ -849,6 +849,8 @@ export interface AiAgentVersionsTable {
   booking_event_type_id: string | null;
   /** Colegas para quem o agente pode passar a conversa (Fase 11a). */
   transfer_agent_ids: Generated<string[]>;
+  /** Habilidades da versão (Fase 16), na ordem do prompt. */
+  skill_ids: Generated<string[]>;
   published_at: Timestamp | null;
   created_by: string | null;
   created_at: Generated<CreatedAt>;
@@ -1026,6 +1028,33 @@ export interface CatalogItemsTable {
   created_by: Generated<string | null>;
   created_at: Generated<CreatedAt>;
   updated_at: Generated<Timestamp>;
+}
+
+/** Fase 16 (ADR 0047): bloco de instruções reutilizável entre agentes. */
+export interface AiSkillsTable {
+  id: Generated<string>;
+  organization_id: string;
+  name: string;
+  description: Generated<string>;
+  instructions: string;
+  active: Generated<boolean>;
+  created_by: Generated<string | null>;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
+/** Fase 16: histórico append-only de publicações (só o trigger grava). */
+export interface AiAgentPublicationsTable {
+  id: Generated<string>;
+  organization_id: string;
+  agent_id: string;
+  version_id: string;
+  previous_version_id: string | null;
+  kind: "publicar" | "voltar";
+  reason: Generated<string>;
+  actor_kind: Generated<string>;
+  actor_id: string | null;
+  created_at: Generated<CreatedAt>;
 }
 
 /** Fase 15 (ADR 0046): meta do mês da equipe ou de uma pessoa. */
@@ -1599,6 +1628,8 @@ export interface Database {
   proposals: ProposalsTable;
   proposal_items: ProposalItemsTable;
   team_goals: TeamGoalsTable;
+  ai_skills: AiSkillsTable;
+  ai_agent_publications: AiAgentPublicationsTable;
   ai_router_members: AiRouterMembersTable;
   ai_router_decisions: AiRouterDecisionsTable;
   ai_knowledge_sources: AiKnowledgeSourcesTable;

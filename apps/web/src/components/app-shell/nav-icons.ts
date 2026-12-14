@@ -41,6 +41,7 @@ import {
   FileTextIcon,
   PackageIcon,
   TargetIcon,
+  WandSparklesIcon,
   ZapIcon,
 } from "lucide-react";
 
@@ -53,6 +54,7 @@ export const NAV_ICONS: Record<string, React.ComponentType<{ className?: string 
   proposals: FileTextIcon,
   catalog: PackageIcon,
   performance: TargetIcon,
+  skills: WandSparklesIcon,
   kanban: KanbanSquareIcon,
   contacts: ContactIcon,
   companies: BriefcaseIcon,

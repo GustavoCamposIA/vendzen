@@ -23,7 +23,7 @@ import {
   type FollowupStep,
 } from "@vendzen/core";
 import { decryptPii } from "@vendzen/core/pii";
-import { sql, withOrg, withService, type Job, type Tx } from "@vendzen/db";
+import { loadAgentSkills, sql, withOrg, withService, type Job, type Tx } from "@vendzen/db";
 import { integrationSecretKeys } from "../integrations";
 import { logger } from "../logger";
 import {
@@ -390,7 +390,7 @@ async function prepareAi(trx: Tx, org: string, i: AiInput): Promise<Plan> {
   const agentRow = await trx
     .selectFrom("ai_agents as a")
     .leftJoin("ai_agent_versions as v", "v.id", "a.published_version_id")
-    .select(["a.id", "a.name", "a.status", "v.id as version_id", "v.system_prompt", "v.model", "v.effort", "v.guardrails"])
+    .select(["a.id", "a.name", "a.status", "v.id as version_id", "v.system_prompt", "v.model", "v.effort", "v.guardrails", "v.skill_ids"])
     .where("a.organization_id", "=", org)
     .where("a.id", "=", s.agent_id)
     .executeTakeFirst();
@@ -501,7 +501,10 @@ async function prepareAi(trx: Tx, org: string, i: AiInput): Promise<Plan> {
       state,
       request: {
         model: credential.provider === "fake" ? "fake" : model,
-        system: agentSystemPrompt({ agentName: agentRow.name, prompt: agentRow.system_prompt ?? "", healthRules: i.healthRules }, [FOLLOWUP_TURN_RULES]),
+        system: agentSystemPrompt(
+          { agentName: agentRow.name, prompt: agentRow.system_prompt ?? "", healthRules: i.healthRules, skills: await loadAgentSkills(trx, org, agentRow.skill_ids ?? []) },
+          [FOLLOWUP_TURN_RULES],
+        ),
         messages,
         tools: [{ ...FOLLOWUP_STOP_TOOL, inputSchema: { ...FOLLOWUP_STOP_TOOL.inputSchema } }],
         effort: (agentRow.effort ?? "low") as ChatRequest["effort"],

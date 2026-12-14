@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeftIcon, TriangleAlertIcon } from "lucide-react";
-import { AI_AGENT_STATUS_LABELS, AI_MODELS, AI_TOOL_LABELS, modelFitsProvider, KNOWLEDGE_KIND_LABELS, KNOWLEDGE_STATUS_LABELS, can, formatPhone, guardrailsOf, isAiToolName, isAppError, uuidSchema } from "@vendzen/core";
+import { AI_AGENT_STATUS_LABELS, AI_MODELS, AI_TOOL_LABELS, PUBLICATION_KIND_LABELS, modelFitsProvider, KNOWLEDGE_KIND_LABELS, KNOWLEDGE_STATUS_LABELS, can, formatPhone, guardrailsOf, isAiToolName, isAppError, uuidSchema } from "@vendzen/core";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AgentSettingsFields, VersionFields } from "@/components/ai/agent-fields";
-import { ActionForm, ConfirmSubmit, SelectField, SubmitButton } from "@/components/form";
+import { ActionForm, ConfirmSubmit, FormDialog, SelectField, SubmitButton, TextareaField } from "@/components/form";
+import { VersionDiff } from "@/components/ai/version-diff";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,9 +19,11 @@ import { listSources } from "@/server/services/knowledge";
 import { orgPrefs } from "@/server/services/crm-common";
 import { listSectors } from "@/server/services/sectors";
 import {
+  copyVersionToDraftAction,
   publishVersionAction,
   saveDraftAction,
   setAgentBookingTypeAction,
+  setAgentSkillsAction,
   setAgentStatusAction,
   setAgentTeamAction,
   setChannelAgentAction,
@@ -51,7 +54,15 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
   const typeName = (typeId: string | null) => (typeId ? (eventTypes.find((t) => t.id === typeId)?.name ?? "tipo excluído") : null);
   const conversation = setup.conversation;
   const models = { options: conversation?.models ?? [], defaultModel: conversation?.defaultModel ?? null, providerLabel: conversation?.label ?? null };
-  const { agent, versions, channels, colleagues } = detail;
+  const { agent, versions, channels, colleagues, skills, publications } = detail;
+  const skillNames = (ids: readonly string[]) => ids.map((sid) => skills.find((s) => s.id === sid)?.name ?? "habilidade excluída").join(", ");
+  // Nomes para o "o que mudou" das versões (fontes, agenda, colegas, habilidades).
+  const names: Record<string, string> = Object.fromEntries([
+    ...sources.map((s) => [s.id, s.title] as const),
+    ...eventTypes.map((t) => [t.id, t.name] as const),
+    ...colleagues.map((c) => [c.id, c.name] as const),
+    ...skills.map((s) => [s.id, s.name] as const),
+  ]);
   const colleagueNames = (ids: readonly string[]) => ids.map((cid) => colleagues.find((c) => c.id === cid)?.name ?? "agente excluído").join(", ");
   const published = versions.find((v) => v.id === agent.published_version_id) ?? null;
   const latest = versions[0] ?? null;
@@ -111,6 +122,7 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
           <TabsTrigger value="conhecimento">Conhecimento</TabsTrigger>
           <TabsTrigger value="agenda">Agenda</TabsTrigger>
           <TabsTrigger value="equipe">Equipe</TabsTrigger>
+          <TabsTrigger value="habilidades">Habilidades</TabsTrigger>
           <TabsTrigger value="testar">Testar</TabsTrigger>
           <TabsTrigger value="versoes">Versões ({versions.length})</TabsTrigger>
           <TabsTrigger value="numeros">Números</TabsTrigger>
@@ -311,6 +323,62 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
           </Card>
         </TabsContent>
 
+        <TabsContent value="habilidades" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Habilidades</CardTitle>
+              <CardDescription>
+                Blocos de instruções da empresa que vários agentes usam, como “Falar de preço” ou “Objeções”. Entram no prompt depois das
+                instruções deste agente, na ordem da lista. Editar uma habilidade muda todos os agentes que a usam. A escolha fica no
+                rascunho: teste e publique para valer.
+                {published ? ` No ar: ${published.skill_ids.length ? skillNames(published.skill_ids) : "nenhuma"}.` : ""}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {skills.length === 0 ? (
+                <p className="text-muted-foreground text-sm">
+                  Nenhuma habilidade ainda.{" "}
+                  <Link href="/ia/habilidades" className="text-primary underline-offset-4 hover:underline">
+                    Criar habilidades
+                  </Link>
+                  .
+                </p>
+              ) : (
+                <ActionForm action={setAgentSkillsAction} className="grid gap-3">
+                  <input type="hidden" name="agent_id" value={agent.id} />
+                  <fieldset className="grid gap-2">
+                    <legend className="sr-only">Habilidades do agente</legend>
+                    {skills.map((sk) => (
+                      <label key={sk.id} className="hover:bg-muted/50 flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm">
+                        <input
+                          type="checkbox"
+                          name="skill_ids"
+                          value={sk.id}
+                          defaultChecked={(base?.skill_ids ?? []).includes(sk.id)}
+                          className="mt-0.5 size-4 accent-[var(--primary)]"
+                        />
+                        <span className="grid gap-0.5">
+                          <span className="flex flex-wrap items-center gap-2 font-medium">
+                            {sk.name}
+                            {sk.active ? null : <Badge variant="warning">Desativada</Badge>}
+                          </span>
+                          {sk.description ? <span className="text-muted-foreground text-xs">{sk.description}</span> : null}
+                        </span>
+                      </label>
+                    ))}
+                  </fieldset>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <SubmitButton>Salvar no rascunho</SubmitButton>
+                    <Link href="/ia/habilidades" className="text-primary text-sm underline-offset-4 hover:underline">
+                      Gerenciar habilidades
+                    </Link>
+                  </div>
+                </ActionForm>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
         <TabsContent value="testar" className="mt-4">
           <Card>
             <CardHeader>
@@ -327,11 +395,39 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
           </Card>
         </TabsContent>
 
-        <TabsContent value="versoes" className="mt-4">
+        <TabsContent value="versoes" className="mt-4 grid gap-4">
+          {publications.length ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>Histórico de publicações</CardTitle>
+                <CardDescription>Quem colocou cada versão no ar, quando e por quê. Voltar para uma versão antiga também aparece aqui.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ol className="grid gap-2 text-sm" aria-label="Publicações">
+                  {publications.map((p) => {
+                    const v = versions.find((x) => x.id === p.version_id);
+                    const prev = p.previous_version_id ? versions.find((x) => x.id === p.previous_version_id) : null;
+                    return (
+                      <li key={p.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-b pb-2 last:border-0 last:pb-0">
+                        <Badge variant={p.kind === "voltar" ? "warning" : "secondary"}>{PUBLICATION_KIND_LABELS[p.kind]}</Badge>
+                        <span className="font-medium">versão {v?.version ?? "?"}</span>
+                        {prev ? <span className="text-muted-foreground text-xs">(antes: versão {prev.version})</span> : null}
+                        <span className="text-muted-foreground text-xs">
+                          {formatDateTime(p.created_at, prefs.timezone)} · {p.actor_name ?? (p.actor_kind === "user" ? "alguém da equipe" : "sistema")}
+                        </span>
+                        {p.reason ? <span className="w-full text-xs">“{p.reason}”</span> : null}
+                      </li>
+                    );
+                  })}
+                </ol>
+              </CardContent>
+            </Card>
+          ) : null}
           <Card>
             <CardContent className="grid gap-3">
-              {versions.map((v) => {
+              {versions.map((v, idx) => {
                 const g = guardrailsOf(v.guardrails);
+                const previous = versions[idx + 1] ?? null;
                 return (
                   <div key={v.id} className="grid gap-1 rounded-lg border p-3 text-sm">
                     <div className="flex flex-wrap items-center gap-2">
@@ -341,15 +437,46 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
                         {modelLabel(v.model)} · criada em {formatDateTime(v.created_at, prefs.timezone)}
                         {v.published_at ? ` · publicada em ${formatDateTime(v.published_at, prefs.timezone)}` : ""}
                       </span>
-                      {v.id !== agent.published_version_id ? (
-                        <ActionForm action={publishVersionAction} toastErrors className="ml-auto">
-                          <input type="hidden" name="agent_id" value={agent.id} />
-                          <input type="hidden" name="version_id" value={v.id} />
-                          <ConfirmSubmit size="sm" variant="outline" message={`Colocar a versão ${v.version} no ar?`}>
-                            {v.published_at ? "Voltar para esta" : "Publicar"}
-                          </ConfirmSubmit>
-                        </ActionForm>
-                      ) : null}
+                      <div className="ml-auto flex flex-wrap gap-2">
+                        {v.published_at && v.id !== draft?.id ? (
+                          <ActionForm action={copyVersionToDraftAction} toastErrors>
+                            <input type="hidden" name="agent_id" value={agent.id} />
+                            <input type="hidden" name="version_id" value={v.id} />
+                            <ConfirmSubmit
+                              size="sm"
+                              variant="ghost"
+                              message={
+                                draft
+                                  ? `Trocar o rascunho (versão ${draft.version}) por uma cópia da versão ${v.version}? O que está no rascunho se perde.`
+                                  : `Criar um rascunho a partir da versão ${v.version}?`
+                              }
+                            >
+                              Copiar para o rascunho
+                            </ConfirmSubmit>
+                          </ActionForm>
+                        ) : null}
+                        {v.id !== agent.published_version_id ? (
+                          <FormDialog
+                            action={publishVersionAction}
+                            title={v.published_at ? `Voltar para a versão ${v.version}` : `Publicar a versão ${v.version}`}
+                            description="As próximas respostas do agente já usam esta versão. O motivo fica no histórico."
+                            trigger={v.published_at ? "Voltar para esta" : "Publicar"}
+                            triggerVariant="outline"
+                            triggerSize="sm"
+                            submitLabel={v.published_at ? "Voltar" : "Publicar"}
+                          >
+                            <input type="hidden" name="agent_id" value={agent.id} />
+                            <input type="hidden" name="version_id" value={v.id} />
+                            <TextareaField
+                              id={`reason-${v.id}`}
+                              label="Motivo (opcional)"
+                              name="reason"
+                              maxLength={300}
+                              placeholder={v.published_at ? "Ex.: a versão nova estava oferecendo desconto." : "Ex.: novo horário de atendimento."}
+                            />
+                          </FormDialog>
+                        ) : null}
+                      </div>
                     </div>
                     {v.notes ? <p>{v.notes}</p> : null}
                     <p className="text-muted-foreground text-xs">
@@ -359,7 +486,16 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
                       {v.knowledge_source_ids.length ? ` · ${v.knowledge_source_ids.length} fonte(s) da base` : ""}
                       {v.booking_event_type_id ? ` · marca “${typeName(v.booking_event_type_id)}”` : ""}
                       {v.transfer_agent_ids.length ? ` · passa para ${colleagueNames(v.transfer_agent_ids)}` : ""}
+                      {v.skill_ids.length ? ` · habilidades: ${skillNames(v.skill_ids)}` : ""}
                     </p>
+                    {previous ? (
+                      <details>
+                        <summary className="text-muted-foreground cursor-pointer text-xs">O que mudou desde a versão {previous.version}</summary>
+                        <div className="mt-2">
+                          <VersionDiff before={previous} after={v} names={names} />
+                        </div>
+                      </details>
+                    ) : null}
                     <details>
                       <summary className="text-muted-foreground cursor-pointer text-xs">Ver instruções</summary>
                       <pre className="bg-muted mt-2 max-h-64 overflow-auto rounded p-2 text-xs whitespace-pre-wrap">{v.system_prompt}</pre>

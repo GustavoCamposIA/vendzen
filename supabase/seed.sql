@@ -650,6 +650,26 @@ insert into public.team_goals (id, organization_id, period, metric, user_id, tar
   ('00000000-0000-4000-f900-0000000000b2', '00000000-0000-4000-b000-00000000000b', to_char(now() at time zone 'America/Sao_Paulo', 'YYYY-MM'), 'reunioes', '00000000-0000-4000-a000-0000000000b3', 10, '00000000-0000-4000-a000-0000000000b2');
 
 -- =============================================================================
+-- Fase 16 · Habilidades (ADR 0047). IDs e400…, nenhuma ligada a agente (o teste liga). O histórico
+-- de publicações nasce pelo trigger nos updates de `published_version_id` acima.
+-- =============================================================================
+insert into public.ai_skills (id, organization_id, name, description, instructions, created_by) values
+  ('00000000-0000-4000-e400-0000000000a1', '00000000-0000-4000-b000-00000000000a', 'Falar de preço',
+   'Como responder quando o cliente pergunta valor.',
+   E'- Diga o preço do catálogo quando houver; se não houver, diga que a avaliação define o valor.\n'
+   '- Sempre ofereça o parcelamento (até 12 vezes sem juros no cartão).\n'
+   '- Nunca dê desconto: quem decide desconto é a equipe.',
+   '00000000-0000-4000-a000-0000000000a2'),
+  ('00000000-0000-4000-e400-0000000000a2', '00000000-0000-4000-b000-00000000000a', 'Objeção: medo de dor',
+   'Quando o paciente diz que tem medo do procedimento.',
+   E'- Acolha o medo sem minimizar.\n- Explique que a anestesia é local e que a equipe para quando o paciente pedir.',
+   '00000000-0000-4000-a000-0000000000a2'),
+  ('00000000-0000-4000-e400-0000000000b1', '00000000-0000-4000-b000-00000000000b', 'Primeiro contato',
+   'Como abrir a conversa com quem chegou pelo anúncio.',
+   E'- Pergunte se a pessoa quer comprar ou alugar e em qual bairro.\n- Só depois fale de valores.',
+   '00000000-0000-4000-a000-0000000000b2');
+
+-- =============================================================================
 -- Fim: avisos criados pelos triggers durante o próprio seed (atribuições, reuniões...).
 -- Num banco novo as migrations rodam antes do seed; só os avisos fixos acima ficam.
 -- =============================================================================

@@ -8,6 +8,7 @@ import {
   agentSystemPrompt,
   withHealthTerms,
   agentBookingTypeSchema,
+  agentSkillsSchema,
   agentTeamSchema,
   aiAgentSchema,
   aiBudgetSchema,
@@ -17,6 +18,7 @@ import {
   aiRunFiltersSchema,
   aiTestMessageSchema,
   aiVersionSchema,
+  publishReasonSchema,
   buildTurnContext,
   can,
   checkReply,
@@ -44,7 +46,7 @@ import {
   type ModelPricing,
 } from "@vendzen/core";
 import { decryptPii, encryptPii } from "@vendzen/core/pii";
-import { loadAgentTeam, sql, type Tx } from "@vendzen/db";
+import { loadAgentSkills, loadAgentTeam, sql, type Tx } from "@vendzen/db";
 import { env } from "@/lib/env";
 import { assertCan, db, type RequestCtx } from "../context";
 import { integrationSecretKeys } from "../integrations";
@@ -350,7 +352,7 @@ export async function getAgent(ctx: RequestCtx, agentId: string) {
     if (!agent) return null;
     const versions = await trx
       .selectFrom("ai_agent_versions")
-      .select(["id", "version", "system_prompt", "model", "effort", "tools", "guardrails", "notes", "knowledge_source_ids", "booking_event_type_id", "transfer_agent_ids", "published_at", "created_at", "created_by"])
+      .select(["id", "version", "system_prompt", "model", "effort", "tools", "guardrails", "notes", "knowledge_source_ids", "booking_event_type_id", "transfer_agent_ids", "skill_ids", "published_at", "created_at", "created_by"])
       .where("organization_id", "=", ctx.orgId)
       .where("agent_id", "=", id)
       .orderBy("version", "desc")
@@ -372,7 +374,18 @@ export async function getAgent(ctx: RequestCtx, agentId: string) {
       .where("status", "<>", "archived")
       .orderBy("name")
       .execute();
-    return { agent, versions, channels, colleagues };
+    // Habilidades da empresa (Fase 16) e histórico de publicações com o nome de quem publicou.
+    const skills = await trx.selectFrom("ai_skills").select(["id", "name", "description", "active"]).where("organization_id", "=", ctx.orgId).orderBy("name").execute();
+    const publications = await trx
+      .selectFrom("ai_agent_publications as p")
+      .leftJoin("profiles as u", "u.id", "p.actor_id")
+      .select(["p.id", "p.version_id", "p.previous_version_id", "p.kind", "p.reason", "p.actor_kind", "p.created_at", "u.full_name as actor_name"])
+      .where("p.organization_id", "=", ctx.orgId)
+      .where("p.agent_id", "=", id)
+      .orderBy("p.created_at", "desc")
+      .limit(30)
+      .execute();
+    return { agent, versions, channels, colleagues, skills, publications };
   });
   if (!out) notFound("Agente");
   return out;
@@ -445,7 +458,7 @@ export async function saveDraftVersion(ctx: RequestCtx, agentId: string, input: 
       if (!agent) notFound("Agente");
       const latest = await trx
         .selectFrom("ai_agent_versions")
-        .select(["id", "published_at", "knowledge_source_ids", "booking_event_type_id", "transfer_agent_ids"])
+        .select(["id", "published_at", "knowledge_source_ids", "booking_event_type_id", "transfer_agent_ids", "skill_ids"])
         .where("organization_id", "=", ctx.orgId)
         .where("agent_id", "=", id)
         .orderBy("version", "desc")
@@ -469,6 +482,7 @@ export async function saveDraftVersion(ctx: RequestCtx, agentId: string, input: 
           knowledge_source_ids: latest?.knowledge_source_ids ?? [],
           booking_event_type_id: latest?.booking_event_type_id ?? null,
           transfer_agent_ids: latest?.transfer_agent_ids ?? [],
+          skill_ids: latest?.skill_ids ?? [],
           created_by: ctx.userId,
         })
         .returning(["id", "version"])
@@ -493,7 +507,7 @@ export async function setAgentBookingType(ctx: RequestCtx, agentId: string, inpu
       }
       const latest = await trx
         .selectFrom("ai_agent_versions")
-        .select(["id", "published_at", "system_prompt", "model", "effort", "tools", "guardrails", "notes", "knowledge_source_ids", "transfer_agent_ids"])
+        .select(["id", "published_at", "system_prompt", "model", "effort", "tools", "guardrails", "notes", "knowledge_source_ids", "transfer_agent_ids", "skill_ids"])
         .where("organization_id", "=", ctx.orgId)
         .where("agent_id", "=", id)
         .orderBy("version", "desc")
@@ -522,6 +536,7 @@ export async function setAgentBookingType(ctx: RequestCtx, agentId: string, inpu
           knowledge_source_ids: latest.knowledge_source_ids,
           booking_event_type_id: typeId,
           transfer_agent_ids: latest.transfer_agent_ids,
+          skill_ids: latest.skill_ids,
           created_by: ctx.userId,
         })
         .returning(["id", "version"])
@@ -547,7 +562,7 @@ export async function setAgentTeam(ctx: RequestCtx, agentId: string, input: unkn
       }
       const latest = await trx
         .selectFrom("ai_agent_versions")
-        .select(["id", "published_at", "system_prompt", "model", "effort", "tools", "guardrails", "notes", "knowledge_source_ids", "booking_event_type_id"])
+        .select(["id", "published_at", "system_prompt", "model", "effort", "tools", "guardrails", "notes", "knowledge_source_ids", "booking_event_type_id", "skill_ids"])
         .where("organization_id", "=", ctx.orgId)
         .where("agent_id", "=", id)
         .orderBy("version", "desc")
@@ -576,6 +591,7 @@ export async function setAgentTeam(ctx: RequestCtx, agentId: string, input: unkn
           knowledge_source_ids: latest.knowledge_source_ids,
           booking_event_type_id: latest.booking_event_type_id,
           transfer_agent_ids: ids,
+          skill_ids: latest.skill_ids,
           created_by: ctx.userId,
         })
         .returning(["id", "version"])
@@ -584,22 +600,121 @@ export async function setAgentTeam(ctx: RequestCtx, agentId: string, input: unkn
   );
 }
 
-/** Publicar = apontar o agente para a versão (voltar = publicar uma antiga). */
-export async function publishVersion(ctx: RequestCtx, agentId: string, versionId: string) {
+/**
+ * Publicar = apontar o agente para a versão (voltar = publicar uma antiga). O trigger grava o
+ * histórico (`ai_agent_publications`) com o motivo do GUC `app.publish_reason` (Fase 16).
+ */
+export async function publishVersion(ctx: RequestCtx, agentId: string, versionId: string, reasonInput: unknown = "") {
   assertCan(ctx, "ai.manage");
+  const reason = publishReasonSchema.parse(reasonInput ?? "");
   const row = await pg(
-    db(ctx, (trx) =>
-      trx
+    db(ctx, async (trx) => {
+      await sql`select set_config('app.publish_reason', ${reason}, true)`.execute(trx);
+      return trx
         .updateTable("ai_agents")
         .set({ published_version_id: uuidSchema.parse(versionId) })
         .where("organization_id", "=", ctx.orgId)
         .where("id", "=", uuidSchema.parse(agentId))
         .returning(["id", "published_version_id"])
-        .executeTakeFirst(),
-    ),
+        .executeTakeFirst();
+    }),
   );
   if (!row) notFound("Agente");
   return row;
+}
+
+/** Habilidades da versão (Fase 16): no rascunho, como a equipe; sem rascunho, cria um. */
+export async function setAgentSkills(ctx: RequestCtx, agentId: string, input: unknown) {
+  assertCan(ctx, "ai.manage");
+  const id = uuidSchema.parse(agentId);
+  const ids = [...new Set(agentSkillsSchema.parse(input).skill_ids.map((x) => uuidSchema.parse(x)))];
+  return pg(
+    db(ctx, async (trx) => {
+      const latest = await trx
+        .selectFrom("ai_agent_versions")
+        .select(["id", "published_at", "system_prompt", "model", "effort", "tools", "guardrails", "notes", "knowledge_source_ids", "booking_event_type_id", "transfer_agent_ids"])
+        .where("organization_id", "=", ctx.orgId)
+        .where("agent_id", "=", id)
+        .orderBy("version", "desc")
+        .limit(1)
+        .executeTakeFirst();
+      if (!latest) throw new AppError("validation_failed", "Salve as instruções do agente antes de escolher habilidades.");
+      if (!latest.published_at) {
+        return trx.updateTable("ai_agent_versions").set({ skill_ids: ids }).where("id", "=", latest.id).returning(["id", "version"]).executeTakeFirstOrThrow();
+      }
+      return trx
+        .insertInto("ai_agent_versions")
+        .values({
+          organization_id: ctx.orgId,
+          agent_id: id,
+          system_prompt: latest.system_prompt,
+          model: latest.model,
+          effort: latest.effort,
+          tools: latest.tools,
+          guardrails: JSON.stringify(latest.guardrails ?? {}),
+          notes: latest.notes,
+          knowledge_source_ids: latest.knowledge_source_ids,
+          booking_event_type_id: latest.booking_event_type_id,
+          transfer_agent_ids: latest.transfer_agent_ids,
+          skill_ids: ids,
+          created_by: ctx.userId,
+        })
+        .returning(["id", "version"])
+        .executeTakeFirstOrThrow();
+    }),
+  );
+}
+
+/**
+ * Copiar uma versão antiga para o rascunho (Fase 16): tudo da versão escolhida (prompt, modelo,
+ * fontes, agenda, equipe, habilidades) vira o rascunho, que a pessoa revisa e publica. Já existe
+ * rascunho? Ele é trocado (a tela avisa antes).
+ */
+export async function copyVersionToDraft(ctx: RequestCtx, agentId: string, versionId: string) {
+  assertCan(ctx, "ai.manage");
+  const id = uuidSchema.parse(agentId);
+  const vid = uuidSchema.parse(versionId);
+  return pg(
+    db(ctx, async (trx) => {
+      const src = await trx
+        .selectFrom("ai_agent_versions")
+        .select(["version", "system_prompt", "model", "effort", "tools", "guardrails", "knowledge_source_ids", "booking_event_type_id", "transfer_agent_ids", "skill_ids"])
+        .where("organization_id", "=", ctx.orgId)
+        .where("agent_id", "=", id)
+        .where("id", "=", vid)
+        .executeTakeFirst();
+      if (!src) notFound("Versão");
+      const latest = await trx
+        .selectFrom("ai_agent_versions")
+        .select(["id", "published_at"])
+        .where("organization_id", "=", ctx.orgId)
+        .where("agent_id", "=", id)
+        .orderBy("version", "desc")
+        .limit(1)
+        .executeTakeFirstOrThrow();
+      const values = {
+        system_prompt: src.system_prompt,
+        model: src.model,
+        effort: src.effort,
+        tools: src.tools,
+        guardrails: JSON.stringify(src.guardrails ?? {}),
+        notes: `Cópia da versão ${src.version}.`,
+        knowledge_source_ids: src.knowledge_source_ids,
+        booking_event_type_id: src.booking_event_type_id,
+        transfer_agent_ids: src.transfer_agent_ids,
+        skill_ids: src.skill_ids,
+      };
+      if (!latest.published_at) {
+        if (latest.id === vid) throw new AppError("validation_failed", "Esta versão já é o rascunho.");
+        return trx.updateTable("ai_agent_versions").set(values).where("id", "=", latest.id).returning(["id", "version"]).executeTakeFirstOrThrow();
+      }
+      return trx
+        .insertInto("ai_agent_versions")
+        .values({ organization_id: ctx.orgId, agent_id: id, ...values, created_by: ctx.userId })
+        .returning(["id", "version"])
+        .executeTakeFirstOrThrow();
+    }),
+  );
 }
 
 /** Agente padrão do número. A conexão não é gravável pelo gerente: muda pelo serviço depois de a RLS mostrar os dois. */
@@ -661,7 +776,7 @@ export async function runTestTurn(ctx: RequestCtx, agentId: string, versionId: s
     if (!agent) notFound("Agente");
     const version = await trx
       .selectFrom("ai_agent_versions")
-      .select(["id", "system_prompt", "model", "effort", "tools", "guardrails", "knowledge_source_ids", "booking_event_type_id", "transfer_agent_ids"])
+      .select(["id", "system_prompt", "model", "effort", "tools", "guardrails", "knowledge_source_ids", "booking_event_type_id", "transfer_agent_ids", "skill_ids"])
       .where("organization_id", "=", ctx.orgId)
       .where("agent_id", "=", aid)
       .$if(Boolean(versionId), (q) => q.where("id", "=", uuidSchema.parse(versionId)))
@@ -672,7 +787,8 @@ export async function runTestTurn(ctx: RequestCtx, agentId: string, versionId: s
     const org = await trx.selectFrom("organizations").select(["timezone", "health_rules"]).where("id", "=", ctx.orgId).executeTakeFirstOrThrow();
     const pipelines = await pipelinesForTest(trx, ctx.orgId);
     const team = await loadAgentTeam(trx, ctx.orgId, aid, version.transfer_agent_ids ?? []);
-    return { agent, version, timezone: org.timezone, healthRules: org.health_rules, pipelines, team };
+    const skills = await loadAgentSkills(trx, ctx.orgId, version.skill_ids ?? []);
+    return { agent, version, timezone: org.timezone, healthRules: org.health_rules, pipelines, team, skills };
   });
 
   // Chave, preço e orçamento: só o serviço lê a chave cifrada.
@@ -721,7 +837,7 @@ export async function runTestTurn(ctx: RequestCtx, agentId: string, versionId: s
   const messages: AiMessage[] = withTurnContext(toConversation([...data.history, { role: "user", text: data.message }]), context);
   const request: ChatRequest = {
     model: runtime.provider === "fake" ? "fake" : setup.version.model,
-    system: agentSystemPrompt({ agentName: setup.agent.name, prompt: setup.version.system_prompt, healthRules: setup.healthRules }),
+    system: agentSystemPrompt({ agentName: setup.agent.name, prompt: setup.version.system_prompt, healthRules: setup.healthRules, skills: setup.skills }),
     messages,
     tools: tools.map((t) => (t === "transferir_para_agente" ? teamToolDefinition(setup.team) : AI_TOOL_DEFINITIONS[t])),
     effort: setup.version.effort,

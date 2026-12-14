@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { skillsPromptBlock, type SkillForPrompt } from "./habilidades";
 import { AI_TOGGLE_TOOLS, PLATFORM_RULES, type AgentGuardrails } from "./ia";
 
 /**
@@ -32,11 +33,17 @@ export const HEALTH_BLOCKED_TERMS = [
 ] as const;
 
 /** Regras do sistema do agente, na ordem fixa (o cache do prompt depende dela). */
-export function agentSystemPrompt(opts: { agentName: string; prompt: string; healthRules: boolean }, extra: readonly string[] = []): string[] {
+export function agentSystemPrompt(
+  opts: { agentName: string; prompt: string; healthRules: boolean; skills?: readonly SkillForPrompt[] },
+  extra: readonly string[] = [],
+): string[] {
+  const skills = skillsPromptBlock(opts.skills ?? []);
   return [
     PLATFORM_RULES,
     ...(opts.healthRules ? [HEALTH_RULES] : []),
     `Instruções da empresa para o agente "${opts.agentName}":\n\n${opts.prompt}`,
+    // Habilidades (Fase 16): depois da empresa, antes das regras do follow-up.
+    ...(skills ? [skills] : []),
     ...extra,
   ];
 }

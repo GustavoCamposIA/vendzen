@@ -7,6 +7,7 @@ import { runAction, str } from "@/server/actions";
 import { requireOrg } from "@/server/session";
 import {
   acknowledgeAlert,
+  copyVersionToDraft,
   createAgent,
   publishVersion,
   removeBudget,
@@ -16,6 +17,7 @@ import {
   saveBudget,
   saveDraftVersion,
   setAgentBookingType,
+  setAgentSkills,
   setAgentTeam,
   setChannelAgent,
   setForceHuman,
@@ -128,10 +130,39 @@ export async function publishVersionAction(_prev: ActionState, form: FormData): 
   return runAction(async () => {
     const { ctx } = await requireOrg("ai.manage");
     const id = str(form, "agent_id") ?? "";
-    await publishVersion(ctx, id, str(form, "version_id") ?? "");
+    await publishVersion(ctx, id, str(form, "version_id") ?? "", str(form, "reason") ?? "");
     revalidatePath(`/ia/agentes/${id}`);
     revalidatePath("/ia/agentes");
     return { ok: true, message: "Versão publicada: as próximas respostas já usam ela." };
+  });
+}
+
+/** Habilidades do agente (Fase 16): ficam no rascunho, na ordem escolhida. */
+export async function setAgentSkillsAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const { ctx } = await requireOrg("ai.manage");
+    const id = str(form, "agent_id") ?? "";
+    const ids = form.getAll("skill_ids").map(String).filter(Boolean);
+    const v = await setAgentSkills(ctx, id, { skill_ids: ids });
+    revalidatePath(`/ia/agentes/${id}`);
+    revalidatePath("/ia/habilidades");
+    return {
+      ok: true,
+      message: ids.length
+        ? `Habilidades salvas no rascunho (versão ${v.version}). Teste e publique para valer.`
+        : `Sem habilidades no rascunho (versão ${v.version}). Publique para valer.`,
+    };
+  });
+}
+
+/** Copia uma versão antiga para o rascunho (Fase 16). */
+export async function copyVersionToDraftAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const { ctx } = await requireOrg("ai.manage");
+    const id = str(form, "agent_id") ?? "";
+    const v = await copyVersionToDraft(ctx, id, str(form, "version_id") ?? "");
+    revalidatePath(`/ia/agentes/${id}`);
+    return { ok: true, message: `Copiada para o rascunho (versão ${v.version}). Revise, teste e publique.` };
   });
 }
 

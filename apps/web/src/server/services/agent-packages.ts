@@ -379,7 +379,7 @@ export async function refreshAgentFromTemplate(ctx: RequestCtx, agentId: string)
       const answers = { politica: "", ...((install?.answers ?? {}) as PackageAnswers) };
       const latest = await trx
         .selectFrom("ai_agent_versions")
-        .select(["model", "effort", "tools", "guardrails", "knowledge_source_ids", "booking_event_type_id", "transfer_agent_ids"])
+        .select(["model", "effort", "tools", "guardrails", "knowledge_source_ids", "booking_event_type_id", "transfer_agent_ids", "skill_ids"])
         .where("organization_id", "=", ctx.orgId)
         .where("agent_id", "=", id)
         .orderBy("version", "desc")
@@ -399,6 +399,7 @@ export async function refreshAgentFromTemplate(ctx: RequestCtx, agentId: string)
           knowledge_source_ids: latest.knowledge_source_ids,
           booking_event_type_id: latest.booking_event_type_id,
           transfer_agent_ids: latest.transfer_agent_ids,
+          skill_ids: latest.skill_ids,
           created_by: ctx.userId,
         })
         .returning(["id", "version"])

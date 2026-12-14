@@ -51,7 +51,7 @@ import {
   catalogToolText,
 } from "@vendzen/core";
 import { decryptPii } from "@vendzen/core/pii";
-import { loadAgentTeam, recentTransfers, sql, withOrg, type Job, type Tx } from "@vendzen/db";
+import { loadAgentSkills, loadAgentTeam, recentTransfers, sql, withOrg, type Job, type Tx } from "@vendzen/db";
 import { integrationSecretKeys } from "../integrations";
 import { logger } from "../logger";
 import { agentBookingSetup, bookForContact, rescheduleForContact, confirmForContact, seeSlots, type AgentBooking } from "./agent-agenda";
@@ -257,6 +257,7 @@ async function prepare(trx: Tx, org: string, conversationId: string, routing: Ro
       "v.knowledge_source_ids",
       "v.booking_event_type_id",
       "v.transfer_agent_ids",
+      "v.skill_ids",
     ])
     .where("a.organization_id", "=", org)
     .where("a.id", "=", conv.assignee_agent_id)
@@ -348,6 +349,7 @@ async function prepare(trx: Tx, org: string, conversationId: string, routing: Ro
   const knowledgeSourceIds = await readySources(trx, org, agentRow.knowledge_source_ids ?? []);
   const booking = await agentBookingSetup(trx, org, agentRow.booking_event_type_id, contact.id, orgRow.timezone);
   const team = await loadAgentTeam(trx, org, agent.id, agentRow.transfer_agent_ids ?? []);
+  const skills = await loadAgentSkills(trx, org, agentRow.skill_ids ?? []);
   const tools = enabledTools(agentRow.tools ?? [], { knowledge: knowledgeSourceIds.length > 0, booking: booking !== null, team: team.length > 0 });
   const arrival = await transferArrival(trx, org, conv.id, agent.id);
 
@@ -417,7 +419,7 @@ async function prepare(trx: Tx, org: string, conversationId: string, routing: Ro
   };
   const request: ChatRequest = {
     model: credential.provider === "fake" ? "fake" : model,
-    system: agentSystemPrompt({ agentName: agent.name, prompt: agentRow.system_prompt ?? "", healthRules: orgRow.health_rules }),
+    system: agentSystemPrompt({ agentName: agent.name, prompt: agentRow.system_prompt ?? "", healthRules: orgRow.health_rules, skills }),
     messages,
     tools: tools.map((t) => (t === "transferir_para_agente" ? teamToolDefinition(team) : AI_TOOL_DEFINITIONS[t])),
     effort: (agentRow.effort ?? "low") as ChatRequest["effort"],
