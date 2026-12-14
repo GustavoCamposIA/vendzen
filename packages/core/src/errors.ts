@@ -73,6 +73,7 @@ const PG_HINTS: Record<string, { code: ErrorCode; message: string }> = {
 const PG_CONSTRAINTS: Record<string, string> = {
   contacts_phone_unique: "Já existe um contato com este telefone.",
   catalog_items_sku: "Já existe um item do catálogo com este código.",
+  team_goals_unique: "Já existe meta desta métrica para esta pessoa neste mês.",
   contacts_cpf_unique: "Já existe um contato com este CPF.",
   companies_cnpj_unique: "Já existe uma empresa com este CNPJ.",
   pipelines_organization_id_slug_key: "Já existe um funil com este nome.",

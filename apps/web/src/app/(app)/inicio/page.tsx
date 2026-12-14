@@ -10,7 +10,7 @@ import {
   RocketIcon,
   SproutIcon,
 } from "lucide-react";
-import { formatMoney } from "@vendzen/core";
+import { GOAL_METRIC_INFO, formatMoney } from "@vendzen/core";
 import { StatCard } from "@/components/surfaces";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,13 +18,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { requireOrg } from "@/server/session";
 import { orgPrefs } from "@/server/services/crm-common";
 import { getHomeSummary } from "@/server/services/home";
+import { myGoals } from "@/server/services/performance";
+import { GoalProgress } from "@/components/goals/goal-progress";
 import { getOnboardingStatus } from "@/server/services/organizations";
 
 export const metadata = { title: "Início" };
 
 export default async function HomePage() {
   const { ctx, user, membership } = await requireOrg();
-  const [steps, summary, prefs] = await Promise.all([getOnboardingStatus(ctx), getHomeSummary(ctx), orgPrefs(ctx)]);
+  const [steps, summary, prefs, goals] = await Promise.all([getOnboardingStatus(ctx), getHomeSummary(ctx), orgPrefs(ctx), myGoals(ctx)]);
   const done = steps.filter((s) => s.done).length;
   const pct = Math.round((done / Math.max(steps.length, 1)) * 100);
   const firstName = user.fullName.split(" ")[0] || "";
@@ -103,6 +105,23 @@ export default async function HomePage() {
           />
         ) : null}
       </div>
+
+      {goals.team.length || goals.mine.length ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Metas do mês</CardTitle>
+            <CardDescription>Atualiza com o que a equipe faz no CRM, na agenda e nas conversas.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {goals.mine.map((g) => (
+              <GoalProgress key={g.id} goal={g} currency={goals.currency} label={`Sua meta · ${GOAL_METRIC_INFO[g.metric].label}`} />
+            ))}
+            {goals.team.map((g) => (
+              <GoalProgress key={g.id} goal={g} currency={goals.currency} label={`Equipe · ${GOAL_METRIC_INFO[g.metric].label}`} />
+            ))}
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card>
         <CardHeader>

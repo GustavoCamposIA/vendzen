@@ -98,6 +98,8 @@ export const PERMISSIONS = {
   // Catálogo e propostas (Fase 14, ADR 0045): todos leem; atendente monta proposta; gerente cuida do catálogo.
   "catalog.manage": "manager",
   "proposals.write": "agent",
+  // Metas e desempenho (Fase 15, ADR 0046): gerente define e vê a equipe; cada um vê as próprias no início.
+  "goals.manage": "manager",
 } as const satisfies Record<string, OrgRole>;
 
 export type Permission = keyof typeof PERMISSIONS;

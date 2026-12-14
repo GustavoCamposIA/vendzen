@@ -641,6 +641,15 @@ insert into public.proposal_items (id, organization_id, proposal_id, catalog_ite
 update public.proposals set status = 'enviada' where id = '00000000-0000-4000-fe00-0000000000a1';
 
 -- =============================================================================
+-- Fase 15 · Metas do mês corrente (ADR 0046). IDs f900… Uma da equipe e uma da pessoa em cada empresa.
+-- =============================================================================
+insert into public.team_goals (id, organization_id, period, metric, user_id, target, created_by) values
+  ('00000000-0000-4000-f900-0000000000a1', '00000000-0000-4000-b000-00000000000a', to_char(now() at time zone 'America/Sao_Paulo', 'YYYY-MM'), 'vendas_valor', null, 5000000, '00000000-0000-4000-a000-0000000000a2'),
+  ('00000000-0000-4000-f900-0000000000a2', '00000000-0000-4000-b000-00000000000a', to_char(now() at time zone 'America/Sao_Paulo', 'YYYY-MM'), 'atendimentos', '00000000-0000-4000-a000-0000000000a3', 40, '00000000-0000-4000-a000-0000000000a2'),
+  ('00000000-0000-4000-f900-0000000000b1', '00000000-0000-4000-b000-00000000000b', to_char(now() at time zone 'America/Sao_Paulo', 'YYYY-MM'), 'vendas_qtd', null, 4, '00000000-0000-4000-a000-0000000000b2'),
+  ('00000000-0000-4000-f900-0000000000b2', '00000000-0000-4000-b000-00000000000b', to_char(now() at time zone 'America/Sao_Paulo', 'YYYY-MM'), 'reunioes', '00000000-0000-4000-a000-0000000000b3', 10, '00000000-0000-4000-a000-0000000000b2');
+
+-- =============================================================================
 -- Fim: avisos criados pelos triggers durante o próprio seed (atribuições, reuniões...).
 -- Num banco novo as migrations rodam antes do seed; só os avisos fixos acima ficam.
 -- =============================================================================

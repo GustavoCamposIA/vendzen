@@ -1028,6 +1028,19 @@ export interface CatalogItemsTable {
   updated_at: Generated<Timestamp>;
 }
 
+/** Fase 15 (ADR 0046): meta do mês da equipe ou de uma pessoa. */
+export interface TeamGoalsTable {
+  id: Generated<string>;
+  organization_id: string;
+  period: string;
+  metric: "vendas_valor" | "vendas_qtd" | "propostas_valor" | "reunioes" | "atendimentos" | "tarefas";
+  user_id: string | null;
+  target: ColumnType<string, number | string, number | string>;
+  created_by: Generated<string | null>;
+  created_at: Generated<CreatedAt>;
+  updated_at: Generated<Timestamp>;
+}
+
 export type ProposalStatus = "rascunho" | "enviada" | "aceita" | "recusada" | "expirada";
 
 export interface ProposalsTable {
@@ -1585,6 +1598,7 @@ export interface Database {
   catalog_items: CatalogItemsTable;
   proposals: ProposalsTable;
   proposal_items: ProposalItemsTable;
+  team_goals: TeamGoalsTable;
   ai_router_members: AiRouterMembersTable;
   ai_router_decisions: AiRouterDecisionsTable;
   ai_knowledge_sources: AiKnowledgeSourcesTable;
